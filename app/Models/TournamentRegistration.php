@@ -1,0 +1,86 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\RegistrationStatus;
+use App\Models\Concerns\BelongsToClub;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
+
+/** Inscripción: una pareja (o un jugador en americanos individuales). */
+class TournamentRegistration extends Model
+{
+    use BelongsToClub;
+
+    protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return ['status' => RegistrationStatus::class, 'looking_for_partner' => 'boolean'];
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(TournamentCategory::class, 'tournament_category_id');
+    }
+
+    public function player1(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'player1_id');
+    }
+
+    public function player2(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'player2_id');
+    }
+
+    public function payments(): MorphMany
+    {
+        return $this->morphMany(Payment::class, 'payable');
+    }
+
+    public function name(): string
+    {
+        if ($this->team_name) {
+            return $this->team_name;
+        }
+        $names = array_filter([$this->player1?->shortName(), $this->player2?->shortName()]);
+
+        return implode(' / ', $names) ?: 'Por definir';
+    }
+
+    public function fullName(): string
+    {
+        return implode(' / ', array_filter([$this->player1?->name, $this->player2?->name]));
+    }
+
+    public function playerIds(): array
+    {
+        return array_values(array_filter([$this->player1_id, $this->player2_id]));
+    }
+
+    public function isActive(): bool
+    {
+        return in_array($this->status, [RegistrationStatus::Pending, RegistrationStatus::Confirmed], true);
+    }
+
+    public function amountDue(): int
+    {
+        return $this->status === RegistrationStatus::Withdrawn ? 0 : (int) $this->price;
+    }
+
+    public function balance(): int
+    {
+        return max(0, $this->amountDue() - (int) $this->paid);
+    }
+
+    public function recalculatePaid(): void
+    {
+        $this->paid = (int) $this->payments()->where('status', 'paid')->sum('amount');
+        if ($this->status === RegistrationStatus::Pending && $this->paid >= $this->price) {
+            $this->status = RegistrationStatus::Confirmed;
+        }
+        $this->saveQuietly();
+    }
+}
