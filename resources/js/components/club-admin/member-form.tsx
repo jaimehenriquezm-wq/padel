@@ -1,0 +1,183 @@
+import { Field, NativeSelect } from '@/components/padel/field';
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
+import { Check, Star } from 'lucide-react';
+
+/** Colores de cada rol (espejo de App\Enums\Role::getColor). */
+export const ROLE_TONES: Record<string, string> = {
+    dueno: 'success',
+    admin: 'danger',
+    recepcion: 'warning',
+    organizador: 'info',
+    profesor: 'primary',
+    jugador: 'gray',
+};
+
+export const SIDES: Record<string, string> = { drive: 'Drive', reves: 'Revés', ambos: 'Ambos' };
+export const GENDERS: Record<string, string> = { male: 'Masculino', female: 'Femenino' };
+
+export interface MemberFormData {
+    name: string;
+    email: string;
+    phone: string;
+    rut: string;
+    gender: string;
+    birthdate: string;
+    roles: string[];
+    category: string;
+    side: string;
+    is_member: boolean;
+    member_until: string;
+    notes: string;
+    [key: string]: string | string[] | boolean;
+}
+
+export const emptyMember: MemberFormData = {
+    name: '',
+    email: '',
+    phone: '',
+    rut: '',
+    gender: '',
+    birthdate: '',
+    roles: ['jugador'],
+    category: '',
+    side: '',
+    is_member: false,
+    member_until: '',
+    notes: '',
+};
+
+/** Campos de la ficha de un jugador: se usan al crear y al editar. */
+export function MemberFields({
+    data,
+    setData,
+    errors,
+    roles,
+    canManageRoles,
+}: {
+    data: MemberFormData;
+    setData: <K extends keyof MemberFormData>(key: K, value: MemberFormData[K]) => void;
+    errors: Partial<Record<string, string>>;
+    roles: Record<string, string>;
+    canManageRoles: boolean;
+}) {
+    const toggleRole = (r: string) => {
+        const next = data.roles.includes(r) ? data.roles.filter((x) => x !== r) : [...data.roles, r];
+        setData('roles', next.length ? next : ['jugador']);
+    };
+
+    return (
+        <div className="grid gap-5">
+            <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Nombre completo" error={errors.name} className="sm:col-span-2">
+                    <Input value={data.name} onChange={(e) => setData('name', e.target.value)} placeholder="Ej.: Camila Rojas" autoFocus />
+                </Field>
+                <Field label="Teléfono" error={errors.phone}>
+                    <Input value={data.phone} onChange={(e) => setData('phone', e.target.value)} placeholder="+56 9 1234 5678" inputMode="tel" />
+                </Field>
+                <Field label="Correo" error={errors.email}>
+                    <Input type="email" value={data.email} onChange={(e) => setData('email', e.target.value)} placeholder="nombre@correo.cl" />
+                </Field>
+                <Field label="RUT" error={errors.rut}>
+                    <Input value={data.rut} onChange={(e) => setData('rut', e.target.value)} placeholder="12.345.678-9" />
+                </Field>
+                <div className="grid grid-cols-2 gap-3">
+                    <Field label="Género" error={errors.gender}>
+                        <NativeSelect value={data.gender} onChange={(e) => setData('gender', e.target.value)}>
+                            <option value="">—</option>
+                            {Object.entries(GENDERS).map(([v, l]) => (
+                                <option key={v} value={v}>
+                                    {l}
+                                </option>
+                            ))}
+                        </NativeSelect>
+                    </Field>
+                    <Field label="Nacimiento" error={errors.birthdate}>
+                        <Input type="date" value={data.birthdate} onChange={(e) => setData('birthdate', e.target.value)} />
+                    </Field>
+                </div>
+            </div>
+
+            <div className="bg-muted/30 grid gap-4 rounded-xl border p-4 sm:grid-cols-2">
+                <Field label="Categoría" error={errors.category} hint="Ej.: 3ª, 4ª, 5ª, D">
+                    <Input value={data.category} onChange={(e) => setData('category', e.target.value)} placeholder="4ª" />
+                </Field>
+                <Field label="Lado de juego" error={errors.side}>
+                    <div className="bg-background grid grid-cols-3 gap-1 rounded-md border p-1">
+                        {Object.entries(SIDES).map(([v, l]) => (
+                            <button
+                                type="button"
+                                key={v}
+                                onClick={() => setData('side', data.side === v ? '' : v)}
+                                className={cn(
+                                    'h-8 rounded text-sm font-medium transition',
+                                    data.side === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted',
+                                )}
+                            >
+                                {l}
+                            </button>
+                        ))}
+                    </div>
+                </Field>
+                <label className="bg-background flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 sm:col-span-2">
+                    <span className="flex items-center gap-2 text-sm font-medium">
+                        <Star className={cn('size-4', data.is_member ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground')} />
+                        Socio del club
+                        <span className="text-muted-foreground hidden text-xs font-normal sm:inline">
+                            · reserva con más anticipación y paga tarifa de socio
+                        </span>
+                    </span>
+                    <Switch checked={data.is_member} onCheckedChange={(v) => setData('is_member', v)} />
+                </label>
+                {data.is_member && (
+                    <Field label="Socio hasta" error={errors.member_until} hint="Déjalo vacío si no vence." className="sm:col-span-2">
+                        <Input type="date" value={data.member_until} onChange={(e) => setData('member_until', e.target.value)} />
+                    </Field>
+                )}
+            </div>
+
+            <Field
+                label="Roles en el club"
+                error={errors.roles}
+                hint={canManageRoles ? undefined : 'Solo el dueño o el encargado pueden asignar roles de personal.'}
+            >
+                <div className="flex flex-wrap gap-2">
+                    {Object.entries(roles)
+                        .filter(([v]) => v !== 'superadmin')
+                        .map(([v, l]) => {
+                            const on = data.roles.includes(v);
+                            const locked = !canManageRoles && !['jugador', 'profesor'].includes(v);
+                            return (
+                                <button
+                                    type="button"
+                                    key={v}
+                                    disabled={locked}
+                                    onClick={() => toggleRole(v)}
+                                    className={cn(
+                                        'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40',
+                                        on
+                                            ? 'border-primary bg-primary text-primary-foreground'
+                                            : 'bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground',
+                                    )}
+                                >
+                                    {on && <Check className="size-3.5" />}
+                                    {l}
+                                </button>
+                            );
+                        })}
+                </div>
+            </Field>
+
+            <Field label="Notas internas" error={errors.notes}>
+                <Textarea
+                    value={data.notes}
+                    onChange={(e) => setData('notes', e.target.value)}
+                    rows={2}
+                    placeholder="Solo las ve el personal del club"
+                />
+            </Field>
+        </div>
+    );
+}

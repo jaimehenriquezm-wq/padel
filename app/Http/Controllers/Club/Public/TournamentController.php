@@ -122,7 +122,8 @@ class TournamentController extends Controller
             $cm = $matches->where('tournament_category_id', $c->id);
             $mine = $viewer ? $c->registrations->first(fn ($r) => in_array($viewer->id, $r->playerIds(), true) && $r->isActive()) : null;
 
-            return Present::category($c) + [
+            // array_merge (no +): 'rounds' de las rondas jugadas reemplaza al número de rondas de la categoría.
+            return array_merge(Present::category($c), ['planned_rounds' => $c->rounds], [
                 'teams' => $c->registrations->filter->isActive()->values()->map(fn ($r) => ['id' => $r->id, 'name' => $r->name(), 'full_name' => $r->fullName(), 'seed' => $r->seed, 'status' => $r->status->value]),
                 'waitlist' => $c->registrations->where('status.value', 'waitlist')->count(),
                 'spots_left' => $c->spotsLeft(),
@@ -133,7 +134,7 @@ class TournamentController extends Controller
                 'rounds' => $cm->where('stage', MatchStage::Americano)->groupBy('round')->map(fn ($g, $r) => ['round' => $r, 'matches' => $g->values()->map(fn ($m) => Present::match($m, false))])->values(),
                 'individual' => $c->isIndividual() && $cm->isNotEmpty() ? $standings->individual($c) : [],
                 'my_registration' => $mine ? ['name' => $mine->name(), 'status' => $mine->status->getLabel(), 'balance' => $mine->balance()] : null,
-            ];
+            ]);
         });
 
         $schedule = $matches->filter(fn ($m) => $m->scheduled_at)->sortBy('scheduled_at')->values()

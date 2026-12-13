@@ -66,7 +66,7 @@ export function MatchCard({
         <>
             {showMeta && (
                 <div className="flex items-center justify-between gap-2 border-b bg-muted/40 px-3 py-1.5 text-[11px] text-muted-foreground">
-                    <span className="truncate font-semibold tracking-wide uppercase">{label ?? match.round_label ?? (match.group ? `Grupo ${match.group}` : `Ronda ${match.round}`)}</span>
+                    <span className="truncate font-semibold tracking-wide uppercase">{label ?? match.round_label ?? match.group ?? `Ronda ${match.round}`}</span>
                     <span className="flex shrink-0 items-center gap-2">
                         {live ? (
                             <LiveBadge />

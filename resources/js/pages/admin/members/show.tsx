@@ -1,0 +1,283 @@
+import { Avatar } from '@/components/club-admin/common';
+import { GENDERS, MemberFields, type MemberFormData, SIDES } from '@/components/club-admin/member-form';
+import { EmptyState } from '@/components/padel/empty-state';
+import { EnumBadge } from '@/components/padel/enum-badge';
+import { SectionTitle } from '@/components/padel/page-header';
+import { StatCard } from '@/components/padel/stat-card';
+import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
+import AdminLayout from '@/layouts/admin-layout';
+import { clp, dateLabel, num } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import type { Registration, Reservation, Sanction, UserBrief } from '@/types';
+import { Link, useForm } from '@inertiajs/react';
+import { ArrowLeft, CalendarDays, CalendarX, Clock, Mail, Medal, Phone, Save, ShieldAlert, ShieldPlus, Star, Trophy, Wallet } from 'lucide-react';
+
+interface Member extends UserBrief {
+    roles: string[];
+    category: string | null;
+    side: string | null;
+    is_member: boolean;
+    active: boolean;
+    sanctioned: boolean;
+    since: string | null;
+    rut: string | null;
+    gender: string | null;
+    birthdate: string | null;
+    notes: string | null;
+    member_until: string | null;
+}
+
+interface Props {
+    member: Member;
+    stats: { reservations: number; no_shows: number; late_cancellations: number; spent: number; balance: number; ranking_points: number };
+    reservations: Reservation[];
+    registrations: (Registration & { tournament: string; category: string })[];
+    sanctions: Sanction[];
+    roles: Record<string, string>;
+    can_manage_roles: boolean;
+}
+
+export default function MemberShow({ member, stats, reservations, registrations, sanctions, roles, can_manage_roles }: Props) {
+    const form = useForm<MemberFormData & { active: boolean }>({
+        name: member.name,
+        email: member.email ?? '',
+        phone: member.phone ?? '',
+        rut: member.rut ?? '',
+        gender: member.gender ?? '',
+        birthdate: member.birthdate ?? '',
+        roles: member.roles.length ? member.roles : ['jugador'],
+        category: member.category ?? '',
+        side: member.side ?? '',
+        is_member: member.is_member,
+        member_until: member.member_until ?? '',
+        notes: member.notes ?? '',
+        active: member.active,
+    });
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        form.transform((d) => {
+            const out: Record<string, unknown> = { ...d, member_until: d.is_member ? d.member_until : '' };
+            if (!can_manage_roles) delete out.roles;
+            return out;
+        });
+        form.put(route('admin.members.update', member.id), { preserveScroll: true });
+    };
+
+    const activeSanction = sanctions.find((s) => s.active);
+
+    return (
+        <AdminLayout title={member.name}>
+            <Link
+                href={route('admin.members.index')}
+                className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm font-medium"
+            >
+                <ArrowLeft className="size-4" /> Jugadores
+            </Link>
+
+            {/* Cabecera del perfil */}
+            <div className="bg-court relative mt-3 overflow-hidden rounded-3xl p-5 text-white sm:p-7">
+                <div className="bg-ball/20 pointer-events-none absolute -top-16 -right-16 size-56 rounded-full blur-2xl" />
+                <div className="pointer-events-none absolute right-6 bottom-0 hidden h-full w-40 border-x-2 border-white/10 sm:block" />
+                <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">
+                    <Avatar id={member.id} name={member.name} className="size-16 text-xl ring-4 ring-white/15" />
+                    <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h1 className="font-display truncate text-2xl font-bold sm:text-3xl">{member.name}</h1>
+                            {member.is_member && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-amber-950">
+                                    <Star className="size-3 fill-current" /> Socio
+                                </span>
+                            )}
+                            {member.category && (
+                                <span className="bg-ball font-display text-ball-foreground rounded-full px-2 py-0.5 text-xs font-bold">
+                                    {member.category}
+                                </span>
+                            )}
+                            {!member.active && <span className="rounded-full bg-white/15 px-2 py-0.5 text-xs font-semibold">Inactivo</span>}
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-white/75">
+                            {member.phone && (
+                                <a href={`tel:${member.phone}`} className="flex items-center gap-1.5 hover:text-white">
+                                    <Phone className="size-3.5" /> {member.phone}
+                                </a>
+                            )}
+                            {member.email && (
+                                <a href={`mailto:${member.email}`} className="flex items-center gap-1.5 hover:text-white">
+                                    <Mail className="size-3.5" /> {member.email}
+                                </a>
+                            )}
+                            {member.side && <span>Juega de {SIDES[member.side]?.toLowerCase()}</span>}
+                            {member.gender && <span>{GENDERS[member.gender]}</span>}
+                            {member.since && <span>En el club desde {member.since}</span>}
+                        </div>
+                        <div className="mt-3 flex flex-wrap gap-1.5">
+                            {member.roles.map((r) => (
+                                <span key={r} className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-semibold ring-1 ring-white/20">
+                                    {(roles[r] ?? r).split(' / ')[0]}
+                                </span>
+                            ))}
+                        </div>
+                    </div>
+                    <Button asChild variant="secondary" className="shrink-0">
+                        <Link href={route('admin.sanctions.index', { user: member.id, nombre: member.name })}>
+                            <ShieldPlus /> Aplicar sanción
+                        </Link>
+                    </Button>
+                </div>
+            </div>
+
+            {activeSanction && (
+                <div className="mt-4 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
+                    <ShieldAlert className="mt-0.5 size-5 shrink-0" />
+                    <div>
+                        <div className="font-semibold">{activeSanction.summary}</div>
+                        <div className="opacity-80">{activeSanction.description}</div>
+                    </div>
+                </div>
+            )}
+
+            <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+                <StatCard label="Reservas" value={num(stats.reservations)} icon={CalendarDays} />
+                <StatCard label="No se presentó" value={num(stats.no_shows)} icon={CalendarX} tone={stats.no_shows ? 'danger' : 'muted'} />
+                <StatCard
+                    label="Cancel. tardías"
+                    value={num(stats.late_cancellations)}
+                    icon={Clock}
+                    tone={stats.late_cancellations ? 'warning' : 'muted'}
+                />
+                <StatCard label="Ha pagado" value={clp(stats.spent)} icon={Wallet} tone="success" />
+                <StatCard
+                    label="Saldo"
+                    value={clp(stats.balance)}
+                    icon={Wallet}
+                    tone={stats.balance > 0 ? 'warning' : 'muted'}
+                    hint={stats.balance > 0 ? 'Pendiente de pago' : 'Al día'}
+                />
+                <StatCard label="Ranking" value={num(stats.ranking_points)} icon={Medal} tone="ball" hint="Puntos vigentes" />
+            </div>
+
+            <div className="mt-6 grid gap-6 lg:grid-cols-5">
+                {/* Ficha editable */}
+                <form onSubmit={submit} className="bg-card rounded-2xl border p-5 lg:col-span-3">
+                    <SectionTitle
+                        action={
+                            <label className="text-muted-foreground flex items-center gap-2 text-xs font-medium">
+                                Activo en el club
+                                <Switch checked={form.data.active} onCheckedChange={(v) => form.setData('active', v)} />
+                            </label>
+                        }
+                    >
+                        Ficha del jugador
+                    </SectionTitle>
+                    <MemberFields data={form.data} setData={form.setData} errors={form.errors} roles={roles} canManageRoles={can_manage_roles} />
+                    <div className="mt-5 flex justify-end">
+                        <Button type="submit" disabled={form.processing || !form.isDirty}>
+                            <Save /> Guardar cambios
+                        </Button>
+                    </div>
+                </form>
+
+                <div className="space-y-6 lg:col-span-2">
+                    {/* Reservas recientes */}
+                    <div className="bg-card rounded-2xl border">
+                        <div className="border-b px-5 py-4 font-bold">Reservas recientes</div>
+                        {reservations.length === 0 ? (
+                            <EmptyState icon={CalendarDays} title="Aún no tiene reservas" className="m-5" />
+                        ) : (
+                            <ul className="max-h-[26rem] divide-y overflow-y-auto">
+                                {reservations.map((r) => (
+                                    <li key={r.id} className="flex items-center gap-3 px-5 py-3">
+                                        <div className="w-14 shrink-0 text-center">
+                                            <div className="text-muted-foreground text-[11px] font-semibold uppercase">
+                                                {dateLabel(r.date, { day: 'numeric', month: 'short' })}
+                                            </div>
+                                            <div className="tabular font-display font-bold">{r.start}</div>
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                            <div className="truncate text-sm font-medium">
+                                                {r.court} · {r.minutes} min
+                                            </div>
+                                            <div className="text-muted-foreground truncate text-xs">
+                                                {r.type.label}
+                                                {r.coach && ` con ${r.coach.short}`} · {clp(r.total)}
+                                            </div>
+                                        </div>
+                                        <div className="flex flex-col items-end gap-1">
+                                            <EnumBadge value={r.status} />
+                                            {r.balance > 0 && <span className="text-[11px] font-semibold text-amber-600">Debe {clp(r.balance)}</span>}
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+
+                    {/* Torneos */}
+                    <div className="bg-card rounded-2xl border">
+                        <div className="border-b px-5 py-4 font-bold">Inscripciones a torneos</div>
+                        {registrations.length === 0 ? (
+                            <p className="text-muted-foreground px-5 py-4 text-sm">No se ha inscrito en torneos.</p>
+                        ) : (
+                            <ul className="divide-y">
+                                {registrations.map((g) => (
+                                    <li key={g.id} className="flex items-center gap-3 px-5 py-3">
+                                        <div className="bg-ball/25 dark:text-ball flex size-9 shrink-0 items-center justify-center rounded-lg text-lime-800">
+                                            <Trophy className="size-4" />
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                            <div className="truncate text-sm font-semibold">{g.tournament}</div>
+                                            <div className="text-muted-foreground truncate text-xs">
+                                                {g.category} · {g.name}
+                                            </div>
+                                        </div>
+                                        <EnumBadge value={g.status} />
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+
+                    {/* Sanciones */}
+                    <div className="bg-card rounded-2xl border">
+                        <div className="flex items-center justify-between border-b px-5 py-4">
+                            <span className="font-bold">Historial disciplinario</span>
+                            <Link
+                                href={route('admin.sanctions.index', { user: member.id, nombre: member.name })}
+                                className="text-primary text-xs font-semibold hover:underline"
+                            >
+                                Aplicar sanción
+                            </Link>
+                        </div>
+                        {sanctions.length === 0 ? (
+                            <p className="text-muted-foreground px-5 py-4 text-sm">Sin sanciones. ¡Buen compañero de cancha!</p>
+                        ) : (
+                            <ul className="divide-y">
+                                {sanctions.map((s) => (
+                                    <li key={s.id} className={cn('px-5 py-3', !s.active && 'opacity-70')}>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <EnumBadge value={s.type} />
+                                            <EnumBadge value={s.reason} />
+                                            <span
+                                                className={cn('ml-auto text-xs font-semibold', s.active ? 'text-rose-600' : 'text-muted-foreground')}
+                                            >
+                                                {s.status}
+                                            </span>
+                                        </div>
+                                        <p className="mt-1.5 line-clamp-2 text-sm">{s.description}</p>
+                                        <div className="text-muted-foreground mt-1 text-xs">
+                                            {s.starts_at}
+                                            {s.ends_at && ` – ${s.ends_at}`} · {s.scope.label}
+                                            {s.applied_by && ` · por ${s.applied_by}`}
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+                </div>
+            </div>
+        </AdminLayout>
+    );
+}

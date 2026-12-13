@@ -29,102 +29,103 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 
 ### Etapa 0 — Base del proyecto
 - [x] Laravel 13 + Inertia + React + Tailwind, `.env.example`
-- [ ] Locale `es`, zona horaria, formato CLP
-- [ ] AGENTS.md con convenciones del proyecto
+- [x] Locale `es`, zona horaria, formato CLP
+- [x] AGENTS.md con convenciones del proyecto
 
 ### Etapa 1 — Multi-tenant, usuarios y roles
-- [ ] Modelo `Club` con ficha completa (identidad, contacto, ubicación, redes, operación, plan, estado)
-- [ ] `User` (RUT, teléfono, superadmin) y pivote `club_user` (roles, categoría, socio, lado, notas)
-- [ ] Trait `BelongsToClub` (asigna y filtra `club_id`)
-- [ ] Plataforma: CRUD de clubes, alta del administrador inicial, suspender club
-- [ ] Resolución del club por subdominio (producción) o ruta (local) y permisos por rol
-- [ ] Gestión de usuarios del club (crear, roles, ficha de jugador y de profesor)
-- [ ] Ficha del club editable por su administrador (logo, colores, redes, políticas)
+- [x] Modelo `Club` con ficha completa (identidad, contacto, ubicación, redes, operación, plan, estado)
+- [x] `User` (RUT, teléfono, superadmin) y pivote `club_user` (roles, categoría, socio, lado, notas)
+- [x] Trait `BelongsToClub` (asigna y filtra `club_id`)
+- [x] Plataforma: CRUD de clubes, alta del administrador inicial, suspender club
+- [x] Resolución del club por subdominio (producción) o ruta (local) y permisos por rol
+- [x] Gestión de usuarios del club (crear, roles, ficha de jugador y de profesor)
+- [x] Ficha del club editable por su administrador (logo, colores, redes, políticas)
 
 ### Etapa 2 — Canchas, horarios y tarifas
-- [ ] Canchas (tipo, cristal/muro, techada, luz, estado, duraciones, orden)
-- [ ] Horario del club por día y feriados/días especiales
-- [ ] Tarifas por cancha, días, franja, duración y tipo de cliente, con vigencia
-- [ ] Bloqueos de cancha (mantención, evento, torneo, clase)
-- [ ] `PricingService` con pruebas
+- [x] Canchas (tipo, cristal/muro, techada, luz, estado, duraciones, orden)
+- [x] Horario del club por día y feriados/días especiales
+- [x] Tarifas por cancha, días, franja, duración y tipo de cliente, con vigencia
+- [x] Bloqueos de cancha (mantención, evento, torneo, clase)
+- [x] `PricingService` con pruebas
 
 ### Etapa 3 — Reservas
-- [ ] Modelo `Reservation` + participantes + estados (pendiente, confirmada, jugada, cancelada, cancelada tarde, no se presentó)
-- [ ] Validación de choques (reservas, bloqueos, horario del club)
-- [ ] Grilla diaria (canchas × horas) en el panel: crear, ver, mover, cancelar
-- [ ] Turnos fijos (series recurrentes)
-- [ ] Políticas: anticipación máxima, plazo de cancelación, máximo de reservas activas
-- [ ] Marcar jugada / no se presentó; cierre automático de turnos pasados
+- [x] Modelo `Reservation` + participantes + estados (pendiente, confirmada, jugada, cancelada, cancelada tarde, no se presentó)
+- [x] Validación de choques (reservas, bloqueos, horario del club)
+- [x] Grilla diaria (canchas × horas) en el panel: crear, ver, mover, cancelar
+- [x] Turnos fijos (series recurrentes)
+- [x] Políticas: anticipación máxima, plazo de cancelación, máximo de reservas activas
+- [x] Marcar jugada / no se presentó; cierre automático de turnos pasados
 
 ### Etapa 4 — Caja, pagos y gastos
-- [ ] `Payment` (efectivo, transferencia, débito, crédito, cuenta corriente; `external_id` para Flow)
-- [ ] Abono / pago total / saldo de reservas e inscripciones
-- [ ] Apertura y cierre de caja con arqueo por medio de pago
-- [ ] Ventas de mesón (concepto + monto)
-- [ ] Gastos por categoría
-- [ ] Saldos pendientes por jugador
+- [x] `Payment` (efectivo, transferencia, débito, crédito, cuenta corriente; `external_id` para Flow)
+- [x] Abono / pago total / saldo de reservas e inscripciones
+- [x] Apertura y cierre de caja con arqueo por medio de pago
+- [x] Ventas de mesón (concepto + monto)
+- [x] Gastos por categoría
+- [x] Saldos pendientes por jugador
 
 ### Etapa 5 — Disciplina y suspensiones
-- [ ] `Sanction` disciplinaria (amonestación, temporal, indefinida; alcance club/reservas/torneos; motivo de conducta)
-- [ ] `SanctionGuard`: bloquea reservas, inscripciones y parejas
-- [ ] Levantamiento manual con motivo y vencimiento automático por fecha
-- [ ] Historial disciplinario en la ficha del jugador
+- [x] `Sanction` disciplinaria (amonestación, temporal, indefinida; alcance club/reservas/torneos; motivo de conducta)
+- [x] `SanctionGuard`: bloquea reservas, inscripciones y parejas
+- [x] Levantamiento manual con motivo y vencimiento automático por fecha
+- [x] Historial disciplinario en la ficha del jugador
 
 ### Etapa 6 — Profesores y clases
-- [ ] Perfil de profesor (modalidad: por hora, por clase, porcentaje, arriendo; valor)
-- [ ] Clases como reservas tipo `clase` con profesor y alumnos, asistencia
-- [ ] Grupos/escuelas con horario fijo
-- [ ] Liquidaciones por período, ajustes y registro de pago (egreso de caja)
+- [x] Perfil de profesor (modalidad: por hora, por clase, porcentaje, arriendo; valor)
+- [x] Clases como reservas tipo `clase` con profesor y alumnos, asistencia
+- [x] Grupos/escuelas con horario fijo
+- [x] Liquidaciones por período, ajustes y registro de pago (egreso de caja)
 
 ### Etapa 7 — Campeonatos y americanos
-- [ ] `Tournament`, `TournamentCategory` (nivel, género, cupo, precio, formato, reglas de partido y desempate)
-- [ ] Inscripciones (pareja / individual / busco pareja), lista de espera, pagos
-- [ ] Sorteo de parejas (busco pareja, equilibradas)
-- [ ] Generador americano (rotación de compañeros y rivales, descansos) y mexicano (por tabla)
-- [ ] Grupos (todos contra todos) con tabla y desempates
-- [ ] Llaves (8/16/32, cabezas de serie por ranking, byes, sin cruces del mismo grupo, consolación)
-- [ ] Partidos: programación cancha/hora sin choques, bloqueo automático de canchas
-- [ ] Resultados por set, W.O., retiro, avance automático de la llave
-- [ ] Registro de sorteos y auditoría; cierre del torneo
+- [x] `Tournament`, `TournamentCategory` (nivel, género, cupo, precio, formato, reglas de partido y desempate)
+- [x] Inscripciones (pareja / individual / busco pareja), lista de espera, pagos
+- [x] Sorteo de parejas (busco pareja, equilibradas)
+- [x] Generador americano (rotación de compañeros y rivales, descansos) y mexicano (por tabla)
+- [x] Grupos (todos contra todos) con tabla y desempates
+- [x] Llaves (8/16/32, cabezas de serie por ranking, byes, sin cruces del mismo grupo, consolación)
+- [x] Partidos: programación cancha/hora sin choques, bloqueo automático de canchas
+- [x] Resultados por set, W.O., retiro, avance automático de la llave
+- [x] Registro de sorteos y auditoría; cierre del torneo
 
 ### Etapa 8 — Ranking
-- [ ] Tabla de puntos configurable por club y tipo
-- [ ] Asignación al cerrar torneo, caducidad (12 meses por defecto)
-- [ ] Ranking por categoría y género; sugerencia de cambio de categoría
+- [x] Tabla de puntos configurable por club y tipo
+- [x] Asignación al cerrar torneo, caducidad (12 meses por defecto)
+- [x] Ranking por categoría y género; sugerencia de cambio de categoría
 
 ### Etapa 9 — Sitio público del club
-- [ ] Inicio del club (logo, colores, datos, redes, WhatsApp)
-- [ ] Lista de torneos (en curso, próximos, finalizados)
-- [ ] Detalle del torneo: categorías, inscritos, grupos con tablas, llave gráfica
-- [ ] Detalle de partido: parejas, cancha, hora, marcador por set, estado
-- [ ] Programación del día y resultados en vivo (polling)
-- [ ] Ranking público
-- [ ] Vista TV a pantalla completa
+- [x] Inicio del club (logo, colores, datos, redes, WhatsApp)
+- [x] Lista de torneos (en curso, próximos, finalizados)
+- [x] Detalle del torneo: categorías, inscritos, grupos con tablas, llave gráfica
+- [x] Detalle de partido: parejas, cancha, hora, marcador por set, estado
+- [x] Programación del día y resultados en vivo (polling)
+- [x] Ranking público
+- [x] Vista TV a pantalla completa
 
 ### Etapa 10 — Reportes y panel de inicio
-- [ ] Panel: ingreso de hoy, ocupación de hoy, próximas reservas, caja abierta
-- [ ] Rendimiento por cancha (reservas/día, horas, ocupación, ingreso, ingreso por hora disponible, ranking)
-- [ ] Mapa de calor día × hora
-- [ ] Ingresos por concepto y medio de pago; descuentos y cortesías
-- [ ] Profesores (horas, monto, pagado/pendiente)
-- [ ] Jugadores (frecuentes, inactivos, cancelaciones, nuevos)
-- [ ] Resultado del período; exportación a Excel/CSV
+- [x] Panel: ingreso de hoy, ocupación de hoy, próximas reservas, caja abierta
+- [x] Rendimiento por cancha (reservas/día, horas, ocupación, ingreso, ingreso por hora disponible, ranking)
+- [x] Mapa de calor día × hora
+- [x] Ingresos por concepto y medio de pago; descuentos y cortesías
+- [x] Profesores (horas, monto, pagado/pendiente)
+- [x] Jugadores (frecuentes, inactivos, cancelaciones, nuevos)
+- [x] Resultado del período; exportación a Excel/CSV
 
 ### Etapa 11 — Notificaciones y auditoría
-- [ ] Correos: reserva creada/cancelada, recordatorio, inscripción, sanción, invitación
+- [x] Correos: reserva creada/cancelada, inscripción, sanción
+- [ ] Correos: recordatorio de reserva e invitación a jugadores nuevos
 - [ ] Botón «enviar por WhatsApp» con mensaje armado
-- [ ] Registro de auditoría (precios, descuentos, cancelaciones, sorteos, sanciones)
+- [x] Registro de auditoría (precios, descuentos, cancelaciones, sorteos, sanciones)
 
 ### Etapa 12 — Portal del jugador y del profesor
-- [ ] Reserva en línea del jugador (disponibilidad, reglas del club, pago en el club)
-- [ ] Mis reservas, mis inscripciones, mi ranking, sanción vigente
-- [ ] Profesor: agenda, alumnos, horas y liquidaciones
+- [x] Reserva en línea del jugador (disponibilidad, reglas del club, pago en el club)
+- [x] Mis reservas, mis inscripciones, mi ranking, sanción vigente
+- [x] Profesor: agenda, alumnos, horas y liquidaciones
 
 ### Etapa 13 — Datos de demostración, QA y despliegue
-- [ ] Seeder con un club demo completo (canchas, usuarios, reservas, torneo en curso)
-- [ ] Pruebas de los servicios críticos (precios, choques, sorteos, llaves, desempates, sanciones)
-- [ ] Revisión de permisos por rol y aislamiento entre clubes
-- [ ] README de instalación y despliegue
+- [x] Seeder con un club demo completo (canchas, usuarios, reservas, torneo en curso)
+- [x] Pruebas de los servicios críticos (precios, choques, sorteos, llaves, desempates, sanciones)
+- [x] Revisión de permisos por rol y aislamiento entre clubes
+- [x] README de instalación y despliegue
 
 ## Fase 2 — Pago en línea con Flow
 - [ ] Credenciales Flow de cada club (cuenta propia; campos ya creados y cifrados)

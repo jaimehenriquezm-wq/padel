@@ -1,62 +1,81 @@
-import Heading from '@/components/heading';
-import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
+import { PadeleaMark } from '@/components/padel/club-logo';
+import { FlashToaster } from '@/components/padel/flash-toaster';
 import { cn } from '@/lib/utils';
-import { type NavItem } from '@/types';
-import { Link } from '@inertiajs/react';
+import { initials } from '@/lib/format';
+import type { SharedData } from '@/types';
+import { Head, Link, usePage } from '@inertiajs/react';
+import { ArrowLeft, KeyRound, type LucideIcon, Palette, UserRound } from 'lucide-react';
 
-const sidebarNavItems: NavItem[] = [
-    {
-        title: 'Profile',
-        url: '/settings/profile',
-        icon: null,
-    },
-    {
-        title: 'Password',
-        url: '/settings/password',
-        icon: null,
-    },
-    {
-        title: 'Appearance',
-        url: '/settings/appearance',
-        icon: null,
-    },
+const items: { title: string; route: string; icon: LucideIcon }[] = [
+    { title: 'Perfil', route: 'profile.edit', icon: UserRound },
+    { title: 'Contraseña', route: 'password.edit', icon: KeyRound },
+    { title: 'Apariencia', route: 'appearance', icon: Palette },
 ];
 
-export default function SettingsLayout({ children }: { children: React.ReactNode }) {
-    const currentPath = window.location.pathname;
+/** Configuración de la cuenta: página independiente, centrada, con regreso al panel. */
+export default function SettingsLayout({ title, children }: { title: string; children: React.ReactNode }) {
+    const { auth } = usePage<SharedData>().props;
+    const current = typeof window !== 'undefined' ? window.location.pathname : '';
 
     return (
-        <div className="px-4 py-6">
-            <Heading title="Settings" description="Manage your profile and account settings" />
-
-            <div className="flex flex-col space-y-8 lg:flex-row lg:space-y-0 lg:space-x-12">
-                <aside className="w-full max-w-xl lg:w-48">
-                    <nav className="flex flex-col space-y-1 space-x-0">
-                        {sidebarNavItems.map((item) => (
-                            <Button
-                                key={item.url}
-                                size="sm"
-                                variant="ghost"
-                                asChild
-                                className={cn('w-full justify-start', {
-                                    'bg-muted': currentPath === item.url,
-                                })}
-                            >
-                                <Link href={item.url} prefetch>
-                                    {item.title}
-                                </Link>
-                            </Button>
-                        ))}
-                    </nav>
-                </aside>
-
-                <Separator className="my-6 md:hidden" />
-
-                <div className="flex-1 md:max-w-2xl">
-                    <section className="max-w-xl space-y-12">{children}</section>
+        <div className="min-h-screen bg-background">
+            <Head title={title} />
+            <header className="bg-court-pattern text-white">
+                <div className="mx-auto flex h-16 max-w-4xl items-center justify-between gap-4 px-4">
+                    <Link href={route('dashboard')} className="flex items-center gap-2 text-sm font-semibold text-white/80 hover:text-white">
+                        <ArrowLeft className="size-4" /> Volver
+                    </Link>
+                    <Link href={route('home')}>
+                        <PadeleaMark light />
+                    </Link>
                 </div>
+                <div className="mx-auto flex max-w-4xl items-center gap-4 px-4 pt-4 pb-8">
+                    {auth.user && (
+                        <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-ball font-display text-lg font-bold text-ball-foreground">
+                            {initials(auth.user.name)}
+                        </span>
+                    )}
+                    <div className="min-w-0">
+                        <h1 className="truncate font-display text-2xl font-bold sm:text-3xl">Mi cuenta</h1>
+                        <p className="truncate text-sm text-white/70">{auth.user?.email ?? 'Administra tu perfil y tu contraseña'}</p>
+                    </div>
+                </div>
+            </header>
+
+            <div className="mx-auto grid max-w-4xl gap-6 px-4 py-8 md:grid-cols-[200px_1fr]">
+                <nav className="scrollbar-none -mx-4 flex gap-1 overflow-x-auto px-4 md:mx-0 md:flex-col md:px-0">
+                    {items.map((i) => {
+                        const active = current === new URL(route(i.route), window.location.origin).pathname;
+                        return (
+                            <Link
+                                key={i.route}
+                                href={route(i.route)}
+                                prefetch
+                                className={cn(
+                                    'flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition-colors',
+                                    active ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                                )}
+                            >
+                                <i.icon className="size-4" />
+                                {i.title}
+                            </Link>
+                        );
+                    })}
+                </nav>
+                <main className="min-w-0 space-y-6">{children}</main>
             </div>
+            <FlashToaster />
         </div>
+    );
+}
+
+/** Tarjeta de sección dentro de la configuración. */
+export function SettingsCard({ title, description, children, className }: { title: string; description?: string; children: React.ReactNode; className?: string }) {
+    return (
+        <section className={cn('rounded-2xl border bg-card p-5 shadow-xs sm:p-6', className)}>
+            <h2 className="text-lg font-bold">{title}</h2>
+            {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+            <div className="mt-5">{children}</div>
+        </section>
     );
 }

@@ -1,0 +1,384 @@
+import { ConfirmAction } from '@/components/padel/confirm-action';
+import { EmptyState } from '@/components/padel/empty-state';
+import { EnumBadge } from '@/components/padel/enum-badge';
+import { Field, MoneyInput, NativeSelect } from '@/components/padel/field';
+import { type FoundPlayer, PlayerSearch } from '@/components/padel/player-search';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { clp, initials } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import type { Option, Registration } from '@/types';
+import { router, useForm } from '@inertiajs/react';
+import { Banknote, Handshake, Loader2, LogOut, UserPlus, Users } from 'lucide-react';
+import { useState } from 'react';
+import { ToggleRow } from './tournament-form-dialog';
+import { ACTIVE_REG, type CategoryData, keep } from './types';
+
+export function RegistrationsPanel({ category, methods }: { category: CategoryData; methods: Option[] }) {
+    const [adding, setAdding] = useState(false);
+    const [paying, setPaying] = useState<Registration | null>(null);
+    const regs = category.registrations;
+    const active = regs.filter((r) => ACTIVE_REG.includes(r.status.value));
+    const singles = regs.filter((r) => ACTIVE_REG.includes(r.status.value) && r.looking_for_partner && !r.player2);
+    const paid = regs.reduce((s, r) => s + (r.status.value === 'withdrawn' ? 0 : r.paid), 0);
+    const owed = regs.reduce((s, r) => s + (r.status.value === 'withdrawn' ? 0 : Math.max(r.balance, 0)), 0);
+    const fill = Math.min(100, (active.length / Math.max(category.capacity, 1)) * 100);
+    const unit = category.is_individual ? 'jugadores' : 'parejas';
+
+    return (
+        <div className="grid gap-4">
+            <div className="grid gap-3 sm:grid-cols-3">
+                <div className="bg-card rounded-2xl border p-4">
+                    <div className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Cupos</div>
+                    <div className="tabular font-display mt-1 text-2xl font-bold">
+                        {active.length}
+                        <span className="text-muted-foreground text-base"> / {category.capacity}</span>
+                    </div>
+                    <div className="bg-muted mt-2 h-1.5 overflow-hidden rounded-full">
+                        <div
+                            className={cn('h-full rounded-full', category.spots_left === 0 ? 'bg-amber-500' : 'bg-ball')}
+                            style={{ width: `${fill}%` }}
+                        />
+                    </div>
+                    <div className="text-muted-foreground mt-1.5 text-xs">
+                        {category.spots_left > 0 ? `Quedan ${category.spots_left} cupos` : 'Categoría llena: las nuevas van a lista de espera'}
+                    </div>
+                </div>
+                <div className="bg-card rounded-2xl border p-4">
+                    <div className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Recaudado</div>
+                    <div className="tabular font-display mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">{clp(paid)}</div>
+                    <div className="text-muted-foreground mt-1.5 text-xs">
+                        Valor {clp(category.price)} por {category.is_individual ? 'jugador' : 'pareja'}
+                    </div>
+                </div>
+                <div className="bg-card rounded-2xl border p-4">
+                    <div className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Por cobrar</div>
+                    <div className={cn('tabular font-display mt-1 text-2xl font-bold', owed > 0 ? 'text-amber-600' : 'text-muted-foreground')}>
+                        {clp(owed)}
+                    </div>
+                    <div className="text-muted-foreground mt-1.5 text-xs">
+                        {owed > 0
+                            ? `${regs.filter((r) => r.status.value !== 'withdrawn' && r.balance > 0).length} con saldo pendiente`
+                            : 'Todos al día'}
+                    </div>
+                </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+                <Button onClick={() => setAdding(true)}>
+                    <UserPlus /> Inscribir
+                </Button>
+                {!category.is_individual && singles.length >= 2 && (
+                    <ConfirmAction
+                        variant="outline"
+                        title="Armar parejas"
+                        description={`Hay ${singles.length} jugadores buscando pareja. Se juntarán equilibrando niveles según el ranking.`}
+                        href={route('admin.categories.pair', { category: category.id })}
+                        data={{ balanced: true }}
+                        confirmLabel="Armar parejas"
+                    >
+                        <Handshake /> Armar parejas ({singles.length})
+                    </ConfirmAction>
+                )}
+                {singles.length === 1 && !category.is_individual && <span className="text-muted-foreground text-xs">1 jugador busca pareja.</span>}
+            </div>
+
+            {regs.length === 0 ? (
+                <EmptyState
+                    icon={Users}
+                    title={`Aún no hay ${unit} inscritas`}
+                    description="Inscribe desde aquí o comparte la página pública del torneo para que se inscriban solos."
+                />
+            ) : (
+                <div className="bg-card overflow-hidden rounded-2xl border">
+                    <div className="bg-muted/40 text-muted-foreground hidden grid-cols-[4rem_1fr_9rem_9rem_auto] gap-3 border-b px-4 py-2 text-[11px] font-bold tracking-wider uppercase md:grid">
+                        <span>Cabeza</span>
+                        <span>{category.is_individual ? 'Jugador' : 'Pareja'}</span>
+                        <span>Estado</span>
+                        <span className="text-right">Pago</span>
+                        <span className="w-28" />
+                    </div>
+                    <ul className="divide-y">
+                        {regs.map((r) => (
+                            <RegistrationRow key={r.id} r={r} onPay={() => setPaying(r)} />
+                        ))}
+                    </ul>
+                </div>
+            )}
+
+            <RegisterDialog open={adding} onOpenChange={setAdding} category={category} methods={methods} />
+            <PayDialog reg={paying} onClose={() => setPaying(null)} methods={methods} />
+        </div>
+    );
+}
+
+function RegistrationRow({ r, onPay }: { r: Registration; onPay: () => void }) {
+    const withdrawn = r.status.value === 'withdrawn';
+    const [seed, setSeed] = useState(r.seed ? String(r.seed) : '');
+    const saveSeed = () => {
+        const next = seed === '' ? null : parseInt(seed, 10);
+        if (next === r.seed) return;
+        router.put(route('admin.registrations.update', { registration: r.id }), { seed: next }, keep);
+    };
+    const players = [r.player1, r.player2].filter(Boolean);
+
+    return (
+        <li
+            className={cn(
+                'grid grid-cols-[3rem_1fr_auto] items-center gap-3 px-4 py-3 md:grid-cols-[4rem_1fr_9rem_9rem_auto]',
+                withdrawn && 'opacity-50',
+            )}
+        >
+            <input
+                inputMode="numeric"
+                value={seed}
+                disabled={withdrawn}
+                onChange={(e) => setSeed(e.target.value.replace(/\D/g, ''))}
+                onBlur={saveSeed}
+                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                placeholder="–"
+                title="Cabeza de serie"
+                aria-label={`Cabeza de serie de ${r.name}`}
+                className="tabular border-input bg-background focus-visible:ring-ring h-9 w-12 rounded-lg border text-center text-sm font-bold focus-visible:ring-2 focus-visible:outline-none"
+            />
+            <div className="flex min-w-0 items-center gap-3">
+                <div className="hidden -space-x-2 sm:flex">
+                    {players.map((p) => (
+                        <span
+                            key={p!.id}
+                            className="border-card bg-primary/10 text-primary flex size-8 items-center justify-center rounded-full border-2 text-[11px] font-bold"
+                        >
+                            {initials(p!.name)}
+                        </span>
+                    ))}
+                </div>
+                <div className="min-w-0">
+                    <div className="truncate font-semibold">{r.name}</div>
+                    <div className="text-muted-foreground truncate text-xs">
+                        {r.full_name}
+                        {r.looking_for_partner && !r.player2 && <span className="ml-1 font-semibold text-sky-600">· Busca pareja</span>}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 md:hidden">
+                        <EnumBadge value={r.status} />
+                        <span className={cn('tabular text-xs font-semibold', r.balance > 0 ? 'text-amber-600' : 'text-emerald-600')}>
+                            {r.balance > 0 ? `Debe ${clp(r.balance)}` : 'Pagado'}
+                        </span>
+                    </div>
+                </div>
+            </div>
+            <div className="hidden md:block">
+                <EnumBadge value={r.status} />
+            </div>
+            <div className="hidden text-right md:block">
+                <div className="tabular text-sm font-semibold">{clp(r.paid)}</div>
+                <div className={cn('tabular text-xs', r.balance > 0 ? 'font-semibold text-amber-600' : 'text-emerald-600')}>
+                    {r.balance > 0 ? `Saldo ${clp(r.balance)}` : r.price > 0 ? 'Pagado' : 'Sin costo'}
+                </div>
+            </div>
+            <div className="flex w-auto items-center justify-end gap-1 md:w-28">
+                {!withdrawn && r.balance > 0 && (
+                    <Button size="sm" variant="outline" onClick={onPay} className="h-8 px-2.5">
+                        <Banknote /> <span className="hidden sm:inline">Cobrar</span>
+                    </Button>
+                )}
+                {!withdrawn && (
+                    <ConfirmAction
+                        size="icon"
+                        variant="ghost"
+                        className="text-muted-foreground hover:text-destructive size-8"
+                        title={`Retirar a ${r.name}`}
+                        description="Libera su cupo; si hay lista de espera, sube la siguiente inscripción. Los pagos quedan registrados."
+                        href={route('admin.registrations.withdraw', { registration: r.id })}
+                        reasonLabel="Motivo (opcional)"
+                        destructive
+                        confirmLabel="Retirar"
+                        aria-label="Retirar"
+                    >
+                        <LogOut />
+                    </ConfirmAction>
+                )}
+            </div>
+        </li>
+    );
+}
+
+function RegisterDialog({
+    open,
+    onOpenChange,
+    category,
+    methods,
+}: {
+    open: boolean;
+    onOpenChange: (v: boolean) => void;
+    category: CategoryData;
+    methods: Option[];
+}) {
+    const [p1, setP1] = useState<FoundPlayer | null>(null);
+    const [p2, setP2] = useState<FoundPlayer | null>(null);
+    const form = useForm({
+        player1_id: null as number | null,
+        player2_id: null as number | null,
+        looking_for_partner: false as boolean,
+        pay_amount: '' as number | '',
+        pay_method: methods[0]?.value ?? 'cash',
+        notes: '',
+    });
+    const { data, setData, errors, processing } = form;
+    const pairs = !category.is_individual;
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        form.transform((d) => ({
+            ...d,
+            player1_id: p1?.id ?? null,
+            player2_id: pairs && !d.looking_for_partner ? (p2?.id ?? null) : null,
+            pay_amount: d.pay_amount === '' ? null : d.pay_amount,
+        }));
+        form.post(route('admin.registrations.store', { category: category.id }), {
+            ...keep,
+            onSuccess: (page) => {
+                if ((page.props.flash as { error?: string | null })?.error) return;
+                form.reset();
+                setP1(null);
+                setP2(null);
+                onOpenChange(false);
+            },
+        });
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-lg">
+                <DialogHeader>
+                    <DialogTitle className="font-display text-xl">Inscribir en {category.full_name}</DialogTitle>
+                    <DialogDescription>
+                        {category.spots_left > 0
+                            ? `Quedan ${category.spots_left} cupos.`
+                            : 'La categoría está llena: la inscripción quedará en lista de espera.'}{' '}
+                        Se envía un aviso por correo a los jugadores.
+                    </DialogDescription>
+                </DialogHeader>
+                <form onSubmit={submit} className="grid gap-4">
+                    <Field label={pairs ? 'Jugador 1' : 'Jugador'} error={errors.player1_id}>
+                        <PlayerSearch value={p1} onChange={setP1} exclude={p2 ? [p2.id] : []} />
+                    </Field>
+                    {pairs && (
+                        <>
+                            <ToggleRow
+                                label="Busca pareja"
+                                hint="Se inscribe solo y se le asigna pareja después."
+                                checked={data.looking_for_partner}
+                                onChange={(v) => setData('looking_for_partner', v)}
+                            />
+                            {!data.looking_for_partner && (
+                                <Field label="Jugador 2" error={errors.player2_id}>
+                                    <PlayerSearch value={p2} onChange={setP2} exclude={p1 ? [p1.id] : []} placeholder="Buscar compañero…" />
+                                </Field>
+                            )}
+                        </>
+                    )}
+                    <div className="bg-muted/30 rounded-2xl border p-4">
+                        <div className="mb-3 flex items-center justify-between">
+                            <span className="text-sm font-bold">Pago ahora (opcional)</span>
+                            {category.price > 0 && (
+                                <button
+                                    type="button"
+                                    className="text-primary text-xs font-semibold hover:underline"
+                                    onClick={() => setData('pay_amount', category.price)}
+                                >
+                                    Total {clp(category.price)}
+                                </button>
+                            )}
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <Field error={errors.pay_amount}>
+                                <MoneyInput value={data.pay_amount} onChange={(v) => setData('pay_amount', v)} placeholder="0" />
+                            </Field>
+                            <Field error={errors.pay_method}>
+                                <NativeSelect value={data.pay_method} onChange={(e) => setData('pay_method', e.target.value)}>
+                                    {methods.map((m) => (
+                                        <option key={m.value} value={m.value}>
+                                            {m.label}
+                                        </option>
+                                    ))}
+                                </NativeSelect>
+                            </Field>
+                        </div>
+                    </div>
+                    <Field label="Notas" error={errors.notes}>
+                        <Input value={data.notes} onChange={(e) => setData('notes', e.target.value)} placeholder="Opcional" />
+                    </Field>
+                    <DialogFooter className="gap-2">
+                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                            Cancelar
+                        </Button>
+                        <Button type="submit" disabled={processing || !p1 || (pairs && !data.looking_for_partner && !p2)}>
+                            {processing && <Loader2 className="animate-spin" />}
+                            Inscribir
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function PayDialog({ reg, onClose, methods }: { reg: Registration | null; onClose: () => void; methods: Option[] }) {
+    return (
+        <Dialog open={!!reg} onOpenChange={(v) => !v && onClose()}>
+            <DialogContent className="sm:max-w-sm">{reg && <PayForm key={reg.id} reg={reg} onClose={onClose} methods={methods} />}</DialogContent>
+        </Dialog>
+    );
+}
+
+function PayForm({ reg, onClose, methods }: { reg: Registration; onClose: () => void; methods: Option[] }) {
+    const form = useForm({ amount: reg.balance as number | '', method: methods[0]?.value ?? 'cash' });
+    const { data, setData, errors, processing } = form;
+    return (
+        <>
+            <DialogHeader>
+                <DialogTitle className="font-display text-xl">Cobrar inscripción</DialogTitle>
+                <DialogDescription>
+                    {reg.name} · saldo {clp(reg.balance)}
+                </DialogDescription>
+            </DialogHeader>
+            <form
+                className="grid gap-4"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    form.post(route('admin.registrations.pay', { registration: reg.id }), { ...keep, onSuccess: onClose });
+                }}
+            >
+                <Field label="Monto" error={errors.amount}>
+                    <MoneyInput value={data.amount} onChange={(v) => setData('amount', v)} autoFocus />
+                </Field>
+                <div className="grid grid-cols-2 gap-2">
+                    {methods.map((m) => (
+                        <button
+                            key={m.value}
+                            type="button"
+                            onClick={() => setData('method', m.value)}
+                            className={cn(
+                                'rounded-xl border px-3 py-2 text-sm font-semibold transition',
+                                data.method === m.value ? 'border-primary bg-primary/5 ring-primary/30 ring-2' : 'hover:border-primary/40',
+                            )}
+                        >
+                            {m.label}
+                        </button>
+                    ))}
+                </div>
+                {errors.method && <p className="text-destructive text-sm">{errors.method}</p>}
+                <DialogFooter className="gap-2">
+                    <Button type="button" variant="outline" onClick={onClose}>
+                        Cancelar
+                    </Button>
+                    <Button type="submit" disabled={processing || !data.amount}>
+                        {processing && <Loader2 className="animate-spin" />}
+                        Registrar pago
+                    </Button>
+                </DialogFooter>
+            </form>
+        </>
+    );
+}

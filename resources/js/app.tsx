@@ -8,20 +8,40 @@ import { initializeTheme } from './hooks/use-appearance';
 
 declare global {
     const route: typeof routeFn;
+    interface Window {
+        Ziggy: Record<string, unknown>;
+    }
 }
 
-const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+/**
+ * Ziggy guarda la configuración de rutas de la primera carga. Al navegar entre la plataforma
+ * y el sitio de un club cambian los parámetros por defecto ({club}), así que se sincronizan
+ * con los props de cada página antes de que se renderice.
+ */
+function syncZiggy(ziggy: unknown) {
+    if (ziggy && typeof window !== 'undefined') {
+        window.Ziggy = { ...window.Ziggy, ...(ziggy as Record<string, unknown>) };
+    }
+}
 
 createInertiaApp({
-    title: (title) => `${title} - ${appName}`,
+    title: (title) => (title ? `${title} · Padelea` : 'Padelea'),
     resolve: (name) => resolvePageComponent(`./pages/${name}.tsx`, import.meta.glob('./pages/**/*.tsx')),
     setup({ el, App, props }) {
         const root = createRoot(el);
 
-        root.render(<App {...props} />);
+        root.render(
+            <App {...props}>
+                {({ Component, props: pageProps, key }) => {
+                    syncZiggy(pageProps.ziggy);
+                    return <Component {...pageProps} key={key} />;
+                }}
+            </App>,
+        );
     },
     progress: {
-        color: '#4B5563',
+        color: '#c5f23a',
+        showSpinner: false,
     },
 });
 

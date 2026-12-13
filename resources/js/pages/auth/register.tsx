@@ -1,119 +1,133 @@
-import { Head, useForm } from '@inertiajs/react';
-import { LoaderCircle } from 'lucide-react';
-import { FormEventHandler } from 'react';
-
-import InputError from '@/components/input-error';
+import { Field } from '@/components/padel/field';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import AuthLayout from '@/layouts/auth-layout';
+import { useForm } from '@inertiajs/react';
+import { LoaderCircle } from 'lucide-react';
+import { FormEventHandler } from 'react';
 
-interface RegisterForm {
+type RegisterForm = {
     name: string;
     email: string;
+    phone: string;
     password: string;
     password_confirmation: string;
-}
+};
 
 export default function Register() {
     const { data, setData, post, processing, errors, reset } = useForm<RegisterForm>({
         name: '',
         email: '',
+        phone: '',
         password: '',
         password_confirmation: '',
     });
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-        post(route('register'), {
-            onFinish: () => reset('password', 'password_confirmation'),
-        });
+        post(route('register'), { onFinish: () => reset('password', 'password_confirmation') });
     };
 
     return (
-        <AuthLayout title="Create an account" description="Enter your details below to create your account">
-            <Head title="Register" />
-            <form className="flex flex-col gap-6" onSubmit={submit}>
-                <div className="grid gap-6">
-                    <div className="grid gap-2">
-                        <Label htmlFor="name">Name</Label>
-                        <Input
-                            id="name"
-                            type="text"
-                            required
-                            autoFocus
-                            tabIndex={1}
-                            autoComplete="name"
-                            value={data.name}
-                            onChange={(e) => setData('name', e.target.value)}
-                            disabled={processing}
-                            placeholder="Full name"
-                        />
-                        <InputError message={errors.name} className="mt-2" />
-                    </div>
+        <AuthLayout title="Crea tu cuenta" description="Con tu cuenta puedes reservar canchas, inscribirte en torneos y ver tu historial.">
+            <form className="grid gap-5" onSubmit={submit}>
+                <Field label="Nombre y apellido" htmlFor="name" error={errors.name}>
+                    <Input
+                        id="name"
+                        required
+                        autoFocus
+                        tabIndex={1}
+                        autoComplete="name"
+                        className="h-11"
+                        value={data.name}
+                        onChange={(e) => setData('name', e.target.value)}
+                        disabled={processing}
+                        placeholder="Ej.: Camila Rojas"
+                    />
+                </Field>
 
-                    <div className="grid gap-2">
-                        <Label htmlFor="email">Email address</Label>
-                        <Input
-                            id="email"
-                            type="email"
-                            required
-                            tabIndex={2}
-                            autoComplete="email"
-                            value={data.email}
-                            onChange={(e) => setData('email', e.target.value)}
-                            disabled={processing}
-                            placeholder="email@example.com"
-                        />
-                        <InputError message={errors.email} />
-                    </div>
+                <Field label="Correo electrónico" htmlFor="email" error={errors.email}>
+                    <Input
+                        id="email"
+                        type="email"
+                        required
+                        tabIndex={2}
+                        autoComplete="email"
+                        className="h-11"
+                        value={data.email}
+                        onChange={(e) => setData('email', e.target.value)}
+                        disabled={processing}
+                        placeholder="nombre@correo.cl"
+                    />
+                </Field>
 
-                    <div className="grid gap-2">
-                        <Label htmlFor="password">Password</Label>
+                <Field
+                    label={
+                        <>
+                            Teléfono <span className="font-normal text-muted-foreground">(opcional)</span>
+                        </>
+                    }
+                    htmlFor="phone"
+                    error={errors.phone}
+                    hint="Para que el club pueda avisarte de cambios en tus reservas."
+                >
+                    <Input
+                        id="phone"
+                        type="tel"
+                        tabIndex={3}
+                        autoComplete="tel"
+                        className="h-11"
+                        value={data.phone}
+                        onChange={(e) => setData('phone', e.target.value)}
+                        disabled={processing}
+                        placeholder="+56 9 1234 5678"
+                    />
+                </Field>
+
+                <div className="grid gap-5 sm:grid-cols-2">
+                    <Field label="Contraseña" htmlFor="password" error={errors.password}>
                         <Input
                             id="password"
                             type="password"
                             required
-                            tabIndex={3}
+                            tabIndex={4}
                             autoComplete="new-password"
+                            className="h-11"
                             value={data.password}
                             onChange={(e) => setData('password', e.target.value)}
                             disabled={processing}
-                            placeholder="Password"
+                            placeholder="Mínimo 8 caracteres"
                         />
-                        <InputError message={errors.password} />
-                    </div>
-
-                    <div className="grid gap-2">
-                        <Label htmlFor="password_confirmation">Confirm password</Label>
+                    </Field>
+                    <Field label="Repite la contraseña" htmlFor="password_confirmation" error={errors.password_confirmation}>
                         <Input
                             id="password_confirmation"
                             type="password"
                             required
-                            tabIndex={4}
+                            tabIndex={5}
                             autoComplete="new-password"
+                            className="h-11"
                             value={data.password_confirmation}
                             onChange={(e) => setData('password_confirmation', e.target.value)}
                             disabled={processing}
-                            placeholder="Confirm password"
+                            placeholder="Confírmala"
                         />
-                        <InputError message={errors.password_confirmation} />
-                    </div>
-
-                    <Button type="submit" className="mt-2 w-full" tabIndex={5} disabled={processing}>
-                        {processing && <LoaderCircle className="h-4 w-4 animate-spin" />}
-                        Create account
-                    </Button>
+                    </Field>
                 </div>
 
-                <div className="text-muted-foreground text-center text-sm">
-                    Already have an account?{' '}
-                    <TextLink href={route('login')} tabIndex={6}>
-                        Log in
-                    </TextLink>
-                </div>
+                <Button type="submit" size="lg" className="mt-2 h-11 w-full font-semibold" tabIndex={6} disabled={processing}>
+                    {processing && <LoaderCircle className="size-4 animate-spin" />}
+                    Crear cuenta
+                </Button>
             </form>
+
+            <p className="mt-8 text-center text-sm text-muted-foreground">
+                ¿Ya tienes cuenta?{' '}
+                <TextLink href={route('login')} tabIndex={7} className="font-semibold">
+                    Ingresa aquí
+                </TextLink>
+            </p>
         </AuthLayout>
     );
 }

@@ -26,7 +26,7 @@ export function ConfirmAction({
     description?: React.ReactNode;
     href: string;
     method?: 'post' | 'delete' | 'put';
-    data?: Record<string, unknown>;
+    data?: Record<string, string | number | boolean | null>;
     confirmLabel?: string;
     reasonLabel?: string;
     reasonField?: string;
@@ -44,6 +44,7 @@ export function ConfirmAction({
             method,
             data: reasonLabel ? { ...data, [reasonField]: reason } : data,
             preserveScroll: true,
+            preserveState: true,
             onFinish: () => {
                 setBusy(false);
                 setOpen(false);

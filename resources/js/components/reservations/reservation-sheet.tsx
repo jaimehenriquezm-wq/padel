@@ -1,0 +1,464 @@
+import { EnumBadge } from '@/components/padel/enum-badge';
+import { Field, MoneyInput, NativeSelect } from '@/components/padel/field';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
+import { clp, dateLabel, fromMinutes, toMinutes } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import type { Court, Option, Reservation } from '@/types';
+import {
+    Ban,
+    CalendarClock,
+    CheckCheck,
+    CircleCheck,
+    GraduationCap,
+    Loader2,
+    MessageCircle,
+    MoveRight,
+    Phone,
+    Receipt,
+    StickyNote,
+    UserX,
+    Users,
+} from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { getJson, sendAction } from './http';
+import { MethodPicker } from './method-picker';
+
+export function ReservationSheet({
+    id,
+    onClose,
+    courts,
+    methods,
+    times,
+    version,
+}: {
+    id: number | null;
+    onClose: () => void;
+    courts: Court[];
+    methods: Option[];
+    times: string[];
+    /** Cambia cuando la grilla se recarga, para refrescar el detalle. */
+    version: unknown;
+}) {
+    const [r, setR] = useState<Reservation | null>(null);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [busy, setBusy] = useState<string | null>(null);
+
+    const load = useCallback(() => {
+        if (!id) return;
+        setLoading(true);
+        getJson<Reservation>(route('admin.reservations.show', id))
+            .then((data) => {
+                setR(data);
+                setError(null);
+            })
+            .catch((e) => setError((e as Error).message))
+            .finally(() => setLoading(false));
+    }, [id]);
+
+    useEffect(() => {
+        if (id) {
+            setR(null);
+            load();
+        }
+    }, [id, load]);
+
+    // Refresca el detalle cuando cambian los datos de la grilla (tras una acción).
+    useEffect(() => {
+        if (id) load();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [version]);
+
+    const act = (key: string, url: string, data: Record<string, unknown> = {}, after?: () => void) => {
+        setBusy(key);
+        sendAction('post', url, data, { onDone: after, onFinish: () => setBusy(null) });
+    };
+
+    const cancelled = r ? ['cancelled', 'late_cancelled'].includes(r.status.value) : false;
+
+    return (
+        <Sheet open={id !== null} onOpenChange={(v) => !v && onClose()}>
+            <SheetContent className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-md [&>button:last-child]:text-white">
+                {!r ? (
+                    <div className="space-y-4 p-6">
+                        <SheetHeader>
+                            <SheetTitle>{error ? 'No se pudo cargar' : 'Cargando reserva…'}</SheetTitle>
+                            <SheetDescription>{error ?? ' '}</SheetDescription>
+                        </SheetHeader>
+                        {!error && (
+                            <>
+                                <Skeleton className="h-24 rounded-2xl" />
+                                <Skeleton className="h-40 rounded-2xl" />
+                                <Skeleton className="h-28 rounded-2xl" />
+                            </>
+                        )}
+                    </div>
+                ) : (
+                    <>
+                        <SheetHeader className="relative space-y-1 bg-court-pattern bg-court px-6 pt-6 pb-5 text-left text-white">
+                            <div className="flex flex-wrap items-center gap-1.5 pr-8">
+                                <EnumBadge value={r.status} />
+                                <EnumBadge value={r.type} />
+                                {r.series_id && <EnumBadge tone="info">Turno fijo</EnumBadge>}
+                                {loading && <Loader2 className="size-3.5 animate-spin text-white/60" />}
+                            </div>
+                            <SheetTitle className="pt-1 font-display text-2xl text-white">{r.holder}</SheetTitle>
+                            <SheetDescription className="flex flex-wrap items-center gap-x-3 text-white/75">
+                                <span className="flex items-center gap-1">
+                                    <CalendarClock className="size-3.5" />
+                                    {dateLabel(r.date)} · {r.start}–{r.end}
+                                </span>
+                                <span>{r.court}</span>
+                            </SheetDescription>
+                            {r.holder_phone && (
+                                <div className="flex gap-2 pt-2">
+                                    <a href={`tel:${r.holder_phone}`} className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium hover:bg-white/20">
+                                        <Phone className="size-3.5" /> {r.holder_phone}
+                                    </a>
+                                    <a
+                                        href={`https://wa.me/${r.holder_phone.replace(/\D/g, '')}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="inline-flex items-center gap-1.5 rounded-full bg-ball px-3 py-1 text-xs font-semibold text-ball-foreground hover:opacity-90"
+                                    >
+                                        <MessageCircle className="size-3.5" /> WhatsApp
+                                    </a>
+                                </div>
+                            )}
+                        </SheetHeader>
+
+                        <div className="grid gap-5 p-6">
+                            <MoneySummary r={r} />
+
+                            {!cancelled && r.balance > 0 && <PayForm r={r} methods={methods} busy={busy === 'pay'} onPay={(data) => act('pay', route('admin.reservations.pay', r.id), data)} />}
+
+                            {r.payments && r.payments.length > 0 && (
+                                <div>
+                                    <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                                        <Receipt className="size-3.5" /> Pagos
+                                    </div>
+                                    <ul className="divide-y rounded-xl border text-sm">
+                                        {r.payments.map((p) => (
+                                            <li key={p.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                                                <div className="min-w-0">
+                                                    <div className="font-medium">{p.method.label}</div>
+                                                    <div className="truncate text-xs text-muted-foreground">
+                                                        {p.paid_at}
+                                                        {p.received_by && ` · ${p.received_by}`}
+                                                    </div>
+                                                </div>
+                                                <div className="flex shrink-0 items-center gap-2">
+                                                    {p.status.value !== 'paid' && <EnumBadge value={p.status} />}
+                                                    <span className={cn('tabular font-semibold', p.status.value !== 'paid' && 'text-muted-foreground line-through')}>{clp(p.amount)}</span>
+                                                </div>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
+
+                            {!cancelled && (
+                                <div>
+                                    <div className="mb-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Estado</div>
+                                    <div className="grid grid-cols-3 gap-2">
+                                        <StatusButton
+                                            icon={CircleCheck}
+                                            label="Confirmada"
+                                            active={r.status.value === 'confirmed'}
+                                            busy={busy === 'confirmed'}
+                                            onClick={() => act('confirmed', route('admin.reservations.status', r.id), { status: 'confirmed' })}
+                                        />
+                                        <StatusButton
+                                            icon={CheckCheck}
+                                            label="Jugada"
+                                            active={r.status.value === 'played'}
+                                            busy={busy === 'played'}
+                                            tone="success"
+                                            onClick={() => act('played', route('admin.reservations.status', r.id), { status: 'played' })}
+                                        />
+                                        <StatusButton
+                                            icon={UserX}
+                                            label="No llegó"
+                                            active={r.status.value === 'no_show'}
+                                            busy={busy === 'no_show'}
+                                            tone="danger"
+                                            onClick={() => act('no_show', route('admin.reservations.status', r.id), { status: 'no_show' })}
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
+                            <Details r={r} />
+
+                            {!cancelled && (
+                                <MoveForm
+                                    r={r}
+                                    courts={courts}
+                                    times={times}
+                                    busy={busy === 'move'}
+                                    onMove={(data) => act('move', route('admin.reservations.move', r.id), data)}
+                                />
+                            )}
+
+                            {!cancelled && (
+                                <CancelDialog
+                                    r={r}
+                                    busy={busy === 'cancel'}
+                                    onCancel={(data, done) => act('cancel', route('admin.reservations.cancel', r.id), data, () => {
+                                        done();
+                                        onClose();
+                                    })}
+                                />
+                            )}
+                            {cancelled && r.cancel_reason && (
+                                <p className="rounded-xl bg-muted px-3 py-2 text-sm text-muted-foreground">Motivo de cancelación: {r.cancel_reason}</p>
+                            )}
+                        </div>
+                    </>
+                )}
+            </SheetContent>
+        </Sheet>
+    );
+}
+
+function MoneySummary({ r }: { r: Reservation }) {
+    const due = r.amount_due;
+    const ratio = due > 0 ? Math.min(r.paid / due, 1) : 1;
+    return (
+        <div className="rounded-2xl border bg-card p-4">
+            <div className="flex items-end justify-between gap-3">
+                <div>
+                    <div className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{r.balance > 0 ? 'Saldo por cobrar' : 'Pagada'}</div>
+                    <div className={cn('tabular font-display text-3xl font-bold', r.balance > 0 ? 'text-amber-600' : 'text-emerald-600')}>{clp(r.balance > 0 ? r.balance : r.paid)}</div>
+                </div>
+                <div className="tabular text-right text-xs text-muted-foreground">
+                    <div>
+                        Pagado <span className="font-semibold text-foreground">{clp(r.paid)}</span>
+                    </div>
+                    <div>
+                        de <span className="font-semibold text-foreground">{clp(due)}</span>
+                    </div>
+                </div>
+            </div>
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
+                <div className={cn('h-full rounded-full transition-all', ratio >= 1 ? 'bg-emerald-500' : 'bg-amber-500')} style={{ width: `${ratio * 100}%` }} />
+            </div>
+            <dl className="tabular mt-3 grid grid-cols-2 gap-y-1 text-xs">
+                <dt className="text-muted-foreground">Precio lista</dt>
+                <dd className="text-right">{clp(r.list_price)}</dd>
+                {r.discount > 0 && (
+                    <>
+                        <dt className="text-muted-foreground">Descuento{r.discount_reason && ` (${r.discount_reason})`}</dt>
+                        <dd className="text-right text-emerald-600">−{clp(r.discount)}</dd>
+                    </>
+                )}
+                {due !== r.total && (
+                    <>
+                        <dt className="text-muted-foreground">Total reserva</dt>
+                        <dd className="text-right">{clp(r.total)}</dd>
+                    </>
+                )}
+                {r.coach && (
+                    <>
+                        <dt className="text-muted-foreground">Para el profesor</dt>
+                        <dd className="text-right">{clp(r.coach_amount)}</dd>
+                    </>
+                )}
+            </dl>
+        </div>
+    );
+}
+
+function PayForm({ r, methods, busy, onPay }: { r: Reservation; methods: Option[]; busy: boolean; onPay: (d: Record<string, unknown>) => void }) {
+    const [amount, setAmount] = useState<number | ''>(r.balance);
+    const [method, setMethod] = useState(methods[0]?.value ?? 'cash');
+    useEffect(() => setAmount(r.balance), [r.balance, r.id]);
+    return (
+        <div className="grid gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4">
+            <div className="text-sm font-bold">Registrar pago</div>
+            <MoneyInput value={amount} onChange={setAmount} className="[&_input]:h-12 [&_input]:text-lg [&_input]:font-semibold" />
+            <MethodPicker methods={methods} value={method} onChange={setMethod} />
+            <Button disabled={busy || !amount} onClick={() => onPay({ amount, method })} className="h-11">
+                {busy && <Loader2 className="animate-spin" />}
+                Cobrar {amount ? clp(amount) : ''}
+            </Button>
+        </div>
+    );
+}
+
+function StatusButton({
+    icon: Icon,
+    label,
+    active,
+    busy,
+    tone = 'primary',
+    onClick,
+}: {
+    icon: typeof CircleCheck;
+    label: string;
+    active: boolean;
+    busy: boolean;
+    tone?: 'primary' | 'success' | 'danger';
+    onClick: () => void;
+}) {
+    const activeCls = { primary: 'border-sky-500 bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300', success: 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300', danger: 'border-rose-500 bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300' }[tone];
+    return (
+        <button
+            type="button"
+            disabled={active || busy}
+            onClick={onClick}
+            className={cn('flex flex-col items-center gap-1 rounded-xl border py-2.5 text-xs font-semibold transition disabled:cursor-default', active ? activeCls : 'hover:border-primary/40 hover:bg-accent')}
+        >
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <Icon className="size-4" />}
+            {label}
+        </button>
+    );
+}
+
+function Details({ r }: { r: Reservation }) {
+    const rows: [typeof Users, React.ReactNode][] = [];
+    if (r.coach) rows.push([GraduationCap, <>Clase con {r.coach.name}</>]);
+    if (r.participants.length) rows.push([Users, r.participants.map((p) => p.name).join(', ')]);
+    if (r.notes) rows.push([StickyNote, r.notes]);
+    return (
+        <div className="space-y-2 text-sm">
+            {rows.map(([Icon, text], i) => (
+                <div key={i} className="flex gap-2">
+                    <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                    <span>{text}</span>
+                </div>
+            ))}
+            <p className="text-xs text-muted-foreground">
+                Creada {r.created_at}
+                {r.created_by && ` por ${r.created_by}`}
+            </p>
+        </div>
+    );
+}
+
+function MoveForm({ r, courts, times, busy, onMove }: { r: Reservation; courts: Court[]; times: string[]; busy: boolean; onMove: (d: Record<string, unknown>) => void }) {
+    const [open, setOpen] = useState(false);
+    const [courtId, setCourtId] = useState(r.court_id);
+    const [date, setDate] = useState(r.date);
+    const [time, setTime] = useState(r.start);
+    const [minutes, setMinutes] = useState(r.minutes);
+    useEffect(() => {
+        setCourtId(r.court_id);
+        setDate(r.date);
+        setTime(r.start);
+        setMinutes(r.minutes);
+    }, [r.id, r.court_id, r.date, r.start, r.minutes]);
+    const court = courts.find((c) => c.id === courtId);
+    const durations = Array.from(new Set([...(court?.durations ?? [60, 90, 120]), r.minutes])).sort((a, b) => a - b);
+    const opts = times.includes(time) ? times : [time, ...times];
+    const changed = courtId !== r.court_id || date !== r.date || time !== r.start || minutes !== r.minutes;
+
+    if (!open) {
+        return (
+            <Button variant="outline" onClick={() => setOpen(true)} className="justify-start">
+                <MoveRight /> Mover o cambiar duración
+            </Button>
+        );
+    }
+    return (
+        <div className="grid gap-3 rounded-2xl border p-4">
+            <div className="text-sm font-bold">Mover reserva</div>
+            <div className="grid grid-cols-2 gap-3">
+                <Field label="Cancha">
+                    <NativeSelect value={courtId} onChange={(e) => setCourtId(Number(e.target.value))}>
+                        {courts.map((c) => (
+                            <option key={c.id} value={c.id}>
+                                {c.name}
+                            </option>
+                        ))}
+                    </NativeSelect>
+                </Field>
+                <Field label="Fecha">
+                    <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm" />
+                </Field>
+                <Field label="Inicio">
+                    <NativeSelect value={time} onChange={(e) => setTime(e.target.value)}>
+                        {opts.map((t) => (
+                            <option key={t} value={t}>
+                                {t}
+                            </option>
+                        ))}
+                    </NativeSelect>
+                </Field>
+                <Field label="Duración">
+                    <NativeSelect value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
+                        {durations.map((m) => (
+                            <option key={m} value={m}>
+                                {m} min · hasta {fromMinutes((toMinutes(time) + m) % 1440)}
+                            </option>
+                        ))}
+                    </NativeSelect>
+                </Field>
+            </div>
+            <div className="flex justify-end gap-2">
+                <Button variant="ghost" onClick={() => setOpen(false)}>
+                    Volver
+                </Button>
+                <Button disabled={!changed || busy} onClick={() => onMove({ court_id: courtId, starts_at: `${date} ${time}`, minutes })}>
+                    {busy && <Loader2 className="animate-spin" />}
+                    Mover
+                </Button>
+            </div>
+        </div>
+    );
+}
+
+function CancelDialog({ r, busy, onCancel }: { r: Reservation; busy: boolean; onCancel: (d: Record<string, unknown>, done: () => void) => void }) {
+    const [open, setOpen] = useState(false);
+    const [reason, setReason] = useState('');
+    const [waive, setWaive] = useState(false);
+    return (
+        <>
+            <Button variant="ghost" className="justify-start text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setOpen(true)}>
+                <Ban /> Cancelar reserva
+            </Button>
+            <Dialog open={open} onOpenChange={setOpen}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>¿Cancelar la reserva de {r.holder}?</DialogTitle>
+                        <DialogDescription>
+                            {r.court} · {dateLabel(r.date)} · {r.start}. Si se cancela fuera de plazo, queda un cargo según las reglas del club.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <Textarea placeholder="Motivo (opcional)" value={reason} onChange={(e) => setReason(e.target.value)} rows={3} />
+                    <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-sm">
+                        <Checkbox checked={waive} onCheckedChange={(v) => setWaive(v === true)} className="mt-0.5" />
+                        <span>
+                            <span className="font-medium">No cobrar multa</span>
+                            <span className="block text-xs text-muted-foreground">Cancela sin cargo aunque esté fuera de plazo.</span>
+                        </span>
+                    </label>
+                    <DialogFooter className="gap-2">
+                        <Button variant="outline" onClick={() => setOpen(false)}>
+                            Volver
+                        </Button>
+                        <Button
+                            variant="destructive"
+                            disabled={busy}
+                            onClick={() =>
+                                onCancel({ reason: reason || null, waive }, () => {
+                                    setOpen(false);
+                                    setReason('');
+                                    setWaive(false);
+                                })
+                            }
+                        >
+                            {busy && <Loader2 className="animate-spin" />}
+                            Cancelar reserva
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </>
+    );
+}

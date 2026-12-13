@@ -1,63 +1,51 @@
-// Components
-import { Head, useForm } from '@inertiajs/react';
-import { LoaderCircle } from 'lucide-react';
-import { FormEventHandler } from 'react';
-
-import InputError from '@/components/input-error';
+import { Field } from '@/components/padel/field';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import AuthLayout from '@/layouts/auth-layout';
+import { useForm } from '@inertiajs/react';
+import { ArrowLeft, LoaderCircle, MailCheck } from 'lucide-react';
+import { FormEventHandler } from 'react';
 
 export default function ForgotPassword({ status }: { status?: string }) {
-    const { data, setData, post, processing, errors } = useForm({
-        email: '',
-    });
+    const { data, setData, post, processing, errors } = useForm({ email: '' });
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-
         post(route('password.email'));
     };
 
     return (
-        <AuthLayout title="Forgot password" description="Enter your email to receive a password reset link">
-            <Head title="Forgot password" />
-
-            {status && <div className="mb-4 text-center text-sm font-medium text-green-600">{status}</div>}
-
-            <div className="space-y-6">
-                <form onSubmit={submit}>
-                    <div className="grid gap-2">
-                        <Label htmlFor="email">Email address</Label>
-                        <Input
-                            id="email"
-                            type="email"
-                            name="email"
-                            autoComplete="off"
-                            value={data.email}
-                            autoFocus
-                            onChange={(e) => setData('email', e.target.value)}
-                            placeholder="email@example.com"
-                        />
-
-                        <InputError message={errors.email} />
-                    </div>
-
-                    <div className="my-6 flex items-center justify-start">
-                        <Button className="w-full" disabled={processing}>
-                            {processing && <LoaderCircle className="h-4 w-4 animate-spin" />}
-                            Email password reset link
-                        </Button>
-                    </div>
-                </form>
-
-                <div className="text-muted-foreground space-x-1 text-center text-sm">
-                    <span>Or, return to</span>
-                    <TextLink href={route('login')}>log in</TextLink>
+        <AuthLayout title="Recupera tu contraseña" description="Ingresa tu correo y te enviaremos un enlace para crear una nueva.">
+            {status && (
+                <div className="mb-6 flex items-start gap-3 rounded-xl bg-emerald-500/10 px-4 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-300">
+                    <MailCheck className="mt-0.5 size-4 shrink-0" />
+                    {status}
                 </div>
-            </div>
+            )}
+
+            <form className="grid gap-5" onSubmit={submit}>
+                <Field label="Correo electrónico" htmlFor="email" error={errors.email}>
+                    <Input
+                        id="email"
+                        type="email"
+                        autoComplete="email"
+                        className="h-11"
+                        value={data.email}
+                        autoFocus
+                        onChange={(e) => setData('email', e.target.value)}
+                        placeholder="nombre@correo.cl"
+                    />
+                </Field>
+                <Button size="lg" className="h-11 w-full font-semibold" disabled={processing}>
+                    {processing && <LoaderCircle className="size-4 animate-spin" />}
+                    Enviar enlace
+                </Button>
+            </form>
+
+            <TextLink href={route('login')} className="mt-8 flex items-center justify-center gap-1.5 text-sm text-muted-foreground no-underline hover:text-foreground">
+                <ArrowLeft className="size-4" /> Volver a ingresar
+            </TextLink>
         </AuthLayout>
     );
 }
