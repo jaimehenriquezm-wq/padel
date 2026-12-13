@@ -43,19 +43,35 @@ class DatabaseSeeder extends Seeder
         $super = User::create(['name' => 'Administración Padelea', 'email' => 'admin@padelea.cl', 'password' => self::PASSWORD]);
         $super->forceFill(['is_superadmin' => true])->save();
 
+        // Datos públicos tomados de padelissimo.cl (13-12-2026). Precios, canchas y profesores aún sin confirmar con el club.
         $club = $setup->create([
             'name' => 'Padelíssimo',
             'slug' => 'padelissimo',
+            'description' => 'Vive el pádel en canchas 100% panorámicas. Reserva tu hora, toma clases personalizadas y participa en nuestros campeonatos. Únicos en Quilpué con canchas panorámicas y cancha techada: llueva o haga sol, tu partido nunca se cancela.',
+            'primary_color' => '#4ea117',
+            'phone' => '+56987861844',
+            'whatsapp' => '+56987861844',
+            'email' => 'reservas@padelissimo.cl',
             'website' => 'https://padelissimo.cl',
-            'instagram' => '@padelissimo',
-            'description' => 'Club de pádel con dos canchas techadas y una al aire libre. Reservas, clases, americanos y torneos todo el año.',
-            'primary_color' => '#0e7490',
-            'city' => 'Santiago',
+            'instagram' => '@padelissimoclub',
+            'address' => 'Los Almendros 2507, Teniente Serrano',
+            'commune' => 'Quilpué',
+            'city' => 'Quilpué',
+            'region' => 'Valparaíso',
+            'maps_url' => 'https://maps.app.goo.gl/VxWrUTQX826vdK8R6',
             'status' => 'active',
             'billing_cycle' => 'monthly',
             'paid_until' => today()->addDays(20),
-            'regulations' => "1. Llega 10 minutos antes de tu turno.\n2. Usa calzado de pádel o de suela lisa.\n3. Las cancelaciones sin cargo se hacen con 24 horas de anticipación.\n4. Respeta a rivales, compañeros y personal del club: las conductas antideportivas se sancionan.",
+            'online_booking_enabled' => true,
+            'regulations' => "1. Llega 10 minutos antes de tu turno.\n2. Usa calzado de pádel o de suela lisa.\n3. Las cancelaciones sin cargo se hacen con 24 horas de anticipación.\n4. Respeta a rivales, compañeros y personal del club: las conductas antideportivas se sancionan.\n\n(Reglamento de ejemplo: falta confirmarlo con el club.)",
         ], ['name' => 'Dueño Padelíssimo', 'email' => 'dueno@padelissimo.cl', 'password' => self::PASSWORD]);
+
+        // Horario publicado: lunes a domingo de 7:30 a 21:30
+        \App\Models\OpeningHour::where('club_id', $club->id)->update(['opens_at' => '07:30', 'closes_at' => '21:30', 'closed' => false]);
+
+        // Logo oficial del sitio
+        \Illuminate\Support\Facades\Storage::disk('public')->put("clubs/{$club->id}/logo.png", file_get_contents(database_path('seeders/assets/padelissimo-logo.png')));
+        $club->update(['logo_path' => "clubs/{$club->id}/logo.png"]);
         app(CurrentClub::class)->set($club);
 
         $encargado = $this->user('Camila Rojas', 'encargado@padelissimo.cl', 'female');
@@ -72,15 +88,15 @@ class DatabaseSeeder extends Seeder
 
         // Canchas
         $courts = [
-            Court::create(['club_id' => $club->id, 'name' => 'Cancha 1', 'sort' => 1, 'indoor' => true, 'wall_type' => 'glass', 'durations' => [60, 90, 120], 'description' => 'Techada, cristal panorámico.']),
-            Court::create(['club_id' => $club->id, 'name' => 'Cancha 2', 'sort' => 2, 'indoor' => true, 'wall_type' => 'glass', 'durations' => [60, 90, 120], 'description' => 'Techada, cristal.']),
-            Court::create(['club_id' => $club->id, 'name' => 'Cancha 3', 'sort' => 3, 'indoor' => false, 'wall_type' => 'glass', 'lighting_surcharge' => 2000, 'durations' => [60, 90, 120], 'description' => 'Al aire libre, con iluminación.']),
+            Court::create(['club_id' => $club->id, 'name' => 'Cancha 1', 'sort' => 1, 'indoor' => true, 'wall_type' => 'panoramic', 'durations' => [60, 90, 120], 'description' => 'Techada, panorámica.']),
+            Court::create(['club_id' => $club->id, 'name' => 'Cancha 2', 'sort' => 2, 'indoor' => true, 'wall_type' => 'panoramic', 'durations' => [60, 90, 120], 'description' => 'Techada, panorámica.']),
+            Court::create(['club_id' => $club->id, 'name' => 'Cancha 3', 'sort' => 3, 'indoor' => false, 'wall_type' => 'panoramic', 'durations' => [60, 90, 120], 'description' => 'Al aire libre, panorámica.']),
         ];
 
-        // Tarifas de ejemplo
-        Rate::create(['club_id' => $club->id, 'name' => 'Valle', 'weekdays' => [1, 2, 3, 4, 5], 'starts_at' => '08:00', 'ends_at' => '17:00', 'duration_minutes' => 90, 'price' => 18000, 'member_price' => 15000]);
-        Rate::create(['club_id' => $club->id, 'name' => 'Punta', 'weekdays' => [1, 2, 3, 4, 5], 'starts_at' => '17:00', 'ends_at' => '23:00', 'duration_minutes' => 90, 'price' => 26000, 'member_price' => 22000]);
-        Rate::create(['club_id' => $club->id, 'name' => 'Fin de semana', 'weekdays' => [6, 7], 'starts_at' => '08:00', 'ends_at' => '23:00', 'duration_minutes' => 90, 'price' => 24000, 'member_price' => 20000]);
+        // Tarifas de ejemplo: el sitio no publica precios
+        Rate::create(['club_id' => $club->id, 'name' => 'Valle', 'weekdays' => [1, 2, 3, 4, 5], 'starts_at' => '07:30', 'ends_at' => '17:00', 'duration_minutes' => 90, 'price' => 18000, 'member_price' => 15000]);
+        Rate::create(['club_id' => $club->id, 'name' => 'Punta', 'weekdays' => [1, 2, 3, 4, 5], 'starts_at' => '17:00', 'ends_at' => '21:30', 'duration_minutes' => 90, 'price' => 26000, 'member_price' => 22000]);
+        Rate::create(['club_id' => $club->id, 'name' => 'Fin de semana', 'weekdays' => [6, 7], 'starts_at' => '07:30', 'ends_at' => '21:30', 'duration_minutes' => 90, 'price' => 24000, 'member_price' => 20000]);
 
         // Jugadores
         $names = ['Sebastián Pérez', 'Francisca González', 'Tomás Herrera', 'Javiera Díaz', 'Benjamín Silva', 'Catalina Morales', 'Vicente Castro', 'Antonia Reyes',
@@ -140,10 +156,10 @@ class DatabaseSeeder extends Seeder
         $weights = [0 => 0.85, 1 => 0.7, 2 => 0.45];
         for ($d = -30; $d <= 7; $d++) {
             $day = CarbonImmutable::today()->addDays($d);
-            $starts = $day->isWeekend() ? ['09:00', '10:30', '12:00', '16:00', '17:30', '19:00', '20:30'] : ['08:00', '09:30', '11:00', '17:30', '19:00', '20:30'];
+            $starts = $day->isWeekend() ? ['09:00', '10:30', '12:00', '16:00', '17:30', '19:00'] : ['07:30', '09:00', '10:30', '17:00', '18:30', '20:00'];
             foreach ($courts as $ci => $court) {
                 foreach ($starts as $si => $time) {
-                    $prime = $time >= '17:30' || $day->isWeekend();
+                    $prime = $time >= '17:00' || $day->isWeekend();
                     $chance = $weights[$ci] * ($prime ? 1 : 0.45) * ($d > 0 ? 0.6 : 1);
                     if (mt_rand(0, 100) / 100 > $chance) {
                         continue;
@@ -245,15 +261,15 @@ class DatabaseSeeder extends Seeder
         $draws->generate($mixto);
 
         $scheduler = app(SchedulingService::class);
-        $scheduler->schedule($torneo->fresh(), [$courts[0]->id, $courts[1]->id], today()->subDay()->toDateString(), '09:00', '22:00', 90);
-        $scheduler->schedule($torneo->fresh(), [$courts[0]->id, $courts[1]->id], today()->toDateString(), '09:00', '22:00', 90);
+        $scheduler->schedule($torneo->fresh(), [$courts[0]->id, $courts[1]->id], today()->subDay()->toDateString(), '09:00', '21:30', 90);
+        $scheduler->schedule($torneo->fresh(), [$courts[0]->id, $courts[1]->id], today()->toDateString(), '09:00', '21:30', 90);
 
         // Grupos jugados y llave generada; semifinales a medio jugar
         foreach ($varones->matches()->where('stage', 'group')->get() as $k => $m) {
             $results->record($m->fresh(), $scores[$k % count($scores)]);
         }
         $draws->generateKnockoutFromGroups($varones->fresh());
-        $scheduler->schedule($torneo->fresh(), [$courts[0]->id, $courts[1]->id], today()->addDay()->toDateString(), '10:00', '20:00', 90);
+        $scheduler->schedule($torneo->fresh(), [$courts[0]->id, $courts[1]->id], today()->addDay()->toDateString(), '10:00', '21:30', 90);
         $semi = $varones->matches()->where('stage', 'knockout')->where('round', 1)->orderBy('position')->get();
         $results->record($semi[0]->fresh(), [[6, 4], [7, 6]]);
         $results->live($semi[1]->fresh(), [[6, 3], [2, 3]]);
@@ -265,7 +281,7 @@ class DatabaseSeeder extends Seeder
         // 3) Próximo americano con inscripciones abiertas
         $proximo = Tournament::create(['club_id' => $club->id, 'name' => 'Americano Nocturno de Fin de Año', 'type' => 'americano',
             'starts_on' => today()->addDays(10), 'ends_on' => today()->addDays(10), 'registration_closes_at' => today()->addDays(8)->setTime(20, 0),
-            'status' => 'registration', 'description' => 'Americano de 19:00 a 23:00 con música, cóctel y premios sorpresa.']);
+            'status' => 'registration', 'description' => 'Americano de 18:00 a 21:30 con música y premios sorpresa.']);
         $c3 = TournamentCategory::create(['club_id' => $club->id, 'tournament_id' => $proximo->id, 'name' => 'Abierto', 'level' => '5ª',
             'format' => CategoryFormat::Mexicano, 'capacity' => 16, 'price' => 15000, 'rounds' => 6]);
         foreach (array_slice($players, 12, 9) as $p) {

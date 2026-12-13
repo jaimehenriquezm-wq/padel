@@ -1,17 +1,8 @@
 import { LucideIcon } from 'lucide-react';
 
-export interface Auth {
-    user: User;
-}
-
 export interface BreadcrumbItem {
     title: string;
     href: string;
-}
-
-export interface NavGroup {
-    title: string;
-    items: NavItem[];
 }
 
 export interface NavItem {
@@ -21,20 +12,304 @@ export interface NavItem {
     isActive?: boolean;
 }
 
-export interface SharedData {
-    name: string;
-    quote: { message: string; author: string };
-    auth: Auth;
-    [key: string]: unknown;
+export interface NavGroup {
+    title: string;
+    items: NavItem[];
 }
 
 export interface User {
     id: number;
     name: string;
-    email: string;
+    email: string | null;
+    phone?: string | null;
+    is_superadmin?: boolean;
     avatar?: string;
-    email_verified_at: string | null;
+    email_verified_at?: string | null;
+    [key: string]: unknown;
+}
+
+export type RoleValue = 'superadmin' | 'dueno' | 'admin' | 'recepcion' | 'organizador' | 'profesor' | 'jugador';
+
+export interface Auth {
+    user: User | null;
+    roles: RoleValue[];
+    staff_clubs: { name: string; slug: string }[];
+}
+
+export interface ClubInfo {
+    id: number;
+    name: string;
+    slug: string;
+    logo: string | null;
+    cover: string | null;
+    color: string | null;
+    description: string | null;
+    phone: string | null;
+    whatsapp: string | null;
+    whatsapp_url: string | null;
+    email: string | null;
+    website: string | null;
+    instagram: string | null;
+    instagram_url: string | null;
+    facebook: string | null;
+    address: string | null;
+    city: string | null;
+    commune: string | null;
+    maps_url: string | null;
+    online_booking: boolean;
+}
+
+export interface SharedData {
+    name: string;
+    auth: Auth;
+    club: ClubInfo | null;
+    flash: { success: string | null; error: string | null };
+    ziggy: { location: string; [key: string]: unknown };
+    errors: Record<string, string>;
+    [key: string]: unknown;
+}
+
+/** Enum serializado por App\Support\Present::enum */
+export interface EnumValue<T extends string = string> {
+    value: T;
+    label: string;
+    color: string; // success | danger | warning | info | gray | primary
+}
+
+export interface Option {
+    value: string;
+    label: string;
+}
+
+export interface UserBrief {
+    id: number;
+    name: string;
+    short: string;
+    phone: string | null;
+    email: string | null;
+}
+
+export interface Court {
+    id: number;
+    name: string;
+    sort: number;
+    indoor: boolean;
+    wall_type: string | null;
+    is_single: boolean;
+    surface: string | null;
+    has_lighting: boolean;
+    lighting_surcharge: number;
+    status: EnumValue;
+    durations: number[];
+    description: string | null;
+    summary: string;
+}
+
+export interface Reservation {
+    id: number;
+    court_id: number;
+    court: string | null;
+    starts_at: string;
+    ends_at: string;
+    date: string;
+    start: string;
+    end: string;
+    minutes: number;
+    holder: string;
+    holder_phone: string | null;
+    user: UserBrief | null;
+    type: EnumValue;
+    status: EnumValue;
+    list_price: number;
+    discount: number;
+    discount_reason: string | null;
+    total: number;
+    amount_due: number;
+    paid: number;
+    balance: number;
+    coach: UserBrief | null;
+    coach_amount: number;
+    series_id: number | null;
+    notes: string | null;
+    cancel_reason: string | null;
+    participants: { id: number; name: string; user_id: number | null }[];
+    created_by: string | null;
+    created_at: string | null;
+    payments?: Payment[];
+}
+
+export interface CourtBlockData {
+    id: number;
+    court_id: number;
+    start: string;
+    end: string;
+    starts_at: string;
+    ends_at: string;
+    reason: EnumValue;
+    notes: string | null;
+    tournament_id: number | null;
+}
+
+export interface Payment {
+    id: number;
+    amount: number;
+    method: EnumValue;
+    status: EnumValue;
+    paid_at: string;
+    time: string;
+    concept: string;
+    group: string;
+    payer: string | null;
+    received_by: string | null;
+    notes: string | null;
+}
+
+export interface Sanction {
+    id: number;
+    user: UserBrief;
+    type: EnumValue;
+    scope: EnumValue;
+    reason: EnumValue;
+    description: string;
+    starts_at: string;
+    ends_at: string | null;
+    status: string;
+    active: boolean;
+    summary: string;
+    applied_by: string | null;
+    lifted_at: string | null;
+    lift_reason: string | null;
+    lifted_by: string | null;
     created_at: string;
-    updated_at: string;
-    [key: string]: unknown; // This allows for additional properties...
+}
+
+export interface Tournament {
+    id: number;
+    name: string;
+    slug: string;
+    type: EnumValue;
+    status: EnumValue;
+    description: string | null;
+    starts_on: string;
+    ends_on: string | null;
+    date_range: string;
+    registration_closes_at: string | null;
+    registration_open: boolean;
+    is_public: boolean;
+    awards_ranking: boolean;
+    prizes: string | null;
+    rules: string | null;
+    cover: string | null;
+}
+
+export interface MatchFormat {
+    sets: number;
+    games_per_set: number;
+    golden_point: boolean;
+    super_tiebreak: boolean;
+    americano_points?: number;
+}
+
+export interface Category {
+    id: number;
+    name: string;
+    full_name: string;
+    level: string | null;
+    gender: EnumValue;
+    format: EnumValue;
+    capacity: number;
+    price: number;
+    group_size: number;
+    qualifiers_per_group: number;
+    has_consolation: boolean;
+    rounds: number | null;
+    match_format: MatchFormat;
+    status: string;
+    is_individual: boolean;
+    is_points: boolean;
+}
+
+export interface Registration {
+    id: number;
+    name: string;
+    full_name: string;
+    player1: UserBrief | null;
+    player2: UserBrief | null;
+    seed: number | null;
+    status: EnumValue;
+    looking_for_partner: boolean;
+    price: number;
+    paid: number;
+    balance: number;
+    notes: string | null;
+    created_at: string;
+}
+
+export interface MatchTeam {
+    name: string;
+    players: number[];
+    registration_id: number | null;
+    full: string;
+}
+
+export interface Match {
+    id: number;
+    stage: 'group' | 'knockout' | 'consolation' | 'americano';
+    round: number;
+    position: number;
+    round_label: string | null;
+    group: string | null;
+    team1: MatchTeam;
+    team2: MatchTeam;
+    court: string | null;
+    court_id: number | null;
+    scheduled_at: string | null;
+    day: string | null;
+    time: string | null;
+    status: EnumValue;
+    score: [number | null, number | null][];
+    score_line: string;
+    winner: 1 | 2 | null;
+    next_match_id: number | null;
+    notes: string | null;
+    done: boolean;
+    ready: boolean;
+    category?: string;
+}
+
+export interface StandingRow {
+    registration_id?: number;
+    user_id?: number;
+    name: string;
+    played: number;
+    won: number;
+    lost: number;
+    sets_for?: number;
+    sets_against?: number;
+    games_for: number;
+    games_against: number;
+    points: number;
+    position: number;
+    qualified?: boolean;
+    [key: string]: unknown;
+}
+
+export interface RankingRow {
+    position: number;
+    user_id: number;
+    name: string;
+    category: string | null;
+    points: number;
+    tournaments: number;
+    [key: string]: unknown;
+}
+
+export interface Paginated<T> {
+    data: T[];
+    links: { url: string | null; label: string; active: boolean }[];
+    current_page: number;
+    last_page: number;
+    total: number;
+    from: number | null;
+    to: number | null;
 }
