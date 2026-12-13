@@ -1,0 +1,195 @@
+<?php
+
+namespace App\Http\Controllers\Club\Admin;
+
+use App\Enums\Role;
+use App\Enums\Side;
+use App\Http\Controllers\Controller;
+use App\Models\ClubMembership;
+use App\Models\Reservation;
+use App\Models\Sanction;
+use App\Models\TournamentRegistration;
+use App\Models\User;
+use App\Services\BalanceService;
+use App\Services\ClubSetupService;
+use App\Services\RankingService;
+use App\Services\SanctionGuard;
+use App\Support\CurrentClub;
+use App\Support\Present;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+
+/** Jugadores, socios, profesores y personal del club. */
+class MemberController extends Controller
+{
+    public function __construct(protected CurrentClub $current) {}
+
+    public function index(Request $request)
+    {
+        $club = $this->current->get();
+        $q = ClubMembership::with('user')->where('club_id', $club->id)
+            ->when($request->query('rol'), fn ($q, $r) => $q->whereJsonContains('roles', $r))
+            ->when($request->boolean('socios'), fn ($q) => $q->where('is_member', true))
+            ->when($request->query('buscar'), fn ($q, $s) => $q->whereHas('user', fn ($u) => $u->where('name', 'like', "%$s%")
+                ->orWhere('email', 'like', "%$s%")->orWhere('phone', 'like', "%$s%")->orWhere('rut', 'like', "%$s%")))
+            ->join('users', 'users.id', '=', 'club_user.user_id')->orderBy('users.name')->select('club_user.*');
+
+        $sanctioned = Sanction::activeBlocking()->pluck('user_id')->all();
+
+        return Inertia::render('admin/members/index', [
+            'members' => $q->paginate(40)->withQueryString()->through(fn ($m) => $this->row($m, $sanctioned)),
+            'filters' => $request->only(['rol', 'socios', 'buscar']),
+            'roles' => Role::options(),
+            'can_manage_roles' => $request->user()->isClubAdmin($club),
+            'counts' => [
+                'total' => ClubMembership::where('club_id', $club->id)->count(),
+                'members' => ClubMembership::where('club_id', $club->id)->where('is_member', true)->count(),
+                'coaches' => ClubMembership::where('club_id', $club->id)->whereJsonContains('roles', 'profesor')->count(),
+                'sanctioned' => count(array_unique($sanctioned)),
+            ],
+        ]);
+    }
+
+    public function search(Request $request)
+    {
+        $s = trim((string) $request->query('q'));
+        $users = User::query()->whereHas('memberships', fn ($m) => $m->where('club_id', $this->current->id()))
+            ->when($s, fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', "%$s%")->orWhere('phone', 'like', "%$s%")
+                ->orWhere('rut', 'like', "%$s%")->orWhere('email', 'like', "%$s%")))
+            ->orderBy('name')->limit(12)->get();
+        $guard = app(SanctionGuard::class);
+
+        return response()->json($users->map(fn ($u) => Present::userBrief($u) + [
+            'sanctioned' => (bool) $guard->blockingFor($u->id, $this->current->id(), \App\Enums\SanctionScope::Reservations),
+            'is_member' => (bool) $u->membershipIn($this->current->id())?->isActiveMember(),
+        ]));
+    }
+
+    public function store(Request $request, ClubSetupService $setup)
+    {
+        $club = $this->current->get();
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'email' => ['nullable', 'email'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'rut' => ['nullable', 'string', 'max:12'],
+            'gender' => ['nullable', Rule::in(['male', 'female'])],
+            'birthdate' => ['nullable', 'date'],
+            'roles' => ['array'],
+            'roles.*' => [Rule::enum(Role::class)],
+            'category' => ['nullable', 'string', 'max:20'],
+            'side' => ['nullable', Rule::enum(Side::class)],
+            'is_member' => ['boolean'],
+            'member_until' => ['nullable', 'date'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'password' => ['nullable', 'string', 'min:8'],
+        ]);
+        $roles = $data['roles'] ?? [Role::Player->value];
+        $this->guardRoles($request, $roles);
+
+        $user = ($data['email'] ? User::where('email', $data['email'])->first() : null)
+            ?? ($data['rut'] ? User::where('rut', $data['rut'])->first() : null);
+        if (! $user) {
+            $user = User::create(collect($data)->only(['name', 'email', 'phone', 'rut', 'gender', 'birthdate', 'password'])->filter()->all());
+        }
+        $setup->addMember($club, $user, $roles, collect($data)->only(['category', 'side', 'is_member', 'member_until', 'notes'])->all());
+
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            return response()->json(Present::userBrief($user));
+        }
+
+        return back()->with('success', "{$user->name} quedó registrado en el club.");
+    }
+
+    public function show(User $user, BalanceService $balances, RankingService $ranking)
+    {
+        $club = $this->current->get();
+        $membership = $user->membershipIn($club);
+        abort_unless($membership, 404);
+
+        return Inertia::render('admin/members/show', [
+            'member' => $this->row($membership, Sanction::activeBlocking()->pluck('user_id')->all()) + [
+                'rut' => $user->rut, 'gender' => $user->gender, 'birthdate' => $user->birthdate?->format('Y-m-d'),
+                'notes' => $membership->notes, 'member_until' => $membership->member_until?->format('Y-m-d'),
+            ],
+            'stats' => [
+                'reservations' => Reservation::where('user_id', $user->id)->whereNotIn('status', ['cancelled'])->count(),
+                'no_shows' => Reservation::where('user_id', $user->id)->where('status', 'no_show')->count(),
+                'late_cancellations' => Reservation::where('user_id', $user->id)->where('status', 'late_cancelled')->count(),
+                'spent' => (int) Reservation::where('user_id', $user->id)->sum('paid'),
+                'balance' => $balances->balanceFor($club, $user->id),
+                'ranking_points' => $ranking->pointsFor($club->id, [$user->id])[$user->id] ?? 0,
+            ],
+            'reservations' => Reservation::with(['court', 'coach'])->where('user_id', $user->id)->latest('starts_at')->limit(15)->get()->map(fn ($r) => Present::reservation($r)),
+            'registrations' => TournamentRegistration::with(['category.tournament', 'player1', 'player2'])
+                ->where(fn ($q) => $q->where('player1_id', $user->id)->orWhere('player2_id', $user->id))->latest()->limit(10)->get()
+                ->map(fn ($r) => Present::registration($r) + ['tournament' => $r->category->tournament->name, 'category' => $r->category->name]),
+            'sanctions' => Sanction::with(['applier', 'lifter', 'user'])->where('user_id', $user->id)->latest()->get()->map(fn ($s) => Present::sanction($s)),
+            'roles' => Role::options(),
+            'can_manage_roles' => request()->user()->isClubAdmin($club),
+        ]);
+    }
+
+    public function update(Request $request, User $user)
+    {
+        $club = $this->current->get();
+        $membership = $user->membershipIn($club);
+        abort_unless($membership, 404);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'email' => ['nullable', 'email', Rule::unique('users', 'email')->ignore($user->id)],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'rut' => ['nullable', 'string', 'max:12', Rule::unique('users', 'rut')->ignore($user->id)],
+            'gender' => ['nullable', Rule::in(['male', 'female'])],
+            'birthdate' => ['nullable', 'date'],
+            'roles' => ['array', 'min:1'],
+            'roles.*' => [Rule::enum(Role::class)],
+            'category' => ['nullable', 'string', 'max:20'],
+            'side' => ['nullable', Rule::enum(Side::class)],
+            'is_member' => ['boolean'],
+            'member_until' => ['nullable', 'date'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'active' => ['boolean'],
+        ]);
+        $user->update(collect($data)->only(['name', 'email', 'phone', 'rut', 'gender', 'birthdate'])->all());
+        $update = collect($data)->only(['category', 'side', 'is_member', 'member_until', 'notes', 'active'])->all();
+        if (isset($data['roles'])) {
+            $this->guardRoles($request, $data['roles'], $membership->roles ?? []);
+            $update['roles'] = $data['roles'];
+        }
+        $membership->update($update);
+
+        return back()->with('success', 'Ficha actualizada.');
+    }
+
+    /** Solo dueño o encargado asignan roles de personal; solo el dueño crea otros dueños. */
+    protected function guardRoles(Request $request, array $roles, array $current = []): void
+    {
+        $user = $request->user();
+        $club = $this->current->get();
+        $staff = array_diff($roles, ['jugador', 'profesor']);
+        $added = array_diff($staff, $current);
+        if ($added && ! $user->isClubAdmin($club)) {
+            abort(403, 'Solo el dueño o el encargado asignan roles de personal.');
+        }
+        if (in_array('dueno', array_diff($roles, $current), true) && ! $user->isOwner($club)) {
+            abort(403, 'Solo un dueño puede nombrar a otro dueño.');
+        }
+    }
+
+    protected function row(ClubMembership $m, array $sanctioned): array
+    {
+        $u = $m->user;
+
+        return Present::userBrief($u) + [
+            'roles' => $m->roles,
+            'category' => $m->category,
+            'side' => $m->side?->value,
+            'is_member' => $m->isActiveMember(),
+            'active' => $m->active,
+            'sanctioned' => in_array($u->id, $sanctioned, true),
+            'since' => $m->created_at?->format('d/m/Y'),
+        ];
+    }
+}

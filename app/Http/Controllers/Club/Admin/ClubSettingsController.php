@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Http\Controllers\Club\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
+use App\Models\Club;
+use App\Models\RankingPointRule;
+use App\Support\CurrentClub;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+
+/** Ficha pública del club, políticas de reserva y tabla de puntos del ranking. */
+class ClubSettingsController extends Controller
+{
+    public function __construct(protected CurrentClub $current) {}
+
+    public function edit()
+    {
+        $club = $this->current->get();
+
+        return Inertia::render('admin/club/edit', [
+            'form' => $club->only(['name', 'description', 'primary_color', 'phone', 'whatsapp', 'email', 'website', 'instagram', 'facebook', 'tiktok',
+                'address', 'commune', 'city', 'region', 'maps_url', 'regulations', 'online_booking_enabled']),
+            'logo' => $club->logoUrl(),
+            'cover' => $club->coverUrl(),
+            'settings' => array_merge(Club::DEFAULT_SETTINGS, $club->settings ?? []),
+            'ranking_rules' => RankingPointRule::orderBy('tournament_type')->get()->groupBy('tournament_type')
+                ->map(fn ($g) => $g->mapWithKeys(fn ($r) => [$r->stage_reached->value => $r->points])),
+            'public_url' => route('club.home'),
+        ]);
+    }
+
+    public function update(Request $request)
+    {
+        $club = $this->current->get();
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'primary_color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'whatsapp' => ['nullable', 'string', 'max:30'],
+            'email' => ['nullable', 'email'],
+            'website' => ['nullable', 'string', 'max:255'],
+            'instagram' => ['nullable', 'string', 'max:255'],
+            'facebook' => ['nullable', 'string', 'max:255'],
+            'tiktok' => ['nullable', 'string', 'max:255'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'commune' => ['nullable', 'string', 'max:120'],
+            'city' => ['nullable', 'string', 'max:120'],
+            'region' => ['nullable', 'string', 'max:120'],
+            'maps_url' => ['nullable', 'string', 'max:500'],
+            'regulations' => ['nullable', 'string', 'max:10000'],
+            'online_booking_enabled' => ['boolean'],
+            'settings' => ['array'],
+            'settings.*' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'ranking_rules' => ['array'],
+            'logo' => ['nullable', 'image', 'max:2048'],
+            'cover' => ['nullable', 'image', 'max:4096'],
+        ]);
+        $settings = array_intersect_key(array_map('intval', array_filter($data['settings'] ?? [], fn ($v) => $v !== null)), Club::DEFAULT_SETTINGS);
+        $club->update(collect($data)->except(['settings', 'ranking_rules', 'logo', 'cover'])->all() + ['settings' => array_merge($club->settings ?? [], $settings)]);
+
+        foreach ($data['ranking_rules'] ?? [] as $type => $stages) {
+            foreach ((array) $stages as $stage => $points) {
+                RankingPointRule::updateOrCreate(['club_id' => $club->id, 'tournament_type' => $type, 'stage_reached' => $stage], ['points' => (int) $points]);
+            }
+        }
+        if ($request->hasFile('logo')) {
+            $club->update(['logo_path' => $request->file('logo')->store("clubs/{$club->id}", 'public')]);
+        }
+        if ($request->hasFile('cover')) {
+            $club->update(['cover_path' => $request->file('cover')->store("clubs/{$club->id}", 'public')]);
+        }
+        AuditLog::record('club.updated', $club, 'Ficha y políticas del club actualizadas');
+
+        return back()->with('success', 'Datos del club guardados.');
+    }
+
+    public function audit(Request $request)
+    {
+        $logs = AuditLog::with('user')->latest('created_at')
+            ->when($request->query('accion'), fn ($q, $a) => $q->where('action', 'like', $a.'%'))
+            ->paginate(50)->withQueryString()->through(fn ($l) => [
+                'id' => $l->id, 'action' => $l->action, 'description' => $l->description, 'user' => $l->user?->name,
+                'changes' => $l->changes, 'created_at' => $l->created_at->format('d/m/Y H:i'),
+            ]);
+
+        return Inertia::render('admin/audit', ['logs' => $logs, 'filter' => $request->query('accion')]);
+    }
+}
