@@ -19,6 +19,8 @@ class Tournament extends Model
 
     protected $guarded = ['id'];
 
+    protected $attributes = ['type' => 'tournament', 'status' => 'draft', 'is_public' => true, 'awards_ranking' => true];
+
     protected static function booted(): void
     {
         static::saving(function (Tournament $t) {

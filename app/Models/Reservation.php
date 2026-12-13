@@ -23,6 +23,8 @@ class Reservation extends Model
 
     protected $guarded = ['id'];
 
+    protected $attributes = ['type' => 'normal', 'status' => 'pending', 'list_price' => 0, 'discount' => 0, 'total' => 0, 'paid' => 0, 'cancellation_charge' => 0];
+
     protected function casts(): array
     {
         return [

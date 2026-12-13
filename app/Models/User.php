@@ -15,7 +15,7 @@ class User extends Authenticatable
     use HasFactory, Notifiable;
 
     /** Roles que pueden entrar al panel de gestión del club. */
-    public const STAFF_ROLES = [Role::Admin, Role::Reception, Role::Organizer];
+    public const STAFF_ROLES = [Role::Owner, Role::Admin, Role::Reception, Role::Organizer];
 
     protected $guarded = ['id', 'is_superadmin'];
 
@@ -112,7 +112,12 @@ class User extends Authenticatable
 
     public function isClubAdmin(Club|int|null $club = null): bool
     {
-        return $this->hasRole(Role::Admin, $club);
+        return $this->hasRole([Role::Owner, Role::Admin], $club);
+    }
+
+    public function isOwner(Club|int|null $club = null): bool
+    {
+        return $this->hasRole(Role::Owner, $club);
     }
 
     public function isStaff(Club|int|null $club = null): bool

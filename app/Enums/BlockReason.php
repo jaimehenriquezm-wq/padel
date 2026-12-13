@@ -10,7 +10,7 @@ enum BlockReason: string
     case Maintenance = 'maintenance';
     case Event = 'event';
     case Tournament = 'tournament';
-    case Class = 'class';
+    case ClassSession = 'class';
     case Other = 'other';
 
     public function getLabel(): string
@@ -19,7 +19,7 @@ enum BlockReason: string
             self::Maintenance => 'Mantención',
             self::Event => 'Evento privado',
             self::Tournament => 'Torneo',
-            self::Class => 'Clase fija',
+            self::ClassSession => 'Clase fija',
             self::Other => 'Otro',
         };
     }
@@ -30,7 +30,7 @@ enum BlockReason: string
             self::Maintenance => 'warning',
             self::Event => 'info',
             self::Tournament => 'primary',
-            self::Class => 'success',
+            self::ClassSession => 'success',
             self::Other => 'gray',
         };
     }

@@ -16,6 +16,8 @@ class Sanction extends Model
 
     protected $guarded = ['id'];
 
+    protected $attributes = ['scope' => 'all', 'confirmed' => true, 'auto_suggested' => false];
+
     protected function casts(): array
     {
         return [

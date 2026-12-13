@@ -107,6 +107,22 @@ return new class extends Migration
             $table->timestamps();
         });
 
+        // Rendiciones: el encargado entrega lo recaudado y el dueño confirma
+        Schema::create('cash_handovers', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('club_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('cash_register_id')->nullable()->constrained()->nullOnDelete();
+            $table->foreignId('from_user_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('to_user_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->unsignedInteger('amount');
+            $table->string('method', 20)->default('cash'); // cash | transfer (depósito)
+            $table->dateTime('handed_at');
+            $table->dateTime('confirmed_at')->nullable();
+            $table->foreignId('confirmed_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->string('notes')->nullable();
+            $table->timestamps();
+        });
+
         Schema::create('sales', function (Blueprint $table) {
             $table->id();
             $table->foreignId('club_id')->constrained()->cascadeOnDelete();
@@ -208,7 +224,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        foreach (['audit_logs', 'sanctions', 'expenses', 'coach_settlements', 'payments', 'sales', 'cash_registers',
+        foreach (['audit_logs', 'sanctions', 'expenses', 'coach_settlements', 'payments', 'sales', 'cash_handovers', 'cash_registers',
             'reservation_participants', 'reservations', 'reservation_series', 'class_group_user', 'class_groups'] as $t) {
             Schema::dropIfExists($t);
         }

@@ -7,6 +7,7 @@ enum Role: string
 {
     use EnumHelpers;
 
+    case Owner = 'dueno';
     case Admin = 'admin';
     case Reception = 'recepcion';
     case Organizer = 'organizador';
@@ -16,7 +17,8 @@ enum Role: string
     public function getLabel(): string
     {
         return match ($this) {
-            self::Admin => 'Administrador',
+            self::Owner => 'Dueño',
+            self::Admin => 'Administrador / encargado',
             self::Reception => 'Recepción',
             self::Organizer => 'Organizador de torneos',
             self::Coach => 'Profesor',
@@ -27,6 +29,7 @@ enum Role: string
     public function getColor(): string
     {
         return match ($this) {
+            self::Owner => 'success',
             self::Admin => 'danger',
             self::Reception => 'warning',
             self::Organizer => 'info',

@@ -14,6 +14,8 @@ class Sale extends Model
 
     protected $guarded = ['id'];
 
+    protected $attributes = ['quantity' => 1, 'paid' => 0];
+
     protected function casts(): array
     {
         return ['sold_at' => 'datetime'];

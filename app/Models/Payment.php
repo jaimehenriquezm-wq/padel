@@ -15,6 +15,8 @@ class Payment extends Model
 
     protected $guarded = ['id'];
 
+    protected $attributes = ['status' => 'paid'];
+
     protected function casts(): array
     {
         return [

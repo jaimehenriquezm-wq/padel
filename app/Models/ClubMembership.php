@@ -16,6 +16,8 @@ class ClubMembership extends Pivot
 
     protected $guarded = ['id'];
 
+    protected $attributes = ['is_member' => false, 'active' => true];
+
     protected function casts(): array
     {
         return [

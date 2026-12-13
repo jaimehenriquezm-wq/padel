@@ -12,6 +12,8 @@ class Rate extends Model
 
     protected $guarded = ['id'];
 
+    protected $attributes = ['active' => true];
+
     protected function casts(): array
     {
         return ['weekdays' => 'array', 'valid_from' => 'date', 'valid_until' => 'date', 'active' => 'boolean'];

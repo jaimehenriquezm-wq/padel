@@ -26,6 +26,8 @@ class TournamentCategory extends Model
 
     protected $guarded = ['id'];
 
+    protected $attributes = ['gender' => 'open', 'status' => 'registration', 'group_size' => 4, 'qualifiers_per_group' => 2, 'capacity' => 16, 'price' => 0, 'has_consolation' => false];
+
     protected function casts(): array
     {
         return [

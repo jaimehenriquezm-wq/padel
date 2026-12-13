@@ -15,6 +15,8 @@ class TournamentRegistration extends Model
 
     protected $guarded = ['id'];
 
+    protected $attributes = ['status' => 'pending', 'price' => 0, 'paid' => 0, 'looking_for_partner' => false];
+
     protected function casts(): array
     {
         return ['status' => RegistrationStatus::class, 'looking_for_partner' => 'boolean'];

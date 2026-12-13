@@ -30,6 +30,8 @@ class Club extends Model
 
     protected $guarded = ['id'];
 
+    protected $attributes = ['status' => 'trial', 'timezone' => 'America/Santiago', 'currency' => 'CLP', 'primary_color' => '#0f766e', 'billing_cycle' => 'monthly', 'plan_price' => 0, 'flow_sandbox' => true, 'online_booking_enabled' => true];
+
     protected $hidden = ['flow_api_key', 'flow_secret_key'];
 
     protected function casts(): array
@@ -168,6 +170,11 @@ class Club extends Model
     public function cashRegisters(): HasMany
     {
         return $this->hasMany(CashRegister::class);
+    }
+
+    public function cashHandovers(): HasMany
+    {
+        return $this->hasMany(CashHandover::class);
     }
 
     public function payments(): HasMany

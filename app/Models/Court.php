@@ -16,6 +16,8 @@ class Court extends Model
 
     protected $guarded = ['id'];
 
+    protected $attributes = ['status' => 'active', 'wall_type' => 'glass', 'indoor' => false, 'is_single' => false, 'has_lighting' => true, 'lighting_surcharge' => 0];
+
     protected function casts(): array
     {
         return [

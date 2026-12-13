@@ -13,6 +13,8 @@ class CoachProfile extends Model
 
     protected $guarded = ['id'];
 
+    protected $attributes = ['pay_mode' => 'hourly', 'rate' => 0, 'class_price' => 0, 'active' => true];
+
     protected function casts(): array
     {
         return ['pay_mode' => CoachPayMode::class, 'percentage' => 'float', 'active' => 'boolean'];

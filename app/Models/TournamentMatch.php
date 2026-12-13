@@ -14,6 +14,8 @@ class TournamentMatch extends Model
 
     protected $guarded = ['id'];
 
+    protected $attributes = ['status' => 'pending', 'team1_games' => 0, 'team2_games' => 0, 'team1_sets' => 0, 'team2_sets' => 0, 'duration_minutes' => 60];
+
     protected function casts(): array
     {
         return [
