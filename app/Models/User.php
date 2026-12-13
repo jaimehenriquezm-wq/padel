@@ -101,7 +101,7 @@ class User extends Authenticatable
             return true;
         }
         $mine = $this->rolesIn($club);
-        foreach ((array) $roles as $role) {
+        foreach (is_array($roles) ? $roles : [$roles] as $role) {
             if (in_array($role, $mine, true)) {
                 return true;
             }

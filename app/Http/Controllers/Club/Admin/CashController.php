@@ -68,7 +68,7 @@ class CashController extends Controller
             'owners' => $club->usersWithRole(\App\Enums\Role::Owner)->get(['users.id', 'users.name']),
             'debtors' => collect($balances->debtors($club))->take(15)->map(fn ($r) => ['user' => Present::userBrief($r['user']), 'balance' => $r['balance'],
                 'oldest' => $r['oldest']?->format('d/m/Y'), 'items' => $r['items']]),
-            'expense_categories' => ExpenseCategory::options(),
+            'expense_categories' => ExpenseCategory::optionList(),
             'methods' => collect(PaymentMethod::cases())->reject(fn ($m) => $m === PaymentMethod::Flow)->map(fn ($m) => ['value' => $m->value, 'label' => $m->getLabel()])->values(),
             'can_confirm' => $user->isOwner($club),
         ]);

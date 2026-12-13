@@ -76,7 +76,7 @@ class ReservationController extends Controller
             'reservations' => $q->paginate(30)->withQueryString()->through(fn ($r) => Present::reservation($r)),
             'filters' => $request->only(['desde', 'hasta', 'estado', 'cancha', 'buscar', 'con_saldo']),
             'courts' => Court::ordered()->get(['id', 'name']),
-            'statuses' => ReservationStatus::options(),
+            'statuses' => ReservationStatus::optionList(),
         ]);
     }
 

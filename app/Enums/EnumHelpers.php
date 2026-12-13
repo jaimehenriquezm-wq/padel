@@ -14,4 +14,10 @@ trait EnumHelpers
 
         return $out;
     }
+
+    /** Lista [{value, label}] para selects que recorren las opciones en orden. */
+    public static function optionList(): array
+    {
+        return array_map(fn ($case) => ['value' => $case->value, 'label' => $case->getLabel()], self::cases());
+    }
 }

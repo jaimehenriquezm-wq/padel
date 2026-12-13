@@ -71,6 +71,18 @@ class PagesTest extends TestCase
         $this->actingAs($coach)->get('/c/padelissimo/mi-cuenta')->assertOk();
     }
 
+    public function test_roles_del_dueno_y_encargado(): void
+    {
+        $club = Club::where('slug', 'padelissimo')->first();
+        $owner = User::where('email', 'dueno@padelissimo.cl')->first();
+        $admin = User::where('email', 'encargado@padelissimo.cl')->first();
+        $this->assertTrue($owner->isOwner($club));
+        $this->assertTrue($owner->isClubAdmin($club));
+        $this->assertFalse($admin->isOwner($club));
+        $this->assertTrue($admin->isClubAdmin($club));
+        $this->actingAs($owner)->get('/c/padelissimo/admin/caja')->assertInertia(fn ($p) => $p->where('can_confirm', true)->has('expense_categories.0.value'));
+    }
+
     public function test_plataforma_solo_para_superadmin(): void
     {
         $super = User::where('email', 'admin@padelea.cl')->first();

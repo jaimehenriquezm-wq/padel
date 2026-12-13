@@ -22,7 +22,7 @@ interface Props {
         pending: number;
         occupancy: number;
         expenses: number;
-        register: { id: number; opened_at: string; opened_by: string | null; expected: number } | null;
+        register: { id: number; opened_at: string; opened_by: string | null; expected: Record<string, number> } | null;
         handovers: HandoverRow[];
     };
     upcoming: Reservation[];
@@ -116,7 +116,7 @@ export default function Dashboard({ today, upcoming, week_courts, week_income, t
                     </SectionTitle>
                     {today.register && (
                         <div className="mb-4 rounded-xl bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
-                            Caja abierta a las {today.register.opened_at} por {today.register.opened_by}. Debería haber <strong>{clp(today.register.expected)}</strong>.
+                            Caja abierta a las {today.register.opened_at} por {today.register.opened_by}. Debería haber <strong>{clp(today.register.expected.cash ?? 0)}</strong> en efectivo.
                         </div>
                     )}
                     {today.handovers.length === 0 ? (
