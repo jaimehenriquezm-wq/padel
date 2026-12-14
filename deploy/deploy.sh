@@ -8,6 +8,10 @@ echo "→ Bajando cambios de GitHub"
 git fetch --quiet origin main
 git reset --hard --quiet origin/main
 
+echo "→ Modo mantenimiento (evita páginas en blanco mientras se compila)"
+php artisan down --retry=15 >/dev/null || true
+trap "php artisan up >/dev/null" EXIT
+
 echo "→ Dependencias PHP"
 composer install --no-dev --optimize-autoloader --no-interaction --quiet
 
@@ -16,7 +20,6 @@ npm ci --silent --no-audit --no-fund
 npm run build --silent
 
 echo "→ Migraciones y cachés"
-php artisan down --retry=15 >/dev/null || true
 php artisan migrate --force
 php artisan optimize:clear >/dev/null
 php artisan optimize >/dev/null
