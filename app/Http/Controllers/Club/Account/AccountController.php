@@ -28,9 +28,11 @@ class AccountController extends Controller
         $membership = $user->membershipIn($club);
         $isCoach = $user->hasRole(Role::Coach, $club) && ! $user->is_superadmin;
 
-        $upcoming = Reservation::with(['court', 'coach'])->where('user_id', $user->id)
+        // También los partidos donde lo anotaron como jugador 2, 3 o 4.
+        $mine = fn ($q) => $q->where('user_id', $user->id)->orWhereHas('participants', fn ($p) => $p->where('user_id', $user->id));
+        $upcoming = Reservation::with(['court', 'coach', 'participants.user'])->where($mine)
             ->whereIn('status', ['pending', 'confirmed'])->where('starts_at', '>=', now()->subHour())->orderBy('starts_at')->get();
-        $past = Reservation::with(['court', 'coach'])->where('user_id', $user->id)->where('starts_at', '<', now())->latest('starts_at')->limit(10)->get();
+        $past = Reservation::with(['court', 'coach', 'participants.user'])->where($mine)->where('starts_at', '<', now())->latest('starts_at')->limit(10)->get();
 
         $points = $ranking->pointsFor($club->id, [$user->id])[$user->id] ?? 0;
         $position = null;
@@ -49,7 +51,7 @@ class AccountController extends Controller
                 'member_until' => $membership?->member_until?->format('d/m/Y'),
                 'since' => $membership?->created_at?->format('d/m/Y'),
             ],
-            'upcoming' => $upcoming->map(fn ($r) => Present::reservation($r) + ['can_cancel' => true,
+            'upcoming' => $upcoming->map(fn ($r) => Present::reservation($r) + ['can_cancel' => $r->user_id === $user->id,
                 'free_cancel' => now()->diffInMinutes($r->starts_at, false) / 60 >= (int) $club->setting('free_cancel_hours')]),
             'past' => $past->map(fn ($r) => Present::reservation($r)),
             'registrations' => TournamentRegistration::with(['category.tournament', 'player1', 'player2'])

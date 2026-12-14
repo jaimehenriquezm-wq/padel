@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ReservationStatus;
 use App\Enums\ReservationType;
 use App\Models\Concerns\BelongsToClub;
+use App\Support\CurrentClub;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -73,7 +74,7 @@ class Reservation extends Model
 
     public function participants(): HasMany
     {
-        return $this->hasMany(ReservationParticipant::class);
+        return $this->hasMany(ReservationParticipant::class)->orderByRaw('slot is null, slot')->orderBy('id');
     }
 
     public function payments(): MorphMany
@@ -124,10 +125,24 @@ class Reservation extends Model
     public function recalculatePaid(): void
     {
         $this->paid = (int) $this->payments()->where('status', 'paid')->sum('amount');
+        $this->participants()->whereHas('payments')->get()->each->recalculatePaid();
         if ($this->status === ReservationStatus::Pending && $this->paid > 0) {
             $this->status = ReservationStatus::Confirmed;
         }
         $this->saveQuietly();
+    }
+
+    /** Cupos de jugadores de la cancha (4 en dobles); null en clases y torneos. */
+    public function capacity(): ?int
+    {
+        if (! in_array($this->type, [ReservationType::Normal, ReservationType::Fixed], true)) {
+            return null;
+        }
+
+        $current = app(CurrentClub::class)->get();
+        $club = $current?->id === $this->club_id ? $current : $this->club;
+
+        return max(1, min(8, (int) ($club?->setting('players_per_court', 4) ?? 4)));
     }
 
     public function isCancelled(): bool

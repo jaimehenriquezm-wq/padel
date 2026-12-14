@@ -9,6 +9,7 @@ use App\Models\AuditLog;
 use App\Models\CashRegister;
 use App\Models\Payment;
 use App\Models\Reservation;
+use App\Models\ReservationParticipant;
 use App\Models\Sale;
 use App\Models\TournamentRegistration;
 use App\Models\User;
@@ -18,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 /** Registra cobros manuales (y, en la fase 2, los de Flow) contra una reserva, inscripción o venta. */
 class PaymentService
 {
-    public function register(Model $payable, int $amount, PaymentMethod|string $method, ?User $receiver = null, ?string $notes = null, bool $allowOverpay = false): Payment
+    public function register(Model $payable, int $amount, PaymentMethod|string $method, ?User $receiver = null, ?string $notes = null, bool $allowOverpay = false, ?ReservationParticipant $participant = null): Payment
     {
         $method = $method instanceof PaymentMethod ? $method : PaymentMethod::from($method);
         if ($amount <= 0) {
@@ -30,13 +31,14 @@ class PaymentService
             throw new BusinessRuleException('El monto supera el saldo pendiente ($'.number_format($balance, 0, ',', '.').').');
         }
 
-        return DB::transaction(function () use ($payable, $amount, $method, $receiver, $notes) {
+        return DB::transaction(function () use ($payable, $amount, $method, $receiver, $notes, $participant) {
             $register = $this->openRegister($payable->club_id);
             $payment = Payment::create([
                 'club_id' => $payable->club_id,
                 'payable_type' => $payable->getMorphClass(),
                 'payable_id' => $payable->getKey(),
-                'user_id' => $this->payerId($payable),
+                'reservation_participant_id' => $participant?->id,
+                'user_id' => $participant ? $participant->user_id : $this->payerId($payable),
                 'amount' => $amount,
                 'method' => $method,
                 'status' => PaymentStatus::Paid,

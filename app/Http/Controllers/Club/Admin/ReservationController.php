@@ -16,6 +16,7 @@ use App\Models\ReservationSeries;
 use App\Models\User;
 use App\Notifications\ReservationNotification;
 use App\Services\ClubSchedule;
+use App\Services\MatchPlayersService;
 use App\Services\PaymentService;
 use App\Services\PricingService;
 use App\Services\ReservationService;
@@ -28,7 +29,7 @@ use Inertia\Inertia;
 
 class ReservationController extends Controller
 {
-    public function __construct(protected ReservationService $service, protected CurrentClub $current) {}
+    public function __construct(protected ReservationService $service, protected CurrentClub $current, protected MatchPlayersService $players) {}
 
     /** Grilla del día: canchas en columnas, horas en filas. */
     public function grid(Request $request, ClubSchedule $schedule)
@@ -65,7 +66,9 @@ class ReservationController extends Controller
 
     public function index(Request $request)
     {
-        $q = Reservation::with(['court', 'user', 'coach', 'creator'])
+        $q = Reservation::with(['court', 'user', 'coach', 'creator', 'participants'])
+            ->when($request->boolean('por_armar'), fn ($q) => $q->whereIn('type', ['normal', 'fixed'])->whereIn('status', ['pending', 'confirmed'])
+                ->where('starts_at', '>=', now())->has('participants', '<', (int) $this->current->get()->setting('players_per_court', 4)))
             ->when($request->query('desde'), fn ($q, $d) => $q->whereDate('starts_at', '>=', $d))
             ->when($request->query('hasta'), fn ($q, $d) => $q->whereDate('starts_at', '<=', $d))
             ->when($request->query('estado'), fn ($q, $s) => $q->where('status', $s))
@@ -77,7 +80,7 @@ class ReservationController extends Controller
 
         return Inertia::render('admin/reservations/index', [
             'reservations' => $q->paginate(30)->withQueryString()->through(fn ($r) => Present::reservation($r)),
-            'filters' => $request->only(['desde', 'hasta', 'estado', 'cancha', 'buscar', 'con_saldo']),
+            'filters' => $request->only(['desde', 'hasta', 'estado', 'cancha', 'buscar', 'con_saldo', 'por_armar']),
             'courts' => Court::ordered()->get(['id', 'name']),
             'statuses' => ReservationStatus::optionList(),
         ]);
@@ -101,10 +104,16 @@ class ReservationController extends Controller
 
     public function show(Reservation $reservation)
     {
-        $reservation->load(['court', 'user', 'coach', 'participants.user', 'creator', 'payments.receiver']);
+        $reservation->load(['court', 'user', 'coach', 'participants.user', 'creator', 'payments.receiver', 'payments.participant.user']);
 
         return response()->json(Present::reservation($reservation) + [
-            'payments' => $reservation->payments->map(fn ($p) => Present::payment($p)),
+            'payments' => $reservation->payments->map(fn ($p) => Present::payment($p) + ['player' => $p->participant?->displayName()]),
+            'slots' => Present::slots($reservation),
+            'can' => [
+                'manage' => request()->user()->hasPermission(Permission::ReservationsManage),
+                'discount' => request()->user()->hasPermission(Permission::ReservationsDiscount),
+                'collect' => request()->user()->hasPermission(Permission::PaymentsCollect),
+            ],
         ]);
     }
 
@@ -182,10 +191,44 @@ class ReservationController extends Controller
 
     public function pay(Request $request, Reservation $reservation, PaymentService $payments)
     {
-        $data = $request->validate(['amount' => ['required', 'integer', 'min:1'], 'method' => ['required', Rule::enum(PaymentMethod::class)], 'notes' => ['nullable', 'string', 'max:255']]);
+        $data = $request->validate(['amount' => ['required', 'integer', 'min:1'], 'method' => ['required', Rule::enum(PaymentMethod::class)],
+            'notes' => ['nullable', 'string', 'max:255'], 'slot' => ['nullable', 'integer', 'min:1', 'max:8']]);
+        if (! empty($data['slot'])) {
+            $payment = $this->players->pay($reservation, (int) $data['slot'], $data['amount'], $data['method'], $request->user());
+
+            return back()->with('success', 'Pago de '.$payment->participant?->displayName().' registrado.');
+        }
         $payments->register($reservation, $data['amount'], $data['method'], $request->user(), $data['notes'] ?? null);
 
         return back()->with('success', 'Pago registrado.');
+    }
+
+    /** Pone o cambia al jugador de un cupo de la cancha. */
+    public function setPlayer(Request $request, Reservation $reservation, int $slot)
+    {
+        $data = $request->validate([
+            'user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'name' => ['nullable', 'string', 'max:120'],
+            'phone' => ['nullable', 'string', 'max:30'],
+        ]);
+        $p = $this->players->setPlayer($reservation, $slot, $data, $request->user());
+
+        return back()->with('success', "{$p->displayName()} queda como jugador {$slot}.");
+    }
+
+    public function clearPlayer(Reservation $reservation, int $slot)
+    {
+        $this->players->clearPlayer($reservation, $slot);
+
+        return back()->with('success', "Cupo {$slot} libre.");
+    }
+
+    public function playerDiscount(Request $request, Reservation $reservation, int $slot)
+    {
+        $data = $request->validate(['amount' => ['required', 'integer', 'min:0'], 'reason' => ['nullable', 'string', 'max:255']]);
+        $this->players->setDiscount($reservation, $slot, $data['amount'], $data['reason'] ?? null, $request->user());
+
+        return back()->with('success', $data['amount'] > 0 ? 'Descuento aplicado.' : 'Descuento quitado.');
     }
 
     public function storeSeries(Request $request)

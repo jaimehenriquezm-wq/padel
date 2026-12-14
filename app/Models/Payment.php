@@ -67,4 +67,9 @@ class Payment extends Model
             default => 'Otros',
         };
     }
+
+    public function participant(): BelongsTo
+    {
+        return $this->belongsTo(ReservationParticipant::class, 'reservation_participant_id');
+    }
 }

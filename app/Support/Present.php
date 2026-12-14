@@ -14,6 +14,7 @@ use App\Models\TournamentCategory;
 use App\Models\TournamentMatch;
 use App\Models\TournamentRegistration;
 use App\Models\User;
+use App\Services\MatchPlayersService;
 
 /** Convierte modelos en arreglos para las páginas (una sola forma por entidad). */
 class Present
@@ -68,10 +69,29 @@ class Present
             'series_id' => $r->series_id,
             'notes' => $r->notes,
             'cancel_reason' => $r->cancel_reason,
-            'participants' => $r->relationLoaded('participants') ? $r->participants->map(fn ($p) => ['id' => $p->id, 'name' => $p->displayName(), 'user_id' => $p->user_id])->all() : [],
+            'participants' => $r->relationLoaded('participants') ? $r->participants->map(fn ($p) => ['id' => $p->id, 'name' => $p->displayName(), 'user_id' => $p->user_id, 'slot' => $p->slot])->all() : [],
+            'capacity' => $r->capacity(),
+            'missing' => $r->relationLoaded('participants') ? app(MatchPlayersService::class)->missing($r) : null,
             'created_by' => $r->creator?->name,
             'created_at' => $r->created_at?->format('d/m/Y H:i'),
         ];
+    }
+
+    /** Cupos de jugadores con lo que debe y ha pagado cada uno (detalle de la reserva). */
+    public static function slots(Reservation $r): ?array
+    {
+        $slots = app(MatchPlayersService::class)->slots($r);
+
+        return $slots ? array_map(fn ($s) => [
+            'slot' => $s['slot'],
+            'player' => $s['participant'] ? [
+                'id' => $s['participant']->id, 'name' => $s['participant']->displayName(), 'user_id' => $s['participant']->user_id,
+                'phone' => $s['participant']->user?->phone ?? $s['participant']->phone, 'guest' => ! $s['participant']->user_id,
+                'is_member' => $s['participant']->user_id ? (bool) $s['participant']->user?->membershipIn($r->club)?->isActiveMember() : false,
+            ] : null,
+            'base' => $s['base'], 'discount' => $s['discount'], 'discount_reason' => $s['participant']?->discount_reason,
+            'due' => $s['due'], 'paid' => $s['paid'], 'covered' => $s['covered'], 'balance' => $s['balance'],
+        ], $slots) : null;
     }
 
     public static function block(CourtBlock $b): array

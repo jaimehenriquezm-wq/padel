@@ -17,6 +17,7 @@ export function PlayerSearch({
     onCreate,
     className,
     exclude = [],
+    createLabel = (text: string) => `Registrar «${text}» como jugador nuevo`,
 }: {
     value: FoundPlayer | null;
     onChange: (p: FoundPlayer | null) => void;
@@ -24,6 +25,7 @@ export function PlayerSearch({
     onCreate?: (text: string) => void;
     className?: string;
     exclude?: number[];
+    createLabel?: (text: string) => string;
 }) {
     const [q, setQ] = useState('');
     const [open, setOpen] = useState(false);
@@ -120,7 +122,7 @@ export function PlayerSearch({
                         }}
                         className="mt-1 flex w-full items-center gap-2 rounded-lg border-t px-3 py-2 text-left text-sm font-medium text-primary hover:bg-accent"
                     >
-                        <UserPlus className="size-4" /> Registrar «{q.trim()}» como jugador nuevo
+                        <UserPlus className="size-4" /> {createLabel(q.trim())}
                     </button>
                 )}
             </PopoverContent>

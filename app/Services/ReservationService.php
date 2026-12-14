@@ -103,13 +103,31 @@ class ReservationService
                 'created_by' => $actor?->id,
             ]);
 
+            // En partidos el titular es el jugador 1 y los acompañantes ocupan los cupos siguientes.
+            $capacity = $reservation->capacity();
+            $slot = 1;
+            if ($capacity) {
+                $reservation->participants()->create([
+                    'slot' => $slot++, 'user_id' => $holder?->id,
+                    'name' => $holder ? null : ($data['guest_name'] ?? null), 'phone' => $holder ? null : ($data['guest_phone'] ?? null),
+                ]);
+            }
+            $seen = array_filter([$holder?->id]);
             foreach ($data['participants'] ?? [] as $p) {
                 if (empty($p['user_id']) && blank($p['name'] ?? null)) {
                     continue;
                 }
+                if (! empty($p['user_id']) && in_array((int) $p['user_id'], $seen, true)) {
+                    continue;
+                }
+                if ($capacity && $slot > $capacity) {
+                    break;
+                }
+                $seen[] = (int) ($p['user_id'] ?? 0);
                 $reservation->participants()->create([
+                    'slot' => $capacity ? $slot++ : null,
                     'user_id' => $p['user_id'] ?? null,
-                    'name' => $p['name'] ?? null,
+                    'name' => empty($p['user_id']) ? ($p['name'] ?? null) : null,
                     'phone' => $p['phone'] ?? null,
                 ]);
             }

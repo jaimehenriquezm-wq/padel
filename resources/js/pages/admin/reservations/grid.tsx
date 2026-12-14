@@ -8,7 +8,7 @@ import { addDaysIso, clp, fromMinutes, todayIso, toMinutes } from '@/lib/format'
 import { cn } from '@/lib/utils';
 import type { Court, CourtBlockData, Option, Reservation } from '@/types';
 import { Link, router } from '@inertiajs/react';
-import { CalendarOff, CalendarPlus, ChevronLeft, ChevronRight, GraduationCap, List, Lock, Plus, Repeat, UserX } from 'lucide-react';
+import { CalendarOff, CalendarPlus, ChevronLeft, ChevronRight, GraduationCap, List, Lock, Plus, Repeat, UserX, Users } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 interface Props {
@@ -334,6 +334,18 @@ function ReservationCard({ r, top, height, live, active, onClick }: { r: Reserva
             <span className={cn('flex min-w-0 flex-1 flex-col px-2', tight ? 'justify-center py-0.5' : 'py-1.5')}>
                 <span className="flex items-center gap-1">
                     <span className="min-w-0 flex-1 truncate text-[13px] leading-tight font-semibold">{r.holder}</span>
+                    {r.capacity && r.missing !== null && !['cancelled', 'late_cancelled'].includes(r.status.value) && (
+                        <span
+                            title={r.missing > 0 ? `${r.missing === 1 ? 'Falta 1 jugador' : `Faltan ${r.missing} jugadores`}` : 'Cancha completa'}
+                            className={cn(
+                                'tabular inline-flex shrink-0 items-center gap-0.5 rounded px-1 text-[10px] leading-4 font-bold',
+                                r.missing > 0 ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300' : 'bg-black/5 opacity-70 dark:bg-white/10',
+                            )}
+                        >
+                            <Users className="size-2.5" />
+                            {r.capacity - r.missing}/{r.capacity}
+                        </span>
+                    )}
                     {r.status.value === 'no_show' && <UserX className="size-3.5 shrink-0" />}
                     {live && <span className="live-dot relative inline-block size-2 shrink-0 rounded-full bg-rose-500" title="En juego" />}
                 </span>

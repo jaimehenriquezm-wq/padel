@@ -136,7 +136,12 @@ export interface Reservation {
     series_id: number | null;
     notes: string | null;
     cancel_reason: string | null;
-    participants: { id: number; name: string; user_id: number | null }[];
+    participants: { id: number; name: string; user_id: number | null; slot: number | null }[];
+    /** Cupos de jugadores (4 en dobles); null en clases y torneos. */
+    capacity: number | null;
+    missing: number | null;
+    slots?: PlayerSlot[] | null;
+    can?: { manage: boolean; discount: boolean; collect: boolean };
     created_by: string | null;
     created_at: string | null;
     payments?: Payment[];
@@ -166,6 +171,8 @@ export interface Payment {
     payer: string | null;
     received_by: string | null;
     notes: string | null;
+    /** Jugador de la cancha al que corresponde el pago. */
+    player?: string | null;
 }
 
 export interface Sanction {
@@ -332,3 +339,16 @@ export interface Sale {
     sold_at: string;
     date: string;
 }
+
+export type PlayerSlot = {
+    slot: number;
+    player: { id: number; name: string; user_id: number | null; phone: string | null; guest: boolean; is_member: boolean } | null;
+    base: number;
+    discount: number;
+    discount_reason: string | null;
+    due: number;
+    paid: number;
+    /** Cubierto por un pago a la reserva completa. */
+    covered: number;
+    balance: number;
+};

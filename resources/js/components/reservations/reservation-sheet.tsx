@@ -27,6 +27,7 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { getJson, sendAction } from './http';
 import { MethodPicker } from './method-picker';
+import { PlayersPanel } from './players-panel';
 
 export function ReservationSheet({
     id,
@@ -136,7 +137,11 @@ export function ReservationSheet({
                         <div className="grid gap-5 p-6">
                             <MoneySummary r={r} />
 
-                            {!cancelled && r.balance > 0 && <PayForm r={r} methods={methods} busy={busy === 'pay'} onPay={(data) => act('pay', route('admin.reservations.pay', r.id), data)} />}
+                            {r.slots && r.slots.length > 0 && <PlayersPanel r={r} methods={methods} />}
+
+                            {!cancelled && r.balance > 0 && (r.can?.collect ?? true) && (
+                                <PayForm r={r} methods={methods} split={!!r.slots?.length} busy={busy === 'pay'} onPay={(data) => act('pay', route('admin.reservations.pay', r.id), data)} />
+                            )}
 
                             {r.payments && r.payments.length > 0 && (
                                 <div>
@@ -147,7 +152,10 @@ export function ReservationSheet({
                                         {r.payments.map((p) => (
                                             <li key={p.id} className="flex items-center justify-between gap-2 px-3 py-2">
                                                 <div className="min-w-0">
-                                                    <div className="font-medium">{p.method.label}</div>
+                                                    <div className="font-medium">
+                                                        {p.method.label}
+                                                        {p.player && <span className="font-normal text-muted-foreground"> · {p.player}</span>}
+                                                    </div>
                                                     <div className="truncate text-xs text-muted-foreground">
                                                         {p.paid_at}
                                                         {p.received_by && ` · ${p.received_by}`}
@@ -275,13 +283,16 @@ function MoneySummary({ r }: { r: Reservation }) {
     );
 }
 
-function PayForm({ r, methods, busy, onPay }: { r: Reservation; methods: Option[]; busy: boolean; onPay: (d: Record<string, unknown>) => void }) {
+function PayForm({ r, methods, split, busy, onPay }: { r: Reservation; methods: Option[]; split: boolean; busy: boolean; onPay: (d: Record<string, unknown>) => void }) {
     const [amount, setAmount] = useState<number | ''>(r.balance);
     const [method, setMethod] = useState(methods[0]?.value ?? 'cash');
     useEffect(() => setAmount(r.balance), [r.balance, r.id]);
     return (
         <div className="grid gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4">
-            <div className="text-sm font-bold">Registrar pago</div>
+            <div>
+                <div className="text-sm font-bold">{split ? 'Cobrar la cancha completa' : 'Registrar pago'}</div>
+                {split && <p className="text-xs text-muted-foreground">Cuando uno paga por todos. Para cobrar a cada jugador, usa su fila.</p>}
+            </div>
             <MoneyInput value={amount} onChange={setAmount} className="[&_input]:h-12 [&_input]:text-lg [&_input]:font-semibold" />
             <MethodPicker methods={methods} value={method} onChange={setMethod} />
             <Button disabled={busy || !amount} onClick={() => onPay({ amount, method })} className="h-11">
@@ -324,7 +335,7 @@ function StatusButton({
 function Details({ r }: { r: Reservation }) {
     const rows: [typeof Users, React.ReactNode][] = [];
     if (r.coach) rows.push([GraduationCap, <>Clase con {r.coach.name}</>]);
-    if (r.participants.length) rows.push([Users, r.participants.map((p) => p.name).join(', ')]);
+    if (r.participants.length && !r.slots?.length) rows.push([Users, r.participants.map((p) => p.name).join(', ')]);
     if (r.notes) rows.push([StickyNote, r.notes]);
     return (
         <div className="space-y-2 text-sm">

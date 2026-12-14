@@ -71,6 +71,9 @@ $clubRoutes = function () {
         Route::post('reservas/{reservation}/cancelar', [Admin\ReservationController::class, 'cancel'])->name('reservations.cancel')->middleware($can('reservations.cancel'));
         Route::post('reservas/{reservation}/estado', [Admin\ReservationController::class, 'status'])->name('reservations.status')->middleware($can('reservations.manage'));
         Route::post('reservas/{reservation}/pagos', [Admin\ReservationController::class, 'pay'])->name('reservations.pay')->middleware($can('payments.collect'));
+        Route::put('reservas/{reservation}/jugadores/{slot}', [Admin\ReservationController::class, 'setPlayer'])->whereNumber('slot')->name('reservations.players.set')->middleware($can('reservations.manage'));
+        Route::delete('reservas/{reservation}/jugadores/{slot}', [Admin\ReservationController::class, 'clearPlayer'])->whereNumber('slot')->name('reservations.players.clear')->middleware($can('reservations.manage'));
+        Route::post('reservas/{reservation}/jugadores/{slot}/descuento', [Admin\ReservationController::class, 'playerDiscount'])->whereNumber('slot')->name('reservations.players.discount')->middleware($can('reservations.discount'));
         Route::post('turnos-fijos', [Admin\ReservationController::class, 'storeSeries'])->name('series.store')->middleware($can('reservations.manage'));
         Route::post('turnos-fijos/{series}/cancelar', [Admin\ReservationController::class, 'cancelSeries'])->name('series.cancel')->middleware($can('reservations.cancel'));
         Route::post('bloqueos', [Admin\ScheduleController::class, 'storeBlock'])->name('blocks.store')->middleware($can('reservations.manage'));

@@ -3,12 +3,13 @@ import { type FoundPlayer, PlayerSearch } from '@/components/padel/player-search
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { clp, dateLabel, fromMinutes, toMinutes } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Court, Option, SharedData } from '@/types';
 import { useForm } from '@inertiajs/react';
-import { AlertTriangle, CheckCircle2, ChevronDown, GraduationCap, Loader2, Star, User, UserRound } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, GraduationCap, Loader2, Star, User, UserRound, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { getJson, postJson } from './http';
 import { MethodPicker } from './method-picker';
@@ -42,6 +43,7 @@ export function NewReservationDialog({
     const [quote, setQuote] = useState<Quote | null>(null);
     const [quoting, setQuoting] = useState(false);
     const [more, setMore] = useState(false);
+    const [mates, setMates] = useState<Mate[]>(EMPTY_MATES);
 
     const form = useForm({
         court_id: 0,
@@ -73,6 +75,7 @@ export function NewReservationDialog({
         setPlayer(null);
         setMode('player');
         setMore(false);
+        setMates(EMPTY_MATES);
         setCreateError(null);
         setQuote(null);
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -126,6 +129,7 @@ export function NewReservationDialog({
             discount_reason: data.discount_reason || null,
             price: data.price === '' ? null : data.price,
             notes: data.notes || null,
+            participants: data.coach_id ? [] : mates.filter((m) => m.player || m.guest).map((m) => (m.player ? { user_id: m.player.id } : { name: m.guest })),
             pay_amount: data.pay_amount || null,
             pay_method: data.pay_amount ? data.pay_method : null,
         }));
@@ -230,6 +234,24 @@ export function NewReservationDialog({
                             )}
                             {(errors.user_id || form.errors.guest_name) && <p className="text-sm text-destructive">{errors.user_id || form.errors.guest_name}</p>}
                         </div>
+
+                        {!d.coach_id && (
+                            <div className="grid gap-2">
+                                <div className="flex items-baseline justify-between">
+                                    <Label>Jugadores 2, 3 y 4</Label>
+                                    <span className="text-xs text-muted-foreground">Opcional · se pueden sumar después</span>
+                                </div>
+                                {mates.map((m, i) => (
+                                    <MateRow
+                                        key={i}
+                                        n={i + 2}
+                                        mate={m}
+                                        exclude={[player?.id, ...mates.map((x) => x.player?.id)].filter((x): x is number => !!x)}
+                                        onChange={(next) => setMates((all) => all.map((x, j) => (j === i ? next : x)))}
+                                    />
+                                ))}
+                            </div>
+                        )}
 
                         {coaches.length > 0 && (
                             <Field label="Profesor" hint="Con profesor la reserva queda como clase.">
@@ -344,5 +366,41 @@ function coachLabel(coach: number | '') {
         </>
     ) : (
         'Reservar'
+    );
+}
+
+type Mate = { player: FoundPlayer | null; guest: string };
+const EMPTY_MATES: Mate[] = [
+    { player: null, guest: '' },
+    { player: null, guest: '' },
+    { player: null, guest: '' },
+];
+
+/** Acompañante del titular: jugador del club o invitado (solo nombre). */
+function MateRow({ n, mate, exclude, onChange }: { n: number; mate: Mate; exclude: number[]; onChange: (m: Mate) => void }) {
+    return (
+        <div className="flex items-center gap-2">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-dashed border-muted-foreground/40 text-xs font-bold text-muted-foreground">{n}</span>
+            {mate.guest ? (
+                <div className="flex h-10 flex-1 items-center justify-between rounded-md border bg-muted/40 px-3 text-sm">
+                    <span className="truncate">
+                        {mate.guest} <span className="text-xs text-muted-foreground">· invitado</span>
+                    </span>
+                    <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => onChange({ player: null, guest: '' })} aria-label="Quitar">
+                        <X className="size-4" />
+                    </button>
+                </div>
+            ) : (
+                <PlayerSearch
+                    className="flex-1"
+                    value={mate.player}
+                    onChange={(p) => onChange({ player: p, guest: '' })}
+                    exclude={exclude}
+                    onCreate={(text) => onChange({ player: null, guest: text })}
+                    createLabel={(text) => `Anotar «${text}» como invitado`}
+                    placeholder="Buscar jugador o escribir invitado…"
+                />
+            )}
+        </div>
     );
 }

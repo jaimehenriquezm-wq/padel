@@ -12,7 +12,7 @@ import { Link, router } from '@inertiajs/react';
 import { CalendarDays, Download, GraduationCap, Search, SearchX, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-type Filters = { desde?: string; hasta?: string; estado?: string; cancha?: string; buscar?: string; con_saldo?: string | boolean };
+type Filters = { desde?: string; hasta?: string; estado?: string; cancha?: string; buscar?: string; con_saldo?: string | boolean; por_armar?: string | boolean };
 
 interface Props {
     reservations: Paginated<Reservation>;
@@ -25,7 +25,8 @@ const inputCls = 'h-10 rounded-md border border-input bg-background px-3 text-sm
 
 export default function ReservationsIndex({ reservations, filters, courts, statuses }: Props) {
     const can = useCan();
-    const [f, setF] = useState<Filters>({ ...filters, con_saldo: filters.con_saldo === true || filters.con_saldo === '1' || filters.con_saldo === 'true' });
+    const flag = (v?: string | boolean) => v === true || v === '1' || v === 'true';
+    const [f, setF] = useState<Filters>({ ...filters, con_saldo: flag(filters.con_saldo), por_armar: flag(filters.por_armar) });
     const [q, setQ] = useState(filters.buscar ?? '');
 
     const apply = (next: Filters) => {
@@ -50,7 +51,7 @@ export default function ReservationsIndex({ reservations, filters, courts, statu
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [q]);
 
-    const hasFilters = !!(f.desde || f.hasta || f.estado || f.cancha || f.buscar || f.con_saldo);
+    const hasFilters = !!(f.desde || f.hasta || f.estado || f.cancha || f.buscar || f.con_saldo || f.por_armar);
     const pageBalance = reservations.data.reduce((s, r) => s + Math.max(r.balance, 0), 0);
 
     return (
@@ -112,6 +113,10 @@ export default function ReservationsIndex({ reservations, filters, courts, statu
                         <Switch checked={!!f.con_saldo} onCheckedChange={(v) => set('con_saldo', v)} className="scale-90" />
                         Con saldo
                     </label>
+                    <label className="flex h-10 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm whitespace-nowrap" title="Próximos partidos con cupos libres">
+                        <Switch checked={!!f.por_armar} onCheckedChange={(v) => set('por_armar', v)} className="scale-90" />
+                        Faltan jugadores
+                    </label>
                 </div>
                 {hasFilters && (
                     <button
@@ -166,7 +171,10 @@ export default function ReservationsIndex({ reservations, filters, courts, statu
                                                 <div className="text-xs text-muted-foreground">{r.type.label}</div>
                                             </td>
                                             <td className="max-w-64 py-3">
-                                                <div className={cn('truncate font-medium', cancelled && 'line-through')}>{r.holder}</div>
+                                                <div className={cn('flex items-center gap-1.5 truncate font-medium', cancelled && 'line-through')}>
+                                                    <span className="truncate">{r.holder}</span>
+                                                    {!cancelled && <PlayersChip r={r} />}
+                                                </div>
                                                 <div className="flex items-center gap-1 truncate text-xs text-muted-foreground">
                                                     {r.coach ? (
                                                         <>
@@ -212,7 +220,10 @@ export default function ReservationsIndex({ reservations, filters, courts, statu
                                         <div className="font-display text-lg leading-tight font-bold">{r.start}</div>
                                     </div>
                                     <div className="min-w-0 flex-1">
-                                        <div className="truncate font-semibold">{r.holder}</div>
+                                        <div className="flex items-center gap-1.5 truncate font-semibold">
+                                            <span className="truncate">{r.holder}</span>
+                                            <PlayersChip r={r} />
+                                        </div>
                                         <div className="truncate text-xs text-muted-foreground">
                                             {r.court} · {r.type.label}
                                         </div>
@@ -261,5 +272,20 @@ export default function ReservationsIndex({ reservations, filters, courts, statu
                 </>
             )}
         </AdminLayout>
+    );
+}
+
+function PlayersChip({ r }: { r: Reservation }) {
+    if (!r.capacity || r.missing === null) return null;
+    return (
+        <span
+            className={cn(
+                'tabular shrink-0 rounded-full px-1.5 text-[11px] font-semibold',
+                r.missing > 0 ? 'bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300' : 'bg-muted text-muted-foreground',
+            )}
+            title={r.missing > 0 ? `Faltan ${r.missing}` : 'Cancha completa'}
+        >
+            {r.capacity - r.missing}/{r.capacity}
+        </span>
     );
 }

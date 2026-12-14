@@ -185,7 +185,7 @@ class DatabaseSeeder extends Seeder
                             'price' => $isClass ? 25000 : null,
                             'discount' => mt_rand(0, 20) === 0 ? 3000 : 0,
                             'discount_reason' => 'Cliente frecuente',
-                            'participants' => array_map(fn ($p) => ['user_id' => $p->id], array_slice($players, mt_rand(0, 28), 3)),
+                            'participants' => array_map(fn ($p) => ['user_id' => $p->id], array_slice($players, mt_rand(0, 28), mt_rand(1, 10) <= 7 ? 3 : mt_rand(0, 2))),
                         ], auth()->user());
                     } catch (BusinessRuleException) {
                         continue;

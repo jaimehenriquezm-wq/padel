@@ -135,6 +135,8 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Reporte de días trabajados por persona (con exportación CSV)
 - [x] Perfiles configurables: 29 permisos por área, perfiles base editables (Dueño bloqueado), perfiles a medida
 - [x] Seguridad de perfiles: nadie otorga lo que no tiene, siempre queda un dueño, cambios en la auditoría
+- [x] Cuatro jugadores por cancha: cupos 1–4 con cobro, descuento o invitación por persona, invitados sin ficha
+- [x] Partidos por armar: cupos libres en la grilla (2/4), filtro «Faltan jugadores» y el partido en la cuenta de cada jugador
 
 ## Fase 2 — Pago en línea con Flow
 - [ ] Credenciales Flow de cada club (cuenta propia; campos ya creados y cifrados)
