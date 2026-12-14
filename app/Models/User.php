@@ -125,6 +125,16 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /** Personal del club: tiene al menos un permiso del panel (por cualquiera de sus perfiles). */
+    /**
+     * ¿Le falta confirmar el correo para reservar o inscribirse en línea?
+     * Mientras el club no tenga un servicio de correo real (MAIL_MAILER=log), no se exige:
+     * el correo de confirmación nunca llegaría.
+     */
+    public function mustConfirmEmail(): bool
+    {
+        return ! in_array(config('mail.default'), ['log', 'array'], true) && ! $this->hasVerifiedEmail();
+    }
+
     public function isStaff(Club|int|null $club = null): bool
     {
         return $this->permissionsIn($club) !== [];

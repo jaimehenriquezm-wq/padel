@@ -42,6 +42,7 @@ class AccountTest extends TestCase
 
     public function test_unverified_player_cannot_book_until_confirming_email(): void
     {
+        config(['mail.default' => 'smtp']); // con un servicio de correo real
         $user = $this->player();
         $this->actingAs($user)->post(route('club.booking.store', ['club' => $this->club->slug]), [
             'court_id' => $this->courts[0]->id, 'date' => now()->addDay()->toDateString(), 'time' => '10:00', 'minutes' => 90,
@@ -50,6 +51,16 @@ class AccountTest extends TestCase
         $url = URL::temporarySignedRoute('verification.verify', now()->addHour(), ['id' => $user->id, 'hash' => sha1($user->email)]);
         $this->actingAs($user)->get($url)->assertRedirect();
         $this->assertTrue($user->fresh()->hasVerifiedEmail());
+    }
+
+    public function test_sin_servicio_de_correo_no_se_exige_confirmar(): void
+    {
+        config(['mail.default' => 'log']); // el correo de confirmación nunca llegaría
+        $user = $this->player();
+        $this->assertFalse($user->mustConfirmEmail());
+        $this->actingAs($user)->post(route('club.booking.store', ['club' => $this->club->slug]), [
+            'court_id' => $this->courts[0]->id, 'date' => now()->addDay()->toDateString(), 'time' => '10:00', 'minutes' => 90,
+        ])->assertSessionMissing('error');
     }
 
     public function test_forgot_and_reset_password_by_email(): void

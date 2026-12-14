@@ -28,7 +28,7 @@ class HandleInertiaRequests extends Middleware
                     'email' => $user->email,
                     'phone' => $user->phone,
                     'is_superadmin' => $user->is_superadmin,
-                    'email_verified' => $user->hasVerifiedEmail(),
+                    'email_verified' => ! $user->mustConfirmEmail(),
                 ] : null,
                 'roles' => $user && $club ? ($user->is_superadmin ? ['superadmin', 'dueno', 'admin', 'recepcion', 'organizador'] : ($membership?->roles ?? [])) : [],
                 'permissions' => $user && $club ? $user->permissionsIn($club) : [],

@@ -88,7 +88,7 @@ class BookingController extends Controller
     public function store(Request $request, CurrentClub $current, ReservationService $service, ClubSetupService $setup)
     {
         $club = $current->get();
-        if (! $request->user()->hasVerifiedEmail()) {
+        if ($request->user()->mustConfirmEmail()) {
             throw new BusinessRuleException('Confirma tu correo para reservar en línea: abre el enlace que te enviamos a '.$request->user()->email.'.');
         }
         if (! $club->online_booking_enabled) {
