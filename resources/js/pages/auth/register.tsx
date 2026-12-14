@@ -13,10 +13,12 @@ type RegisterForm = {
     phone: string;
     password: string;
     password_confirmation: string;
+    club: string;
 };
 
-export default function Register() {
+export default function Register({ volver, club }: { volver?: string | null; club?: { slug: string; name: string } | null }) {
     const { data, setData, post, processing, errors, reset } = useForm<RegisterForm>({
+        club: club?.slug ?? '',
         name: '',
         email: '',
         phone: '',
@@ -30,7 +32,14 @@ export default function Register() {
     };
 
     return (
-        <AuthLayout title="Crea tu cuenta" description="Con tu cuenta puedes reservar canchas, inscribirte en torneos y ver tu historial.">
+        <AuthLayout
+            title="Crea tu cuenta"
+            description={
+                club
+                    ? `Con tu cuenta puedes reservar canchas en ${club.name}, inscribirte en sus torneos y ver tu historial.`
+                    : 'Con tu cuenta puedes reservar canchas, inscribirte en torneos y ver tu historial.'
+            }
+        >
             <form className="grid gap-5" onSubmit={submit}>
                 <Field label="Nombre y apellido" htmlFor="name" error={errors.name}>
                     <Input
@@ -124,7 +133,7 @@ export default function Register() {
 
             <p className="mt-8 text-center text-sm text-muted-foreground">
                 ¿Ya tienes cuenta?{' '}
-                <TextLink href={route('login')} tabIndex={7} className="font-semibold">
+                <TextLink href={route('login', { ...(volver ? { volver } : {}), ...(club ? { club: club.slug } : {}) })} tabIndex={7} className="font-semibold">
                     Ingresa aquí
                 </TextLink>
             </p>

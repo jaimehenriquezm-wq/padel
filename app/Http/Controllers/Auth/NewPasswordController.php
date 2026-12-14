@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Notifications\PasswordChangedNotification;
 use App\Services\InvitationService;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
@@ -32,7 +33,7 @@ class NewPasswordController extends Controller
     /**
      * Handle an incoming new password request.
      *
-     * @throws \Illuminate\Validation\ValidationException
+     * @throws ValidationException
      */
     public function store(Request $request): RedirectResponse
     {
@@ -49,7 +50,7 @@ class NewPasswordController extends Controller
         $invitation = $request->boolean('invitation');
         $status = Password::broker($invitation ? InvitationService::BROKER : null)->reset(
             $request->only('email', 'password', 'password_confirmation', 'token'),
-            function ($user) use ($request) {
+            function ($user) use ($request, $invitation) {
                 $user->forceFill([
                     'password' => Hash::make($request->password),
                     'email_verified_at' => $user->email_verified_at ?? now(),
@@ -57,6 +58,10 @@ class NewPasswordController extends Controller
                 ])->save();
 
                 event(new PasswordReset($user));
+                // En una invitación el usuario recién crea su clave: no corresponde el aviso de cambio.
+                if (! $invitation) {
+                    rescue(fn () => $user->notify(new PasswordChangedNotification(now()->format('d/m/Y \\a \\l\\a\\s H:i'), $request->ip())), report: true);
+                }
             }
         );
 

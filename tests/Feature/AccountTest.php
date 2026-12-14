@@ -1,0 +1,110 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Notifications\PasswordChangedNotification;
+use App\Support\ReturnTo;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\URL;
+use Tests\Concerns\BuildsClub;
+use Tests\TestCase;
+
+class AccountTest extends TestCase
+{
+    use BuildsClub, RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->buildClub();
+        Notification::fake();
+    }
+
+    public function test_register_from_a_club_joins_it_sends_verification_and_returns(): void
+    {
+        $volver = '/c/'.$this->club->slug.'/reservar';
+        $this->get(route('register', ['volver' => $volver, 'club' => $this->club->slug]))->assertOk();
+
+        $this->post(route('register'), [
+            'name' => 'Paula Nueva', 'email' => 'paula@example.com', 'password' => 'clave-segura-1', 'password_confirmation' => 'clave-segura-1',
+            'club' => $this->club->slug,
+        ])->assertRedirect(url($volver));
+
+        $user = User::where('email', 'paula@example.com')->first();
+        $this->assertNotNull($user->membershipIn($this->club));
+        $this->assertFalse($user->hasVerifiedEmail());
+        Notification::assertSentTo($user, VerifyEmail::class);
+    }
+
+    public function test_unverified_player_cannot_book_until_confirming_email(): void
+    {
+        $user = $this->player();
+        $this->actingAs($user)->post(route('club.booking.store', ['club' => $this->club->slug]), [
+            'court_id' => $this->courts[0]->id, 'date' => now()->addDay()->toDateString(), 'time' => '10:00', 'minutes' => 90,
+        ])->assertSessionHas('error', fn ($m) => str_contains($m, 'Confirma tu correo'));
+
+        $url = URL::temporarySignedRoute('verification.verify', now()->addHour(), ['id' => $user->id, 'hash' => sha1($user->email)]);
+        $this->actingAs($user)->get($url)->assertRedirect();
+        $this->assertTrue($user->fresh()->hasVerifiedEmail());
+    }
+
+    public function test_forgot_and_reset_password_by_email(): void
+    {
+        $user = $this->player();
+        $this->post(route('password.email'), ['email' => $user->email])
+            ->assertSessionHas('status', 'Si el correo está registrado, te enviamos un enlace para crear una nueva contraseña.');
+        // No revela si un correo existe.
+        $this->post(route('password.email'), ['email' => 'nadie@example.com'])->assertSessionHas('status');
+
+        $token = null;
+        Notification::assertSentTo($user, ResetPassword::class, function ($n) use (&$token, $user) {
+            $token = $n->token;
+            $mail = $n->toMail($user);
+            $this->assertSame('Crea una nueva contraseña para Padelea', $mail->subject);
+
+            return true;
+        });
+
+        $this->post(route('password.store'), ['token' => $token, 'email' => $user->email, 'password' => 'otra-clave-99', 'password_confirmation' => 'otra-clave-99'])
+            ->assertRedirect(route('login'));
+        $this->assertTrue(auth()->attempt(['email' => $user->email, 'password' => 'otra-clave-99']));
+        Notification::assertSentTo($user, PasswordChangedNotification::class);
+    }
+
+    public function test_change_password_from_settings(): void
+    {
+        $user = $this->player();
+        $user->update(['password' => 'clave-actual-1']);
+
+        $this->actingAs($user)->from(route('password.edit'))->put(route('password.update'), [
+            'current_password' => 'equivocada', 'password' => 'nueva-clave-22', 'password_confirmation' => 'nueva-clave-22',
+        ])->assertSessionHasErrors(['current_password' => 'La contraseña actual no es correcta.']);
+
+        $this->actingAs($user)->put(route('password.update'), [
+            'current_password' => 'clave-actual-1', 'password' => 'nueva-clave-22', 'password_confirmation' => 'nueva-clave-22',
+        ])->assertSessionHas('success');
+        Notification::assertSentTo($user, PasswordChangedNotification::class);
+    }
+
+    public function test_login_returns_to_where_the_player_was(): void
+    {
+        $user = $this->player();
+        $user->update(['password' => 'clave-actual-1']);
+        $volver = '/c/'.$this->club->slug.'/torneos';
+
+        $this->get(route('login', ['volver' => $volver]))->assertOk();
+        $this->post(route('login'), ['email' => $user->email, 'password' => 'clave-actual-1'])->assertRedirect(url($volver));
+    }
+
+    public function test_return_path_rejects_other_sites(): void
+    {
+        $this->assertNull(ReturnTo::safePath('https://malicioso.com'));
+        $this->assertNull(ReturnTo::safePath('//malicioso.com/x'));
+        $this->assertNull(ReturnTo::safePath('/\\malicioso.com'));
+        $this->assertSame('/c/club/reservar?fecha=2026-12-15', ReturnTo::safePath('/c/club/reservar?fecha=2026-12-15'));
+    }
+}

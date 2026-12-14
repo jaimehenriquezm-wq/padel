@@ -36,6 +36,7 @@ import {
     Users,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useAuthLinks } from '@/lib/auth-links';
 
 export type IndividualRow = {
     user_id: number;
@@ -466,6 +467,7 @@ function RoundsView({
 /* ───────────────────────── Inscripción ───────────────────────── */
 
 function RegistrationPanel({ cat, tournament, loggedIn }: { cat: CategoryData; tournament: Tournament; loggedIn: boolean }) {
+    const authLinks = useAuthLinks();
     const [open, setOpen] = useState(false);
     const full = cat.spots_left <= 0;
     const used = cat.capacity - cat.spots_left;
@@ -511,11 +513,11 @@ function RegistrationPanel({ cat, tournament, loggedIn }: { cat: CategoryData; t
                 ) : (
                     <div className="flex flex-col items-start gap-1.5 sm:items-end">
                         <Button asChild size="lg" className="bg-club hover:bg-club/90 h-12 rounded-full px-6 font-bold text-white">
-                            <Link href={route('login')}>
+                            <Link href={authLinks.login}>
                                 <UserPlus className="size-5" /> Ingresa para inscribirte
                             </Link>
                         </Button>
-                        <Link href={route('register')} className="text-muted-foreground hover:text-foreground text-xs">
+                        <Link href={authLinks.register} className="text-muted-foreground hover:text-foreground text-xs">
                             ¿No tienes cuenta? <span className="text-club font-semibold">Regístrate gratis</span>
                         </Link>
                     </div>

@@ -6,8 +6,10 @@ import { initials } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/react';
-import { CalendarCheck, Instagram, LayoutDashboard, LogOut, Mail, MapPin, Menu, MessageCircle, Phone, User, X } from 'lucide-react';
+import { CalendarCheck, Instagram, KeyRound, LayoutDashboard, LogOut, Mail, MapPin, Menu, MessageCircle, Phone, User, X } from 'lucide-react';
 import { useState } from 'react';
+import { useAuthLinks } from '@/lib/auth-links';
+import { VerifyEmailBanner } from '@/components/padel/verify-email-banner';
 
 const nav = [
     { title: 'Inicio', route: 'club.home' },
@@ -27,6 +29,7 @@ function pathOf(url: string) {
 /** Sitio público del club, con su color de marca en `--club`. */
 export default function ClubLayout({ title, children, bare = false, hero }: { title: string; children: React.ReactNode; bare?: boolean; hero?: React.ReactNode }) {
     const { club, auth } = usePage<SharedData>().props;
+    const authLinks = useAuthLinks();
     const page = usePage();
     const [open, setOpen] = useState(false);
     if (!club) return null;
@@ -91,6 +94,11 @@ export default function ClubLayout({ title, children, bare = false, hero }: { ti
                                                 <User /> Mi cuenta
                                             </Link>
                                         </DropdownMenuItem>
+                                        <DropdownMenuItem asChild>
+                                            <Link href={route('password.edit')}>
+                                                <KeyRound /> Cambiar contraseña
+                                            </Link>
+                                        </DropdownMenuItem>
                                         {isStaff && (
                                             <DropdownMenuItem asChild>
                                                 <Link href={route('admin.dashboard')}>
@@ -108,7 +116,7 @@ export default function ClubLayout({ title, children, bare = false, hero }: { ti
                                 </DropdownMenu>
                             ) : (
                                 <Button asChild variant="ghost" size="sm" className="rounded-full">
-                                    <Link href={route('login')}>Ingresar</Link>
+                                    <Link href={authLinks.login}>Ingresar</Link>
                                 </Button>
                             )}
                             <button className="md:hidden" onClick={() => setOpen(!open)} aria-label="Menú">
@@ -128,6 +136,7 @@ export default function ClubLayout({ title, children, bare = false, hero }: { ti
                 </header>
             )}
             {hero}
+            {auth.user && auth.user.email_verified === false && <VerifyEmailBanner email={auth.user.email ?? ''} />}
             <main className={cn('flex-1', !bare && 'mx-auto w-full max-w-6xl px-4 py-8')}>{children}</main>
             {!bare && <ClubFooter />}
             <FlashToaster />

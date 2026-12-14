@@ -62,6 +62,14 @@ export default function Account({ member, upcoming, past, registrations, ranking
                             <div className="min-w-0">
                                 <h1 className="font-display truncate text-2xl font-extrabold sm:text-3xl">{user.name}</h1>
                                 <div className="text-sm text-white/75">{club?.name}</div>
+                                <div className="mt-1 flex gap-3 text-xs font-semibold text-white/80">
+                                    <Link href={route('profile.edit')} className="hover:text-white hover:underline">
+                                        Mis datos
+                                    </Link>
+                                    <Link href={route('password.edit')} className="hover:text-white hover:underline">
+                                        Cambiar contraseña
+                                    </Link>
+                                </div>
                             </div>
                         </div>
                         {member.is_member && (

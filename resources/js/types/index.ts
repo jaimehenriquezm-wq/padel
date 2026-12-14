@@ -23,6 +23,7 @@ export interface User {
     email: string | null;
     phone?: string | null;
     is_superadmin?: boolean;
+    email_verified?: boolean;
     avatar?: string;
     email_verified_at?: string | null;
     [key: string]: unknown;

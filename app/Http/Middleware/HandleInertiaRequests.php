@@ -27,6 +27,7 @@ class HandleInertiaRequests extends Middleware
                     'email' => $user->email,
                     'phone' => $user->phone,
                     'is_superadmin' => $user->is_superadmin,
+                    'email_verified' => $user->hasVerifiedEmail(),
                 ] : null,
                 'roles' => $user && $club ? ($user->is_superadmin ? ['superadmin', 'dueno', 'admin', 'recepcion', 'organizador'] : ($membership?->roles ?? [])) : [],
                 'staff_clubs' => fn () => $user ? $user->staffClubs()->map(fn ($c) => ['name' => $c->name, 'slug' => $c->slug])->values() : [],

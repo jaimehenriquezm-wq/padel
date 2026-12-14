@@ -5,6 +5,9 @@ namespace App\Providers;
 use App\Support\CurrentClub;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\ServiceProvider;
 
@@ -21,5 +24,25 @@ class AppServiceProvider extends ServiceProvider
         Carbon::setLocale('es');
         CarbonImmutable::setLocale('es');
         Date::use(CarbonImmutable::class);
+
+        // Correos de cuenta en español.
+        ResetPassword::toMailUsing(function ($user, string $token) {
+            $minutes = (int) config('auth.passwords.'.config('auth.defaults.passwords').'.expire');
+
+            return (new MailMessage)
+                ->subject('Crea una nueva contraseña para Padelea')
+                ->greeting('Hola '.$user->name.',')
+                ->line('Recibimos una solicitud para cambiar la contraseña de tu cuenta.')
+                ->action('Crear nueva contraseña', route('password.reset', ['token' => $token, 'email' => $user->getEmailForPasswordReset()]))
+                ->line("El enlace vale por {$minutes} minutos.")
+                ->line('Si no lo pediste, ignora este correo: tu contraseña sigue igual.');
+        });
+
+        VerifyEmail::toMailUsing(fn ($user, string $url) => (new MailMessage)
+            ->subject('Confirma tu correo en Padelea')
+            ->greeting('¡Hola '.$user->name.'!')
+            ->line('Gracias por crear tu cuenta. Confirma tu correo para poder reservar canchas e inscribirte en torneos.')
+            ->action('Confirmar mi correo', $url)
+            ->line('Si no creaste una cuenta, ignora este correo.'));
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Club\Public;
 
+use App\Enums\SanctionScope;
 use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Models\Court;
@@ -60,7 +61,7 @@ class BookingController extends Controller
             }
         }
 
-        $sanction = $user ? app(SanctionGuard::class)->blockingFor($user->id, $club->id, \App\Enums\SanctionScope::Reservations) : null;
+        $sanction = $user ? app(SanctionGuard::class)->blockingFor($user->id, $club->id, SanctionScope::Reservations) : null;
 
         return Inertia::render('club/booking', [
             'date' => $date->toDateString(),
@@ -87,6 +88,9 @@ class BookingController extends Controller
     public function store(Request $request, CurrentClub $current, ReservationService $service, ClubSetupService $setup)
     {
         $club = $current->get();
+        if (! $request->user()->hasVerifiedEmail()) {
+            throw new BusinessRuleException('Confirma tu correo para reservar en línea: abre el enlace que te enviamos a '.$request->user()->email.'.');
+        }
         if (! $club->online_booking_enabled) {
             throw new BusinessRuleException('Este club no tiene habilitada la reserva en línea.');
         }

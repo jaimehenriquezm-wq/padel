@@ -78,6 +78,9 @@ class TournamentController extends Controller
     /** Inscripción en línea del jugador (paga en el club hasta que llegue Flow). */
     public function register(Request $request, Tournament $tournament, RegistrationService $service, ClubSetupService $setup, CurrentClub $current)
     {
+        if (! $request->user()->hasVerifiedEmail()) {
+            throw new BusinessRuleException('Confirma tu correo para inscribirte en línea: abre el enlace que te enviamos a '.$request->user()->email.'.');
+        }
         $data = $request->validate([
             'category_id' => ['required', 'integer'],
             'partner_email' => ['nullable', 'email'],

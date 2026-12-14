@@ -2,14 +2,19 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Enums\Role;
 use App\Http\Controllers\Controller;
+use App\Models\Club;
 use App\Models\User;
+use App\Services\ClubSetupService;
+use App\Support\ReturnTo;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -18,15 +23,21 @@ class RegisteredUserController extends Controller
     /**
      * Show the registration page.
      */
-    public function create(): Response
+    public function create(Request $request): Response
     {
-        return Inertia::render('auth/register');
+        ReturnTo::remember($request);
+        $club = $request->query('club') ? Club::where('slug', $request->query('club'))->first() : null;
+
+        return Inertia::render('auth/register', [
+            'volver' => ReturnTo::safePath($request->query('volver')),
+            'club' => $club ? ['slug' => $club->slug, 'name' => $club->name] : null,
+        ]);
     }
 
     /**
      * Handle an incoming registration request.
      *
-     * @throws \Illuminate\Validation\ValidationException
+     * @throws ValidationException
      */
     public function store(Request $request): RedirectResponse
     {
@@ -35,6 +46,7 @@ class RegisteredUserController extends Controller
             'email' => 'required|string|lowercase|email|max:255|unique:'.User::class,
             'phone' => 'nullable|string|max:30',
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
+            'club' => ['nullable', 'string'],
         ]);
 
         $user = User::create([
@@ -44,10 +56,16 @@ class RegisteredUserController extends Controller
             'password' => Hash::make($request->password),
         ]);
 
-        event(new Registered($user));
+        // Registrado desde el sitio de un club: queda como jugador de ese club.
+        if ($request->club && $club = Club::where('slug', $request->club)->first()) {
+            app(ClubSetupService::class)->addMember($club, $user, [Role::Player->value]);
+        }
+
+        event(new Registered($user)); // envía el correo para confirmar la dirección
 
         Auth::login($user);
 
-        return to_route('dashboard');
+        return redirect()->intended(route('dashboard', absolute: false))
+            ->with('success', 'Tu cuenta quedó creada. Te enviamos un correo para confirmar tu dirección.');
     }
 }

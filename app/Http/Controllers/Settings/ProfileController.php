@@ -31,13 +31,17 @@ class ProfileController extends Controller
     {
         $request->user()->fill($request->validated());
 
-        if ($request->user()->isDirty('email')) {
+        $emailChanged = $request->user()->isDirty('email');
+        if ($emailChanged) {
             $request->user()->email_verified_at = null;
         }
 
         $request->user()->save();
+        if ($emailChanged) {
+            rescue(fn () => $request->user()->sendEmailVerificationNotification(), report: true);
+        }
 
-        return to_route('profile.edit');
+        return to_route('profile.edit')->with('success', $emailChanged ? 'Datos guardados. Te enviamos un correo para confirmar tu nueva dirección.' : 'Datos guardados.');
     }
 
     /**

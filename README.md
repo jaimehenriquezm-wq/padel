@@ -92,6 +92,7 @@ server {
 ### 3. `.env` de producción
 
 ```dotenv
+APP_NAME=Padelea
 APP_ENV=production
 APP_DEBUG=false
 APP_URL=https://padelea.cl
@@ -103,9 +104,22 @@ DB_DATABASE=padelea
 DB_USERNAME=...
 DB_PASSWORD=...
 QUEUE_CONNECTION=database
+APP_LOCALE=es
 MAIL_MAILER=smtp
+MAIL_HOST=smtp-relay.brevo.com
+MAIL_PORT=587
+MAIL_USERNAME=...@smtp-brevo.com   # Brevo → SMTP y API → pestaña SMTP
+MAIL_PASSWORD=...                  # una «clave SMTP» de Brevo (no la clave de la cuenta)
 MAIL_FROM_ADDRESS=no-responder@padelea.cl
+MAIL_FROM_NAME=Padelea
 ```
+
+**Correo con Brevo.** En Brevo hay que *autenticar el dominio* `padelea.cl` (Remitentes, dominios e IP dedicadas → Dominios): Brevo entrega
+registros DKIM, un TXT de verificación y una sugerencia de DMARC que se agregan en el DNS. Sin eso los correos llegan a spam o se rechazan.
+`MAIL_FROM_ADDRESS` debe ser de ese dominio. Para probar: `php artisan padelea:probar-correo tu@correo.cl`.
+
+Correos que envía el sistema: confirmación de correo al registrarse, recuperación de contraseña, aviso de contraseña cambiada,
+invitación a crear clave, reserva confirmada/cancelada, recordatorio, inscripción a torneo y sanciones.
 
 ### 4. Publicar
 

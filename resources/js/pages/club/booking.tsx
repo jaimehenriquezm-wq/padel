@@ -10,6 +10,7 @@ import type { SharedData } from '@/types';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Ban, CalendarDays, CalendarX2, Clock, Info, Loader2, MapPin, Moon, ShieldAlert, Star, Sun, Sunrise, Wallet } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useAuthLinks } from '@/lib/auth-links';
 
 type Slot = { time: string; available: boolean; price: number | null };
 
@@ -310,6 +311,7 @@ function ConfirmSheet({
     isMember: boolean;
 }) {
     const form = useForm({ court_id: 0, date, time: '', minutes, notes: '' });
+    const authLinks = useAuthLinks();
     const [last, setLast] = useState(pick);
     if (pick && pick !== last) setLast(pick);
     const shown = pick ?? last;
@@ -397,11 +399,11 @@ function ConfirmSheet({
                                         size="lg"
                                         className="bg-club hover:bg-club/90 h-13 w-full rounded-full text-base font-bold text-white"
                                     >
-                                        <Link href={route('login')}>Ingresa para confirmar</Link>
+                                        <Link href={authLinks.login}>Ingresa para confirmar</Link>
                                     </Button>
                                     <p className="text-muted-foreground text-sm">
                                         ¿Primera vez?{' '}
-                                        <Link href={route('register')} className="text-club font-semibold hover:underline">
+                                        <Link href={authLinks.register} className="text-club font-semibold hover:underline">
                                             Crea tu cuenta gratis
                                         </Link>{' '}
                                         en un minuto.
