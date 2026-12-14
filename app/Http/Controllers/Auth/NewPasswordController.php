@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Services\InvitationService;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,6 +25,7 @@ class NewPasswordController extends Controller
         return Inertia::render('auth/reset-password', [
             'email' => $request->email,
             'token' => $request->route('token'),
+            'invitation' => $request->boolean('invitacion'),
         ]);
     }
 
@@ -43,11 +45,14 @@ class NewPasswordController extends Controller
         // Here we will attempt to reset the user's password. If it is successful we
         // will update the password on an actual user model and persist it to the
         // database. Otherwise we will parse the error and return the response.
-        $status = Password::reset(
+        // Las invitaciones usan su propio broker (el enlace dura una semana).
+        $invitation = $request->boolean('invitation');
+        $status = Password::broker($invitation ? InvitationService::BROKER : null)->reset(
             $request->only('email', 'password', 'password_confirmation', 'token'),
             function ($user) use ($request) {
                 $user->forceFill([
                     'password' => Hash::make($request->password),
+                    'email_verified_at' => $user->email_verified_at ?? now(),
                     'remember_token' => Str::random(60),
                 ])->save();
 
@@ -59,7 +64,7 @@ class NewPasswordController extends Controller
         // the application's home authenticated view. If there is an error we can
         // redirect them back to where they came from with their error message.
         if ($status == Password::PasswordReset) {
-            return to_route('login')->with('status', __($status));
+            return to_route('login')->with('status', $invitation ? 'Tu clave quedó creada. Ya puedes iniciar sesión.' : __($status));
         }
 
         throw ValidationException::withMessages([

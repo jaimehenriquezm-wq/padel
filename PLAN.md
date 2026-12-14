@@ -112,8 +112,8 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 
 ### Etapa 11 — Notificaciones y auditoría
 - [x] Correos: reserva creada/cancelada, inscripción, sanción
-- [ ] Correos: recordatorio de reserva e invitación a jugadores nuevos
-- [ ] Botón «enviar por WhatsApp» con mensaje armado
+- [x] Correos: recordatorio de reserva e invitación a jugadores nuevos
+- [x] Botón «enviar por WhatsApp» con mensaje armado
 - [x] Registro de auditoría (precios, descuentos, cancelaciones, sorteos, sanciones)
 
 ### Etapa 12 — Portal del jugador y del profesor

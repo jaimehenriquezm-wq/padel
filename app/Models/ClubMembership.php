@@ -26,6 +26,7 @@ class ClubMembership extends Pivot
             'is_member' => 'boolean',
             'member_until' => 'date',
             'active' => 'boolean',
+            'invited_at' => 'datetime',
         ];
     }
 

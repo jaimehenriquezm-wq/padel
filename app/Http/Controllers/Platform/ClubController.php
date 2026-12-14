@@ -9,6 +9,7 @@ use App\Models\Club;
 use App\Models\SubscriptionPayment;
 use App\Models\User;
 use App\Services\ClubSetupService;
+use App\Services\InvitationService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -54,8 +55,12 @@ class ClubController extends Controller
             'owner_email' => ['required', 'email'],
             'owner_password' => ['nullable', 'string', 'min:8'],
         ]);
+        $isNew = ! User::where('email', $owner['owner_email'])->exists();
         $club = $setup->create($data, ['name' => $owner['owner_name'], 'email' => $owner['owner_email'], 'password' => $owner['owner_password'] ?? null]);
         $this->storeFiles($request, $club);
+        if ($isNew && empty($owner['owner_password'])) {
+            rescue(fn () => app(InvitationService::class)->invite($club, User::where('email', $owner['owner_email'])->first()), report: true);
+        }
 
         return redirect()->route('platform.clubs.edit', $club->id)->with('success', "Club {$club->name} creado.");
     }
@@ -106,6 +111,9 @@ class ClubController extends Controller
         ]);
         $user = User::firstOrCreate(['email' => $data['email']], ['name' => $data['name'], 'password' => $data['password'] ?? str()->random(24)]);
         $setup->addMember($club, $user, [$data['role']]);
+        if ($user->wasRecentlyCreated && empty($data['password'])) {
+            rescue(fn () => app(InvitationService::class)->invite($club, $user), report: true);
+        }
 
         return back()->with('success', "{$user->name} agregado como ".Role::from($data['role'])->getLabel().'.');
     }

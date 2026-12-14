@@ -12,10 +12,12 @@ use App\Models\TournamentRegistration;
 use App\Models\User;
 use App\Services\BalanceService;
 use App\Services\ClubSetupService;
+use App\Services\InvitationService;
 use App\Services\RankingService;
 use App\Services\SanctionGuard;
 use App\Support\CurrentClub;
 use App\Support\Present;
+use App\Support\WhatsApp;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -66,7 +68,7 @@ class MemberController extends Controller
         ]));
     }
 
-    public function store(Request $request, ClubSetupService $setup)
+    public function store(Request $request, InvitationService $invitations, ClubSetupService $setup)
     {
         $club = $this->current->get();
         $data = $request->validate([
@@ -88,18 +90,33 @@ class MemberController extends Controller
         $roles = $data['roles'] ?? [Role::Player->value];
         $this->guardRoles($request, $roles);
 
-        $user = ($data['email'] ? User::where('email', $data['email'])->first() : null)
-            ?? ($data['rut'] ? User::where('rut', $data['rut'])->first() : null);
+        $user = (! empty($data['email']) ? User::where('email', $data['email'])->first() : null)
+            ?? (! empty($data['rut']) ? User::where('rut', $data['rut'])->first() : null);
+        $isNew = ! $user;
         if (! $user) {
             $user = User::create(collect($data)->only(['name', 'email', 'phone', 'rut', 'gender', 'birthdate', 'password'])->filter()->all());
         }
         $setup->addMember($club, $user, $roles, collect($data)->only(['category', 'side', 'is_member', 'member_until', 'notes'])->all());
+        // Usuario nuevo sin clave: se le invita por correo a crearla.
+        $invited = $isNew && $user->email && empty($data['password']);
+        if ($invited) {
+            rescue(fn () => $invitations->invite($club, $user), report: true);
+        }
 
         if ($request->expectsJson() && ! $request->header('X-Inertia')) {
             return response()->json(Present::userBrief($user));
         }
 
-        return back()->with('success', "{$user->name} quedó registrado en el club.");
+        return back()->with('success', "{$user->name} quedó registrado en el club.".($invited ? ' Le enviamos un correo para crear su clave.' : ''));
+    }
+
+    public function invite(User $user, InvitationService $invitations)
+    {
+        $club = $this->current->get();
+        abort_unless($user->membershipIn($club), 404);
+        $invitations->invite($club, $user);
+
+        return back()->with('success', "Invitación enviada a {$user->email}.");
     }
 
     public function show(User $user, BalanceService $balances, RankingService $ranking)
@@ -112,13 +129,15 @@ class MemberController extends Controller
             'member' => $this->row($membership, Sanction::activeBlocking()->pluck('user_id')->all()) + [
                 'rut' => $user->rut, 'gender' => $user->gender, 'birthdate' => $user->birthdate?->format('Y-m-d'),
                 'notes' => $membership->notes, 'member_until' => $membership->member_until?->format('Y-m-d'),
+                'invited_at' => $membership->invited_at?->format('d/m/Y H:i'),
+                'whatsapp' => WhatsApp::member($user, $club, $balance = $balances->balanceFor($club, $user->id)),
             ],
             'stats' => [
                 'reservations' => Reservation::where('user_id', $user->id)->whereNotIn('status', ['cancelled'])->count(),
                 'no_shows' => Reservation::where('user_id', $user->id)->where('status', 'no_show')->count(),
                 'late_cancellations' => Reservation::where('user_id', $user->id)->where('status', 'late_cancelled')->count(),
                 'spent' => (int) Reservation::where('user_id', $user->id)->sum('paid'),
-                'balance' => $balances->balanceFor($club, $user->id),
+                'balance' => $balance,
                 'ranking_points' => $ranking->pointsFor($club->id, [$user->id])[$user->id] ?? 0,
             ],
             'reservations' => Reservation::with(['court', 'coach'])->where('user_id', $user->id)->latest('starts_at')->limit(15)->get()->map(fn ($r) => Present::reservation($r)),

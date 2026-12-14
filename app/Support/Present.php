@@ -50,6 +50,7 @@ class Present
             'minutes' => $r->minutes(),
             'holder' => $r->holderName(),
             'holder_phone' => $r->holderPhone(),
+            'whatsapp' => WhatsApp::reservation($r),
             'user' => self::userBrief($r->user),
             'type' => self::enum($r->type),
             'status' => self::enum($r->status),

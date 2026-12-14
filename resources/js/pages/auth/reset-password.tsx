@@ -11,12 +11,14 @@ type ResetPasswordForm = {
     email: string;
     password: string;
     password_confirmation: string;
+    invitation: boolean;
 };
 
-export default function ResetPassword({ token, email }: { token: string; email: string }) {
+export default function ResetPassword({ token, email, invitation = false }: { token: string; email: string; invitation?: boolean }) {
     const { data, setData, post, processing, errors, reset } = useForm<ResetPasswordForm>({
         token,
         email,
+        invitation,
         password: '',
         password_confirmation: '',
     });
@@ -27,7 +29,10 @@ export default function ResetPassword({ token, email }: { token: string; email: 
     };
 
     return (
-        <AuthLayout title="Crea una nueva contraseña" description="Elige una contraseña segura que no uses en otros sitios.">
+        <AuthLayout
+            title={invitation ? 'Crea tu clave' : 'Crea una nueva contraseña'}
+            description={invitation ? 'Con tu clave podrás reservar cancha, inscribirte en torneos y ver tu ranking.' : 'Elige una contraseña segura que no uses en otros sitios.'}
+        >
             <form className="grid gap-5" onSubmit={submit}>
                 <Field label="Correo electrónico" htmlFor="email" error={errors.email}>
                     <Input id="email" type="email" autoComplete="email" className="h-11 bg-muted" value={data.email} readOnly />
@@ -57,7 +62,7 @@ export default function ResetPassword({ token, email }: { token: string; email: 
                 </Field>
                 <Button type="submit" size="lg" className="mt-2 h-11 w-full font-semibold" disabled={processing}>
                     {processing && <LoaderCircle className="size-4 animate-spin" />}
-                    Guardar contraseña
+                    {invitation ? 'Crear mi clave' : 'Guardar contraseña'}
                 </Button>
             </form>
         </AuthLayout>

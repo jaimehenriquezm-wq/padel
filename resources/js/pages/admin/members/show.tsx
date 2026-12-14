@@ -10,8 +10,9 @@ import AdminLayout from '@/layouts/admin-layout';
 import { clp, dateLabel, num } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Registration, Reservation, Sanction, UserBrief } from '@/types';
-import { Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, CalendarDays, CalendarX, Clock, Mail, Medal, Phone, Save, ShieldAlert, ShieldPlus, Star, Trophy, Wallet } from 'lucide-react';
+import { Link, router, useForm } from '@inertiajs/react';
+import { useState } from 'react';
+import { ArrowLeft, CalendarDays, CalendarX, Clock, Mail, Medal, MessageCircle, Phone, Send, Save, ShieldAlert, ShieldPlus, Star, Trophy, Wallet } from 'lucide-react';
 
 interface Member extends UserBrief {
     roles: string[];
@@ -26,6 +27,8 @@ interface Member extends UserBrief {
     birthdate: string | null;
     notes: string | null;
     member_until: string | null;
+    invited_at: string | null;
+    whatsapp: string | null;
 }
 
 interface Props {
@@ -39,6 +42,7 @@ interface Props {
 }
 
 export default function MemberShow({ member, stats, reservations, registrations, sanctions, roles, can_manage_roles }: Props) {
+    const [inviting, setInviting] = useState(false);
     const form = useForm<MemberFormData & { active: boolean }>({
         name: member.name,
         email: member.email ?? '',
@@ -120,11 +124,32 @@ export default function MemberShow({ member, stats, reservations, registrations,
                             ))}
                         </div>
                     </div>
-                    <Button asChild variant="secondary" className="shrink-0">
-                        <Link href={route('admin.sanctions.index', { user: member.id, nombre: member.name })}>
-                            <ShieldPlus /> Aplicar sanción
-                        </Link>
-                    </Button>
+                    <div className="flex shrink-0 flex-wrap gap-2 sm:flex-col sm:items-stretch">
+                        {member.whatsapp && (
+                            <Button asChild variant="secondary">
+                                <a href={member.whatsapp} target="_blank" rel="noreferrer" title="Abre WhatsApp con un mensaje listo para enviar">
+                                    <MessageCircle /> Enviar por WhatsApp
+                                </a>
+                            </Button>
+                        )}
+                        {member.email && (
+                            <Button
+                                variant="secondary"
+                                disabled={inviting}
+                                title={member.invited_at ? `Última invitación: ${member.invited_at}` : 'Envía un correo para que cree su clave'}
+                                onClick={() =>
+                                    router.post(route('admin.members.invite', member.id), {}, { preserveScroll: true, onStart: () => setInviting(true), onFinish: () => setInviting(false) })
+                                }
+                            >
+                                <Send /> {member.invited_at ? 'Reenviar invitación' : 'Invitar a crear clave'}
+                            </Button>
+                        )}
+                        <Button asChild variant="secondary">
+                            <Link href={route('admin.sanctions.index', { user: member.id, nombre: member.name })}>
+                                <ShieldPlus /> Aplicar sanción
+                            </Link>
+                        </Button>
+                    </div>
                 </div>
             </div>
 

@@ -121,12 +121,13 @@ export function ReservationSheet({
                                         <Phone className="size-3.5" /> {r.holder_phone}
                                     </a>
                                     <a
-                                        href={`https://wa.me/${r.holder_phone.replace(/\D/g, '')}`}
+                                        href={r.whatsapp ?? `https://wa.me/${r.holder_phone.replace(/\D/g, '')}`}
+                                        title="Abre WhatsApp con el mensaje de la reserva listo para enviar"
                                         target="_blank"
                                         rel="noreferrer"
                                         className="inline-flex items-center gap-1.5 rounded-full bg-ball px-3 py-1 text-xs font-semibold text-ball-foreground hover:opacity-90"
                                     >
-                                        <MessageCircle className="size-3.5" /> WhatsApp
+                                        <MessageCircle className="size-3.5" /> Enviar por WhatsApp
                                     </a>
                                 </div>
                             )}

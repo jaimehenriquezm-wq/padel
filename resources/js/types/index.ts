@@ -117,6 +117,7 @@ export interface Reservation {
     minutes: number;
     holder: string;
     holder_phone: string | null;
+    whatsapp: string | null;
     user: UserBrief | null;
     type: EnumValue;
     status: EnumValue;

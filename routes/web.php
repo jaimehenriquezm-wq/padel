@@ -89,6 +89,7 @@ $clubRoutes = function () {
             Route::post('jugadores', [Admin\MemberController::class, 'store'])->name('members.store');
             Route::get('jugadores/{user}', [Admin\MemberController::class, 'show'])->name('members.show');
             Route::put('jugadores/{user}', [Admin\MemberController::class, 'update'])->name('members.update');
+            Route::post('jugadores/{user}/invitar', [Admin\MemberController::class, 'invite'])->name('members.invite');
         });
 
         // Torneos (organizador en adelante)
