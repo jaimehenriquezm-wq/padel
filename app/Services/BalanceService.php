@@ -4,11 +4,12 @@ namespace App\Services;
 
 use App\Models\Club;
 use App\Models\Reservation;
+use App\Models\Sale;
 use App\Models\TournamentRegistration;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 
-/** Saldos pendientes de los jugadores (reservas jugadas o canceladas tarde sin pagar, inscripciones impagas). */
+/** Saldos pendientes de los jugadores (reservas jugadas o canceladas tarde sin pagar, inscripciones impagas, consumos anotados a la cuenta). */
 class BalanceService
 {
     /** @return array<int, array{user: User, balance: int, oldest: ?CarbonImmutable, items: int}> */
@@ -28,6 +29,12 @@ class BalanceService
             ->filter(fn (TournamentRegistration $t) => $t->balance() > 0);
         foreach ($registrations as $t) {
             $this->add($rows, $t->player1, $t->balance(), CarbonImmutable::parse($t->created_at));
+        }
+
+        $sales = Sale::withoutGlobalScopes()->with('user')
+            ->where('club_id', $club->id)->whereNotNull('user_id')->whereColumn('paid', '<', 'total')->get();
+        foreach ($sales as $s) {
+            $this->add($rows, $s->user, $s->balance(), CarbonImmutable::parse($s->sold_at));
         }
 
         if ($olderThanDays !== null) {

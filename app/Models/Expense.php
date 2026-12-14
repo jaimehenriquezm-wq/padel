@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ExpenseCategory;
+use App\Enums\ExpenseKind;
 use App\Enums\PaymentMethod;
 use App\Models\Concerns\BelongsToClub;
 use Illuminate\Database\Eloquent\Model;
@@ -14,9 +15,17 @@ class Expense extends Model
 
     protected $guarded = ['id'];
 
+    protected static function booted(): void
+    {
+        // Sin tipo explícito, toma el que sugiere la categoría (internet = fijo, luz = variable…).
+        static::creating(function (Expense $e) {
+            $e->kind ??= ($e->category instanceof ExpenseCategory ? $e->category : ExpenseCategory::from($e->category))->kind();
+        });
+    }
+
     protected function casts(): array
     {
-        return ['spent_on' => 'date', 'category' => ExpenseCategory::class, 'method' => PaymentMethod::class];
+        return ['spent_on' => 'date', 'category' => ExpenseCategory::class, 'kind' => ExpenseKind::class, 'method' => PaymentMethod::class];
     }
 
     public function cashRegister(): BelongsTo

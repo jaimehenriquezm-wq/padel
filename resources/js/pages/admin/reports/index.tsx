@@ -1,12 +1,13 @@
 import { EmptyState } from '@/components/padel/empty-state';
 import { PageHeader, SectionTitle } from '@/components/padel/page-header';
+import { daysBetween, longDate, PeriodPicker } from '@/components/padel/period-picker';
 import { StatCard } from '@/components/padel/stat-card';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import AdminLayout from '@/layouts/admin-layout';
-import { addDaysIso, clp, clpShort, dateLabel, initials, num, pct, todayIso } from '@/lib/format';
+import { clp, clpShort, initials, num, pct } from '@/lib/format';
+import { axis, bucketize, tooltipStyle, useSeries } from '@/lib/chart';
 import { cn } from '@/lib/utils';
-import { router } from '@inertiajs/react';
 import {
     BadgePercent,
     CalendarDays,
@@ -14,7 +15,6 @@ import {
     Clock,
     Download,
     GraduationCap,
-    LoaderCircle,
     type LucideIcon,
     Percent,
     Receipt,
@@ -27,7 +27,7 @@ import {
     Users,
     Wallet,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 /* ─── Tipos (ReportService) ─────────────────────────────────────────── */
@@ -79,105 +79,15 @@ interface Props {
     players: Players;
 }
 
-/* ─── Paleta categórica (validada: claro sobre blanco, oscuro sobre la tarjeta) ── */
-
-const SERIES_LIGHT = ['#0a77ae', '#e07b12', '#8a5bd1', '#5f8a0a', '#d63c6f'];
-const SERIES_DARK = ['#2a9fd8', '#d97a22', '#9a76e0', '#7fae1c', '#e0567f'];
-
-function useIsDark() {
-    const [dark, setDark] = useState(() => typeof document !== 'undefined' && document.documentElement.classList.contains('dark'));
-    useEffect(() => {
-        const el = document.documentElement;
-        const obs = new MutationObserver(() => setDark(el.classList.contains('dark')));
-        obs.observe(el, { attributes: true, attributeFilter: ['class'] });
-        return () => obs.disconnect();
-    }, []);
-    return dark;
-}
-
-function useSeries() {
-    const dark = useIsDark();
-    const base = dark ? SERIES_DARK : SERIES_LIGHT;
-    // Más de 5 series: se repite con la misma paleta (en la práctica, clubes de ≤ 5 canchas).
-    return (i: number) => base[i % base.length];
-}
-
-const tooltipStyle = {
-    contentStyle: { borderRadius: 12, border: '1px solid var(--border)', background: 'var(--popover)', color: 'var(--popover-foreground)', fontSize: 12, boxShadow: '0 8px 24px rgb(0 0 0 / 0.08)' },
-    labelStyle: { fontWeight: 700, marginBottom: 4 },
-    cursor: { fill: 'var(--muted)', opacity: 0.6 },
-};
-const axis = { tickLine: false, axisLine: false, fontSize: 11, stroke: 'var(--muted-foreground)' } as const;
-
-/* ─── Períodos ──────────────────────────────────────────────────────── */
-
-function presets(): { key: string; label: string; from: string; to: string }[] {
-    const today = todayIso();
-    const [y, m] = today.split('-').map(Number);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const monthStart = `${y}-${pad(m)}-01`;
-    const prevStart = m === 1 ? `${y - 1}-12-01` : `${y}-${pad(m - 1)}-01`;
-    return [
-        { key: '7', label: '7 días', from: addDaysIso(today, -6), to: today },
-        { key: '30', label: '30 días', from: addDaysIso(today, -29), to: today },
-        { key: 'month', label: 'Este mes', from: monthStart, to: today },
-        { key: 'prev', label: 'Mes anterior', from: prevStart, to: addDaysIso(monthStart, -1) },
-        { key: 'year', label: 'Este año', from: `${y}-01-01`, to: today },
-    ];
-}
-
-const longDate = (iso: string) => dateLabel(iso, { day: 'numeric', month: 'short', year: 'numeric' });
-
-/** Con muchos días, agrupa por semana o mes para que el gráfico se pueda leer. */
-function bucketize<T extends { date: string }>(rows: T[], keys: string[], labelOf: (r: T) => string): Record<string, string | number>[] {
-    const n = rows.length;
-    const mode = n <= 45 ? 'day' : n <= 180 ? 'week' : 'month';
-    if (mode === 'day') return rows.map((r) => ({ label: labelOf(r), ...Object.fromEntries(keys.map((k) => [k, Number((r as Record<string, unknown>)[k] ?? 0)])) }));
-    const out = new Map<string, Record<string, string | number>>();
-    rows.forEach((r) => {
-        const d = new Date(r.date + 'T12:00:00');
-        let key: string;
-        let label: string;
-        if (mode === 'week') {
-            const monday = addDaysIso(r.date, -((d.getDay() + 6) % 7));
-            key = monday;
-            label = `Sem. ${dateLabel(monday, { day: 'numeric', month: 'short' })}`;
-        } else {
-            key = r.date.slice(0, 7);
-            label = dateLabel(r.date, { month: 'short', year: '2-digit' });
-        }
-        const acc = out.get(key) ?? { label, ...Object.fromEntries(keys.map((k) => [k, 0])) };
-        keys.forEach((k) => (acc[k] = Number(acc[k]) + Number((r as Record<string, unknown>)[k] ?? 0)));
-        out.set(key, acc);
-    });
-    return Array.from(out.values());
-}
 
 /* ─── Página ────────────────────────────────────────────────────────── */
 
 export default function Reports(props: Props) {
     const { from, to } = props;
-    const [desde, setDesde] = useState(from);
-    const [hasta, setHasta] = useState(to);
     const [loading, setLoading] = useState(false);
     const [tab, setTab] = useState(() => (typeof window !== 'undefined' && window.location.hash ? window.location.hash.slice(1) : 'canchas'));
 
-    useEffect(() => {
-        setDesde(from);
-        setHasta(to);
-    }, [from, to]);
-
-    const go = (f: string, t: string) => {
-        router.get(
-            route('admin.reports.index'),
-            { desde: f, hasta: t },
-            { preserveState: true, preserveScroll: true, replace: true, onStart: () => setLoading(true), onFinish: () => setLoading(false) },
-        );
-    };
-
-    const list = presets();
-    const active = list.find((p) => p.from === from && p.to === to)?.key;
-    const days = Math.round((new Date(to + 'T12:00:00').getTime() - new Date(from + 'T12:00:00').getTime()) / 86400000) + 1;
+    const days = daysBetween(from, to);
 
     return (
         <AdminLayout title="Reportes">
@@ -198,52 +108,8 @@ export default function Reports(props: Props) {
                 }
             />
 
-            {/* Selector de período */}
-            <div className="mt-6 flex flex-col gap-3 rounded-2xl border bg-card p-3 shadow-xs lg:flex-row lg:items-center">
-                <div className="scrollbar-none -mx-1 flex gap-1 overflow-x-auto px-1">
-                    {list.map((p) => (
-                        <button
-                            key={p.key}
-                            onClick={() => go(p.from, p.to)}
-                            className={cn(
-                                'shrink-0 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors',
-                                active === p.key ? 'bg-court text-white dark:bg-primary dark:text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                            )}
-                        >
-                            {p.label}
-                        </button>
-                    ))}
-                </div>
-                <form
-                    className="flex flex-wrap items-center gap-2 lg:ml-auto"
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        if (desde && hasta) go(desde <= hasta ? desde : hasta, desde <= hasta ? hasta : desde);
-                    }}
-                >
-                    <CalendarDays className="hidden size-4 text-muted-foreground sm:block" />
-                    <input
-                        type="date"
-                        value={desde}
-                        max={hasta}
-                        onChange={(e) => setDesde(e.target.value)}
-                        className="h-9 rounded-lg border border-input bg-background px-2.5 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                        aria-label="Desde"
-                    />
-                    <span className="text-sm text-muted-foreground">al</span>
-                    <input
-                        type="date"
-                        value={hasta}
-                        min={desde}
-                        onChange={(e) => setHasta(e.target.value)}
-                        className="h-9 rounded-lg border border-input bg-background px-2.5 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                        aria-label="Hasta"
-                    />
-                    <Button type="submit" size="sm" variant={desde !== from || hasta !== to ? 'default' : 'secondary'} disabled={loading}>
-                        {loading ? <LoaderCircle className="animate-spin" /> : null}
-                        Aplicar
-                    </Button>
-                </form>
+            <div className="mt-6">
+                <PeriodPicker from={from} to={to} routeName="admin.reports.index" onLoading={setLoading} />
             </div>
 
             <Tabs

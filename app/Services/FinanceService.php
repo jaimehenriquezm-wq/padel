@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\ExpenseKind;
+use App\Enums\PaymentStatus;
+use App\Models\Club;
+use App\Models\Expense;
+use App\Models\Payment;
+use App\Models\Sale;
+use App\Support\Present;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+
+/**
+ * Resumen financiero de un período: lo cobrado (ingresos), lo gastado (fijo y variable) y la ganancia.
+ * Los ingresos son lo efectivamente cobrado en el período (criterio de caja); lo anotado a la cuenta
+ * aparece como «por cobrar» hasta que se paga.
+ */
+class FinanceService
+{
+    public function __construct(protected BalanceService $balances) {}
+
+    public function summary(Club $club, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $payments = $this->payments($club, $from, $to);
+        $expenses = $this->expenses($club, $from, $to);
+        $sales = Sale::withoutGlobalScopes()->with('user')->where('club_id', $club->id)
+            ->whereBetween('sold_at', [$from->startOfDay(), $to->endOfDay()])->get();
+
+        $income = (int) $payments->sum('amount');
+        $spent = (int) $expenses->sum('amount');
+        $fixed = (int) $expenses->where('kind', ExpenseKind::Fixed)->sum('amount');
+
+        // Período anterior de igual largo, para comparar.
+        $days = $from->diffInDays($to) + 1;
+        $prevFrom = $from->subDays($days);
+        $prevTo = $from->subDay();
+        $prevIncome = (int) $this->payments($club, $prevFrom, $prevTo)->sum('amount');
+        $prevSpent = (int) $this->expenses($club, $prevFrom, $prevTo)->sum('amount');
+
+        $daily = [];
+        for ($d = $from; $d->lte($to); $d = $d->addDay()) {
+            $key = $d->toDateString();
+            $daily[] = [
+                'date' => $key,
+                'income' => (int) $payments->filter(fn ($p) => $p->paid_at->toDateString() === $key)->sum('amount'),
+                'expenses' => (int) $expenses->filter(fn ($e) => $e->spent_on->toDateString() === $key)->sum('amount'),
+            ];
+        }
+
+        $withPlayer = $sales->whereNotNull('user_id');
+        $debtors = collect($this->balances->debtors($club));
+
+        return [
+            'income' => [
+                'total' => $income,
+                'by_concept' => $payments->groupBy(fn (Payment $p) => $p->conceptGroup())->map(fn ($g) => (int) $g->sum('amount'))->sortDesc()->all(),
+                'previous' => $prevIncome,
+            ],
+            'expenses' => [
+                'total' => $spent,
+                'fixed' => $fixed,
+                'variable' => $spent - $fixed,
+                'count' => $expenses->count(),
+                'previous' => $prevSpent,
+                'by_category' => $expenses->groupBy(fn (Expense $e) => $e->category->value)->map(fn (Collection $g) => [
+                    'category' => $g->first()->category->getLabel(),
+                    'kind' => $g->first()->kind->value,
+                    'amount' => (int) $g->sum('amount'),
+                    'count' => $g->count(),
+                ])->sortByDesc('amount')->values()->all(),
+            ],
+            'profit' => [
+                'amount' => $income - $spent,
+                'margin' => $income > 0 ? round(($income - $spent) / $income * 100, 1) : null,
+                'previous' => $prevIncome - $prevSpent,
+            ],
+            'sales' => [
+                'count' => $sales->count(),
+                'units' => (int) $sales->sum('quantity'),
+                'total' => (int) $sales->sum('total'),
+                'collected' => (int) $sales->sum('paid'),
+                'on_account' => (int) $sales->sum(fn (Sale $s) => $s->balance()),
+                'with_player_rate' => $sales->count() ? round($withPlayer->count() / $sales->count() * 100, 1) : null,
+                'top_products' => $sales->groupBy(fn (Sale $s) => mb_strtolower(trim($s->concept)))->map(fn (Collection $g) => [
+                    'concept' => $g->first()->concept, 'units' => (int) $g->sum('quantity'), 'total' => (int) $g->sum('total'),
+                ])->sortByDesc('total')->take(8)->values()->all(),
+                'top_customers' => $withPlayer->groupBy('user_id')->map(fn (Collection $g) => [
+                    'user' => Present::userBrief($g->first()->user),
+                    'purchases' => $g->count(),
+                    'total' => (int) $g->sum('total'),
+                    'pending' => (int) $g->sum(fn (Sale $s) => $s->balance()),
+                ])->sortByDesc('total')->take(10)->values()->all(),
+            ],
+            'daily' => $daily,
+            'debtors' => $debtors->take(10)->map(fn ($r) => [
+                'user' => Present::userBrief($r['user']), 'balance' => $r['balance'], 'oldest' => $r['oldest']?->format('d/m/Y'), 'items' => $r['items'],
+            ])->all(),
+            'pending_total' => (int) $debtors->sum('balance'),
+        ];
+    }
+
+    protected function payments(Club $club, CarbonImmutable $from, CarbonImmutable $to): Collection
+    {
+        return Payment::withoutGlobalScopes()->with('payable')
+            ->where('club_id', $club->id)->where('status', PaymentStatus::Paid->value)
+            ->whereBetween('paid_at', [$from->startOfDay(), $to->endOfDay()])->get();
+    }
+
+    protected function expenses(Club $club, CarbonImmutable $from, CarbonImmutable $to): Collection
+    {
+        return Expense::withoutGlobalScopes()->where('club_id', $club->id)
+            ->whereBetween('spent_on', [$from->startOfDay(), $to->endOfDay()])->get();
+    }
+}

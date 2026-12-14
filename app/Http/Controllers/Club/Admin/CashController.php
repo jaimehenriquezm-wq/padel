@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Club\Admin;
 
 use App\Enums\ExpenseCategory;
+use App\Enums\ExpenseKind;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
+use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Models\CashHandover;
 use App\Models\CashRegister;
@@ -14,8 +16,10 @@ use App\Models\Sale;
 use App\Models\User;
 use App\Services\BalanceService;
 use App\Services\CashRegisterService;
+use App\Services\ExpenseService;
 use App\Services\HandoverService;
 use App\Services\PaymentService;
+use App\Services\SaleService;
 use App\Support\CurrentClub;
 use App\Support\Present;
 use Carbon\CarbonImmutable;
@@ -65,10 +69,10 @@ class CashController extends Controller
                 'id' => $h->id, 'from' => $h->from?->name, 'to' => $h->to?->name, 'amount' => $h->amount, 'method' => $h->method->getLabel(),
                 'handed_at' => $h->handed_at->format('d/m H:i'), 'confirmed' => $h->isConfirmed(), 'confirmed_by' => $h->confirmer?->name, 'notes' => $h->notes,
             ]),
-            'owners' => $club->usersWithRole(\App\Enums\Role::Owner)->get(['users.id', 'users.name']),
+            'owners' => $club->usersWithRole(Role::Owner)->get(['users.id', 'users.name']),
             'debtors' => collect($balances->debtors($club))->take(15)->map(fn ($r) => ['user' => Present::userBrief($r['user']), 'balance' => $r['balance'],
                 'oldest' => $r['oldest']?->format('d/m/Y'), 'items' => $r['items']]),
-            'expense_categories' => ExpenseCategory::optionList(),
+            'expense_categories' => ExpenseCategory::optionsWithKind(),
             'methods' => collect(PaymentMethod::cases())->reject(fn ($m) => $m === PaymentMethod::Flow)->map(fn ($m) => ['value' => $m->value, 'label' => $m->getLabel()])->values(),
             'can_confirm' => $user->isOwner($club),
         ]);
@@ -91,41 +95,46 @@ class CashController extends Controller
         return back()->with('success', $diff === 0 ? 'Caja cerrada y cuadrada.' : 'Caja cerrada con diferencia de $'.number_format($diff, 0, ',', '.').'.');
     }
 
-    public function sale(Request $request, PaymentService $payments)
+    public function sale(Request $request, SaleService $sales)
     {
         $data = $request->validate([
             'concept' => ['required', 'string', 'max:120'],
             'quantity' => ['required', 'integer', 'min:1'],
             'unit_price' => ['required', 'integer', 'min:0'],
-            'method' => ['required', Rule::enum(PaymentMethod::class)],
+            'method' => ['required', Rule::in([...array_column(PaymentMethod::cases(), 'value'), SaleService::ON_ACCOUNT])],
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'customer_name' => ['nullable', 'string', 'max:120'],
         ]);
-        $sale = Sale::create([
-            'concept' => $data['concept'], 'quantity' => $data['quantity'], 'unit_price' => $data['unit_price'],
-            'total' => $data['quantity'] * $data['unit_price'], 'user_id' => $data['user_id'] ?? null,
-            'sold_by' => $request->user()->id, 'sold_at' => now(),
-        ]);
-        if ($sale->total > 0) {
-            $payments->register($sale, $sale->total, $data['method'], $request->user());
-        }
+        $sale = $sales->sell($this->current->get(), $data, $request->user());
 
-        return back()->with('success', 'Venta registrada.');
+        return back()->with('success', $data['method'] === SaleService::ON_ACCOUNT
+            ? "Venta anotada a la cuenta de {$sale->customerName()}."
+            : 'Venta registrada.');
     }
 
-    public function expense(Request $request, PaymentService $payments)
+    /** Cobra un consumo que había quedado anotado a la cuenta. */
+    public function paySale(Request $request, Sale $sale, PaymentService $payments)
+    {
+        $data = $request->validate([
+            'amount' => ['required', 'integer', 'min:1'],
+            'method' => ['required', Rule::enum(PaymentMethod::class)],
+        ]);
+        $payments->register($sale, $data['amount'], $data['method'], $request->user());
+
+        return back()->with('success', 'Pago registrado.');
+    }
+
+    public function expense(Request $request, ExpenseService $expenses)
     {
         $data = $request->validate([
             'category' => ['required', Rule::enum(ExpenseCategory::class)],
+            'kind' => ['nullable', Rule::enum(ExpenseKind::class)],
             'description' => ['required', 'string', 'max:255'],
             'amount' => ['required', 'integer', 'min:1'],
             'method' => ['required', Rule::enum(PaymentMethod::class)],
             'spent_on' => ['nullable', 'date'],
         ]);
-        Expense::create($data + [
-            'spent_on' => $data['spent_on'] ?? today(),
-            'cash_register_id' => $data['method'] === 'cash' ? $payments->openRegister($this->current->id())?->id : null,
-            'created_by' => $request->user()->id,
-        ]);
+        $expenses->create($this->current->get(), $data, $request->user());
 
         return back()->with('success', 'Gasto registrado.');
     }

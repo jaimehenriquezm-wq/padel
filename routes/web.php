@@ -80,6 +80,7 @@ $clubRoutes = function () {
             Route::post('caja/{register}/cerrar', [Admin\CashController::class, 'close'])->name('cash.close');
             Route::post('ventas', [Admin\CashController::class, 'sale'])->name('sales.store');
             Route::post('gastos', [Admin\CashController::class, 'expense'])->name('expenses.store');
+            Route::post('ventas/{sale}/pagos', [Admin\CashController::class, 'paySale'])->name('sales.pay');
             Route::post('rendiciones', [Admin\CashController::class, 'handover'])->name('handovers.store');
             Route::post('pagos/{payment}/reembolso', [Admin\CashController::class, 'refund'])->name('payments.refund');
 
@@ -139,6 +140,12 @@ $clubRoutes = function () {
             Route::get('sanciones', [Admin\SanctionController::class, 'index'])->name('sanctions.index');
             Route::post('sanciones', [Admin\SanctionController::class, 'store'])->name('sanctions.store');
             Route::post('sanciones/{sanction}/levantar', [Admin\SanctionController::class, 'lift'])->name('sanctions.lift');
+
+            Route::get('finanzas', [Admin\FinanceController::class, 'index'])->name('finance.index');
+            Route::post('finanzas/gastos', [Admin\FinanceController::class, 'store'])->name('finance.expenses.store');
+            Route::put('finanzas/gastos/{expense}', [Admin\FinanceController::class, 'update'])->name('finance.expenses.update');
+            Route::delete('finanzas/gastos/{expense}', [Admin\FinanceController::class, 'destroy'])->name('finance.expenses.destroy');
+            Route::post('finanzas/gastos-fijos/copiar', [Admin\FinanceController::class, 'copyFixed'])->name('finance.expenses.copy');
 
             Route::get('reportes', [Admin\ReportController::class, 'index'])->name('reports.index');
             Route::get('reportes/exportar', [Admin\ReportController::class, 'export'])->name('reports.export');

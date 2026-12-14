@@ -19,22 +19,7 @@ import { UserMenuContent } from '@/components/user-menu-content';
 import { initials } from '@/lib/format';
 import type { RoleValue, SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/react';
-import {
-    BarChart3,
-    Building2,
-    CalendarDays,
-    ChevronsUpDown,
-    ExternalLink,
-    GraduationCap,
-    History,
-    LayoutDashboard,
-    type LucideIcon,
-    ShieldAlert,
-    SquareStack,
-    Trophy,
-    Users,
-    Wallet,
-} from 'lucide-react';
+import { BarChart3, Building2, CalendarDays, ChevronsUpDown, ExternalLink, GraduationCap, History, LayoutDashboard, type LucideIcon, PiggyBank, ShieldAlert, SquareStack, Trophy, Users, Wallet } from 'lucide-react';
 import { useState } from 'react';
 
 type Item = { title: string; route: string; icon: LucideIcon; roles: RoleValue[] };
@@ -58,6 +43,7 @@ const groups: { title: string; items: Item[] }[] = [
         items: [
             { title: 'Profesores', route: 'admin.coaches.index', icon: GraduationCap, roles: ADMIN },
             { title: 'Sanciones', route: 'admin.sanctions.index', icon: ShieldAlert, roles: ADMIN },
+            { title: 'Finanzas', route: 'admin.finance.index', icon: PiggyBank, roles: ADMIN },
             { title: 'Reportes', route: 'admin.reports.index', icon: BarChart3, roles: ADMIN },
         ],
     },

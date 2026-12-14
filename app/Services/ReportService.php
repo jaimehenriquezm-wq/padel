@@ -145,7 +145,7 @@ class ReportService
         $discounts = $res->where('discount', '>', 0);
 
         $expenses = Expense::withoutGlobalScopes()->where('club_id', $club->id)
-            ->whereBetween('spent_on', [$from->toDateString(), $to->toDateString()])->get();
+            ->whereBetween('spent_on', [$from->startOfDay(), $to->endOfDay()])->get();
 
         $total = (int) $payments->sum('amount');
         $expenseTotal = (int) $expenses->sum('amount');

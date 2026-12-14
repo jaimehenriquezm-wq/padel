@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers\Club\Admin;
 
+use App\Enums\PaymentMethod;
 use App\Enums\Role;
+use App\Enums\SanctionScope;
 use App\Enums\Side;
 use App\Http\Controllers\Controller;
 use App\Models\ClubMembership;
 use App\Models\Reservation;
+use App\Models\Sale;
 use App\Models\Sanction;
 use App\Models\TournamentRegistration;
 use App\Models\User;
@@ -43,6 +46,7 @@ class MemberController extends Controller
             'members' => $q->paginate(40)->withQueryString()->through(fn ($m) => $this->row($m, $sanctioned)),
             'filters' => $request->only(['rol', 'socios', 'buscar']),
             'roles' => Role::options(),
+            'methods' => collect(PaymentMethod::optionList())->reject(fn ($m) => $m['value'] === 'flow')->values(),
             'can_manage_roles' => $request->user()->isClubAdmin($club),
             'counts' => [
                 'total' => ClubMembership::where('club_id', $club->id)->count(),
@@ -63,7 +67,7 @@ class MemberController extends Controller
         $guard = app(SanctionGuard::class);
 
         return response()->json($users->map(fn ($u) => Present::userBrief($u) + [
-            'sanctioned' => (bool) $guard->blockingFor($u->id, $this->current->id(), \App\Enums\SanctionScope::Reservations),
+            'sanctioned' => (bool) $guard->blockingFor($u->id, $this->current->id(), SanctionScope::Reservations),
             'is_member' => (bool) $u->membershipIn($this->current->id())?->isActiveMember(),
         ]));
     }
@@ -137,6 +141,7 @@ class MemberController extends Controller
                 'no_shows' => Reservation::where('user_id', $user->id)->where('status', 'no_show')->count(),
                 'late_cancellations' => Reservation::where('user_id', $user->id)->where('status', 'late_cancelled')->count(),
                 'spent' => (int) Reservation::where('user_id', $user->id)->sum('paid'),
+                'consumption' => (int) Sale::where('user_id', $user->id)->sum('total'),
                 'balance' => $balance,
                 'ranking_points' => $ranking->pointsFor($club->id, [$user->id])[$user->id] ?? 0,
             ],
@@ -144,8 +149,10 @@ class MemberController extends Controller
             'registrations' => TournamentRegistration::with(['category.tournament', 'player1', 'player2'])
                 ->where(fn ($q) => $q->where('player1_id', $user->id)->orWhere('player2_id', $user->id))->latest()->limit(10)->get()
                 ->map(fn ($r) => Present::registration($r) + ['tournament' => $r->category->tournament->name, 'category' => $r->category->name]),
+            'sales' => Sale::with(['user', 'seller'])->where('user_id', $user->id)->latest('sold_at')->limit(20)->get()->map(fn ($s) => Present::sale($s)),
             'sanctions' => Sanction::with(['applier', 'lifter', 'user'])->where('user_id', $user->id)->latest()->get()->map(fn ($s) => Present::sanction($s)),
             'roles' => Role::options(),
+            'methods' => collect(PaymentMethod::optionList())->reject(fn ($m) => $m['value'] === 'flow')->values(),
             'can_manage_roles' => request()->user()->isClubAdmin($club),
         ]);
     }

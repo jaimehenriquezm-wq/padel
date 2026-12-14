@@ -1,8 +1,8 @@
 import { cn } from '@/lib/utils';
 import type { Option } from '@/types';
-import { ArrowLeftRight, Banknote, CreditCard, type LucideIcon, Wallet } from 'lucide-react';
+import { ArrowLeftRight, Banknote, CreditCard, type LucideIcon, NotebookPen, Wallet } from 'lucide-react';
 
-const icons: Record<string, LucideIcon> = { cash: Banknote, transfer: ArrowLeftRight, debit: CreditCard, credit: CreditCard };
+const icons: Record<string, LucideIcon> = { cash: Banknote, transfer: ArrowLeftRight, debit: CreditCard, credit: CreditCard, account: NotebookPen };
 
 /** Botones grandes para elegir el medio de pago: un toque en el teléfono. */
 export function MethodPicker({ methods, value, onChange, className }: { methods: Option[]; value: string; onChange: (v: string) => void; className?: string }) {

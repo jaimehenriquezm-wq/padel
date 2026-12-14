@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Club;
+use App\Models\Court;
 use App\Models\Tournament;
 use App\Models\TournamentMatch;
 use App\Models\User;
@@ -44,7 +45,7 @@ class PagesTest extends TestCase
         foreach (['/c/padelissimo/admin', '/c/padelissimo/admin/reservas', '/c/padelissimo/admin/reservas?fecha='.today()->subDays(3)->toDateString(),
             '/c/padelissimo/admin/reservas/lista', '/c/padelissimo/admin/caja', '/c/padelissimo/admin/jugadores', "/c/padelissimo/admin/jugadores/{$player->id}",
             '/c/padelissimo/admin/torneos', "/c/padelissimo/admin/torneos/{$t->slug}", '/c/padelissimo/admin/canchas', '/c/padelissimo/admin/profesores',
-            '/c/padelissimo/admin/sanciones', '/c/padelissimo/admin/reportes', '/c/padelissimo/admin/club', '/c/padelissimo/admin/auditoria',
+            '/c/padelissimo/admin/sanciones', '/c/padelissimo/admin/reportes', '/c/padelissimo/admin/finanzas', '/c/padelissimo/admin/finanzas?desde=2026-01-01&hasta='.today()->toDateString(), '/c/padelissimo/admin/club', '/c/padelissimo/admin/auditoria',
             '/c/padelissimo/mi-cuenta', '/inicio'] as $url) {
             $r = $this->get($url);
             $this->assertTrue($r->isSuccessful() || $r->isRedirect(), "$url → {$r->status()}");
@@ -58,6 +59,7 @@ class PagesTest extends TestCase
         $reception = User::where('email', 'recepcion@padelissimo.cl')->first();
         $this->actingAs($reception)->get('/c/padelissimo/admin/reservas')->assertOk();
         $this->actingAs($reception)->get('/c/padelissimo/admin/reportes')->assertForbidden();
+        $this->actingAs($reception)->get('/c/padelissimo/admin/finanzas')->assertForbidden();
 
         $player = User::where('email', 'jugador1@example.com')->first();
         $this->actingAs($player)->get('/c/padelissimo/admin')->assertForbidden();
@@ -100,7 +102,7 @@ class PagesTest extends TestCase
         $player = User::where('email', 'jugador20@example.com')->first();
         $date = today()->addDays(3);
         $this->actingAs($player)->get('/c/padelissimo/reservar?fecha='.$date->toDateString())->assertOk();
-        $court = \App\Models\Court::withoutGlobalScopes()->where('name', 'Cancha 3')->first();
+        $court = Court::withoutGlobalScopes()->where('name', 'Cancha 3')->first();
         // Busca un horario libre en la cancha 3
         foreach (['08:00', '09:30', '11:00', '12:30', '14:00', '15:30'] as $time) {
             $r = $this->actingAs($player)->post('/c/padelissimo/reservar', ['court_id' => $court->id, 'date' => $date->toDateString(), 'time' => $time, 'minutes' => 90]);

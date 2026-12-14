@@ -1,3 +1,4 @@
+import { type CategoryOption, ExpenseDialog } from '@/components/club-admin/expense-dialog';
 import { ConfirmAction } from '@/components/padel/confirm-action';
 import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge } from '@/components/padel/enum-badge';
@@ -60,7 +61,7 @@ interface Props {
     handovers: { id: number; from: string | null; to: string | null; amount: number; method: string; handed_at: string; confirmed: boolean; confirmed_by: string | null; notes: string | null }[];
     owners: { id: number; name: string }[];
     debtors: { user: UserBrief; balance: number; oldest: string | null; items: number }[];
-    expense_categories: Option[];
+    expense_categories: CategoryOption[];
     methods: Option[];
     can_confirm: boolean;
 }
@@ -476,7 +477,14 @@ export default function CashIndex(props: Props) {
             <OpenRegisterDialog open={dialog === 'open'} onOpenChange={(v) => setDialog(v ? 'open' : null)} />
             {register && <CloseRegisterDialog open={dialog === 'close'} onOpenChange={(v) => setDialog(v ? 'close' : null)} register={register} methods={methods} />}
             <HandoverDialog open={dialog === 'handover'} onOpenChange={(v) => setDialog(v ? 'handover' : null)} pending={my_pending.pending} owners={owners} />
-            <ExpenseDialog open={dialog === 'expense'} onOpenChange={(v) => setDialog(v ? 'expense' : null)} categories={expense_categories} methods={methods} date={date} />
+            <ExpenseDialog
+                open={dialog === 'expense'}
+                onOpenChange={(v) => setDialog(v ? 'expense' : null)}
+                categories={expense_categories}
+                methods={methods}
+                date={date}
+                storeRoute={route('admin.expenses.store')}
+            />
             <SaleDialog open={dialog === 'sale'} onOpenChange={(v) => setDialog(v ? 'sale' : null)} methods={methods} />
         </AdminLayout>
     );
@@ -713,81 +721,31 @@ function HandoverDialog({ open, onOpenChange, pending, owners }: { open: boolean
     );
 }
 
-function ExpenseDialog({ open, onOpenChange, categories, methods, date }: { open: boolean; onOpenChange: (v: boolean) => void; categories: Option[]; methods: Option[]; date: string }) {
-    const form = useForm({ category: '', description: '', amount: '' as number | '', method: 'cash', spent_on: '' });
-    useEffect(() => {
-        if (open) {
-            form.clearErrors();
-            form.setData({ category: categories[0]?.value ?? '', description: '', amount: '', method: 'cash', spent_on: date });
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [open]);
-    return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
-                <form
-                    className="grid gap-4"
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        form.post(route('admin.expenses.store'), { preserveScroll: true, preserveState: true, onSuccess: closeUnlessError(() => onOpenChange(false)) });
-                    }}
-                >
-                    <DialogHeader>
-                        <DialogTitle>Registrar gasto</DialogTitle>
-                        <DialogDescription>Si lo pagas con efectivo de la caja, se descuenta de lo que tienes por rendir.</DialogDescription>
-                    </DialogHeader>
-                    <div className="grid grid-cols-2 gap-3">
-                        <Field label="Categoría" error={form.errors.category}>
-                            <NativeSelect value={form.data.category} onChange={(e) => form.setData('category', e.target.value)}>
-                                {categories.map((c) => (
-                                    <option key={c.value} value={c.value}>
-                                        {c.label}
-                                    </option>
-                                ))}
-                            </NativeSelect>
-                        </Field>
-                        <Field label="Fecha" error={form.errors.spent_on}>
-                            <Input type="date" value={form.data.spent_on} onChange={(e) => form.setData('spent_on', e.target.value)} />
-                        </Field>
-                    </div>
-                    <Field label="Descripción" error={form.errors.description}>
-                        <Input value={form.data.description} onChange={(e) => form.setData('description', e.target.value)} placeholder="Ej.: ampolletas cancha 2" />
-                    </Field>
-                    <Field label="Monto" error={form.errors.amount}>
-                        <MoneyInput value={form.data.amount} onChange={(v) => form.setData('amount', v)} />
-                    </Field>
-                    <Field label="Pagado con" error={form.errors.method}>
-                        <MethodPicker methods={methods} value={form.data.method} onChange={(v) => form.setData('method', v)} />
-                    </Field>
-                    <DialogFooter className="gap-2">
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                            Volver
-                        </Button>
-                        <Button type="submit" disabled={form.processing || !form.data.amount || !form.data.description.trim()}>
-                            {form.processing && <Loader2 className="animate-spin" />}
-                            Registrar gasto
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
-    );
-}
-
 const QUICK_ITEMS = ['Arriendo de paletas', 'Tubo de pelotas', 'Bebida', 'Agua', 'Grip'];
 
 function SaleDialog({ open, onOpenChange, methods }: { open: boolean; onOpenChange: (v: boolean) => void; methods: Option[] }) {
     const [player, setPlayer] = useState<FoundPlayer | null>(null);
-    const form = useForm({ concept: '', quantity: 1, unit_price: '' as number | '', method: 'cash' });
+    const [noPlayer, setNoPlayer] = useState(false);
+    const form = useForm({ concept: '', quantity: 1, unit_price: '' as number | '', method: 'cash', customer_name: '' });
     useEffect(() => {
         if (open) {
             form.clearErrors();
-            form.setData({ concept: '', quantity: 1, unit_price: '', method: methods[0]?.value ?? 'cash' });
+            form.setData({ concept: '', quantity: 1, unit_price: '', method: methods[0]?.value ?? 'cash', customer_name: '' });
             setPlayer(null);
+            setNoPlayer(false);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
     const total = (form.data.quantity || 0) * (form.data.unit_price || 0);
+    const onAccount = form.data.method === 'account';
+    // «A la cuenta» solo existe con un jugador elegido.
+    const saleMethods: Option[] = player ? [...methods, { value: 'account', label: 'A la cuenta' }] : methods;
+    useEffect(() => {
+        if (!player && form.data.method === 'account') form.setData('method', methods[0]?.value ?? 'cash');
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [player]);
+    const ready = form.data.concept.trim() && (player || noPlayer);
+
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
@@ -795,7 +753,7 @@ function SaleDialog({ open, onOpenChange, methods }: { open: boolean; onOpenChan
                     className="grid gap-4"
                     onSubmit={(e) => {
                         e.preventDefault();
-                        form.transform((d) => ({ ...d, unit_price: d.unit_price || 0, user_id: player?.id ?? null }));
+                        form.transform((d) => ({ ...d, unit_price: d.unit_price || 0, user_id: player?.id ?? null, customer_name: player ? null : d.customer_name || null }));
                         form.post(route('admin.sales.store'), { preserveScroll: true, preserveState: true, onSuccess: closeUnlessError(() => onOpenChange(false)) });
                     }}
                 >
@@ -803,6 +761,27 @@ function SaleDialog({ open, onOpenChange, methods }: { open: boolean; onOpenChan
                         <DialogTitle>Venta de mesón</DialogTitle>
                         <DialogDescription>Paletas, pelotas, bebidas y todo lo que se vende en recepción.</DialogDescription>
                     </DialogHeader>
+
+                    {!noPlayer ? (
+                        <Field label="¿A quién le vendes?" hint="Asociar la venta al jugador permite saber quién consume más y anotarle a la cuenta.">
+                            <PlayerSearch value={player} onChange={setPlayer} placeholder="Buscar jugador por nombre, teléfono o RUT…" />
+                            {!player && (
+                                <button type="button" onClick={() => setNoPlayer(true)} className="justify-self-start text-xs text-muted-foreground underline-offset-2 hover:underline">
+                                    No es jugador del club
+                                </button>
+                            )}
+                        </Field>
+                    ) : (
+                        <Field label="Cliente sin ficha" hint="Opcional: un nombre para reconocer la venta.">
+                            <div className="flex gap-2">
+                                <Input value={form.data.customer_name} onChange={(e) => form.setData('customer_name', e.target.value)} placeholder="Ej.: visita de Juan Pérez" />
+                                <Button type="button" variant="outline" onClick={() => setNoPlayer(false)}>
+                                    Buscar jugador
+                                </Button>
+                            </div>
+                        </Field>
+                    )}
+
                     <Field label="Producto" error={form.errors.concept}>
                         <Input value={form.data.concept} onChange={(e) => form.setData('concept', e.target.value)} placeholder="¿Qué se vendió?" />
                         <div className="flex flex-wrap gap-1.5">
@@ -834,19 +813,16 @@ function SaleDialog({ open, onOpenChange, methods }: { open: boolean; onOpenChan
                             <MoneyInput value={form.data.unit_price} onChange={(v) => form.setData('unit_price', v)} />
                         </Field>
                     </div>
-                    <Field label="Medio de pago" error={form.errors.method}>
-                        <MethodPicker methods={methods} value={form.data.method} onChange={(v) => form.setData('method', v)} />
-                    </Field>
-                    <Field label="Jugador (opcional)">
-                        <PlayerSearch value={player} onChange={setPlayer} />
+                    <Field label="Medio de pago" error={form.errors.method} hint={onAccount ? `Queda como deuda de ${player?.name}; se cobra después desde su ficha o la caja.` : undefined}>
+                        <MethodPicker methods={saleMethods} value={form.data.method} onChange={(v) => form.setData('method', v)} />
                     </Field>
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                             Volver
                         </Button>
-                        <Button type="submit" disabled={form.processing || !form.data.concept.trim()}>
+                        <Button type="submit" disabled={form.processing || !ready}>
                             {form.processing && <Loader2 className="animate-spin" />}
-                            Cobrar {clp(total)}
+                            {onAccount ? `Anotar ${clp(total)}` : `Cobrar ${clp(total)}`}
                         </Button>
                     </DialogFooter>
                 </form>

@@ -36,6 +36,17 @@ class Sale extends Model
         return $this->morphMany(Payment::class, 'payable');
     }
 
+    /** Nombre del comprador: el jugador asociado, el nombre anotado o «Cliente ocasional». */
+    public function customerName(): string
+    {
+        return $this->user?->name ?? $this->customer_name ?? 'Cliente ocasional';
+    }
+
+    public function balance(): int
+    {
+        return max(0, $this->amountDue() - (int) $this->paid);
+    }
+
     public function amountDue(): int
     {
         return (int) $this->total;

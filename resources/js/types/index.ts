@@ -314,3 +314,18 @@ export interface Paginated<T> {
     from: number | null;
     to: number | null;
 }
+
+export interface Sale {
+    id: number;
+    concept: string;
+    quantity: number;
+    unit_price: number;
+    total: number;
+    paid: number;
+    balance: number;
+    customer: string;
+    user: UserBrief | null;
+    seller: string | null;
+    sold_at: string;
+    date: string;
+}

@@ -4,8 +4,10 @@ namespace App\Support;
 
 use App\Models\Court;
 use App\Models\CourtBlock;
+use App\Models\Expense;
 use App\Models\Payment;
 use App\Models\Reservation;
+use App\Models\Sale;
 use App\Models\Sanction;
 use App\Models\Tournament;
 use App\Models\TournamentCategory;
@@ -88,6 +90,25 @@ class Present
             'paid_at' => $p->paid_at->format('d/m/Y H:i'), 'time' => $p->paid_at->format('H:i'),
             'concept' => $p->concept(), 'group' => $p->conceptGroup(), 'payer' => $p->user?->name,
             'received_by' => $p->receiver?->name, 'notes' => $p->notes,
+        ];
+    }
+
+    public static function sale(Sale $s): array
+    {
+        return [
+            'id' => $s->id, 'concept' => $s->concept, 'quantity' => $s->quantity, 'unit_price' => $s->unit_price,
+            'total' => $s->total, 'paid' => $s->paid, 'balance' => $s->balance(),
+            'customer' => $s->customerName(), 'user' => self::userBrief($s->user), 'seller' => $s->seller?->name,
+            'sold_at' => $s->sold_at->format('d/m/Y H:i'), 'date' => $s->sold_at->format('Y-m-d'),
+        ];
+    }
+
+    public static function expense(Expense $e): array
+    {
+        return [
+            'id' => $e->id, 'category' => self::enum($e->category), 'kind' => self::enum($e->kind), 'description' => $e->description,
+            'amount' => $e->amount, 'method' => self::enum($e->method), 'spent_on' => $e->spent_on->format('Y-m-d'),
+            'created_by' => $e->creator?->name, 'from_cash' => $e->cash_register_id !== null, 'is_settlement' => $e->coach_settlement_id !== null,
         ];
     }
 

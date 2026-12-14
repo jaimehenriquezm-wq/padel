@@ -4,15 +4,18 @@ import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge } from '@/components/padel/enum-badge';
 import { SectionTitle } from '@/components/padel/page-header';
 import { StatCard } from '@/components/padel/stat-card';
+import { Field, MoneyInput } from '@/components/padel/field';
+import { MethodPicker } from '@/components/reservations/method-picker';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
 import AdminLayout from '@/layouts/admin-layout';
 import { clp, dateLabel, num } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { Registration, Reservation, Sanction, UserBrief } from '@/types';
+import type { Option, Registration, Reservation, Sale, Sanction, UserBrief } from '@/types';
 import { Link, router, useForm } from '@inertiajs/react';
-import { useState } from 'react';
-import { ArrowLeft, CalendarDays, CalendarX, Clock, Mail, Medal, MessageCircle, Phone, Send, Save, ShieldAlert, ShieldPlus, Star, Trophy, Wallet } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, CalendarDays, CalendarX, Clock, Mail, Medal, MessageCircle, Phone, Send, ShoppingBag, Save, ShieldAlert, ShieldPlus, Star, Trophy, Wallet } from 'lucide-react';
 
 interface Member extends UserBrief {
     roles: string[];
@@ -33,7 +36,9 @@ interface Member extends UserBrief {
 
 interface Props {
     member: Member;
-    stats: { reservations: number; no_shows: number; late_cancellations: number; spent: number; balance: number; ranking_points: number };
+    stats: { reservations: number; no_shows: number; late_cancellations: number; spent: number; consumption: number; balance: number; ranking_points: number };
+    sales: Sale[];
+    methods: Option[];
     reservations: Reservation[];
     registrations: (Registration & { tournament: string; category: string })[];
     sanctions: Sanction[];
@@ -41,8 +46,9 @@ interface Props {
     can_manage_roles: boolean;
 }
 
-export default function MemberShow({ member, stats, reservations, registrations, sanctions, roles, can_manage_roles }: Props) {
+export default function MemberShow({ member, stats, reservations, registrations, sales, methods, sanctions, roles, can_manage_roles }: Props) {
     const [inviting, setInviting] = useState(false);
+    const [paying, setPaying] = useState<Sale | null>(null);
     const form = useForm<MemberFormData & { active: boolean }>({
         name: member.name,
         email: member.email ?? '',
@@ -239,6 +245,43 @@ export default function MemberShow({ member, stats, reservations, registrations,
                         )}
                     </div>
 
+                    {/* Consumos de mesón */}
+                    <div className="bg-card rounded-2xl border">
+                        <div className="flex items-center justify-between border-b px-5 py-4">
+                            <span className="font-bold">Consumos en el mesón</span>
+                            <span className="text-muted-foreground text-xs">Total histórico {clp(stats.consumption)}</span>
+                        </div>
+                        {sales.length === 0 ? (
+                            <p className="text-muted-foreground px-5 py-4 text-sm">No tiene consumos registrados.</p>
+                        ) : (
+                            <ul className="max-h-[22rem] divide-y overflow-y-auto">
+                                {sales.map((s) => (
+                                    <li key={s.id} className="flex items-center gap-3 px-5 py-3">
+                                        <div className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg">
+                                            <ShoppingBag className="size-4" />
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                            <div className="truncate text-sm font-medium">
+                                                {s.quantity > 1 && `${s.quantity} × `}
+                                                {s.concept}
+                                            </div>
+                                            <div className="text-muted-foreground truncate text-xs">
+                                                {s.sold_at} · {clp(s.total)}
+                                            </div>
+                                        </div>
+                                        {s.balance > 0 ? (
+                                            <Button size="sm" variant="outline" className="h-7 border-amber-300 text-amber-700" onClick={() => setPaying(s)}>
+                                                Cobrar {clp(s.balance)}
+                                            </Button>
+                                        ) : (
+                                            <span className="text-xs font-medium text-emerald-600">Pagado</span>
+                                        )}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+
                     {/* Torneos */}
                     <div className="bg-card rounded-2xl border">
                         <div className="border-b px-5 py-4 font-bold">Inscripciones a torneos</div>
@@ -303,6 +346,47 @@ export default function MemberShow({ member, stats, reservations, registrations,
                     </div>
                 </div>
             </div>
+            <PaySaleDialog sale={paying} methods={methods} onClose={() => setPaying(null)} />
         </AdminLayout>
+    );
+}
+
+/** Cobra un consumo anotado a la cuenta del jugador. */
+function PaySaleDialog({ sale, methods, onClose }: { sale: Sale | null; methods: Option[]; onClose: () => void }) {
+    const form = useForm({ amount: '' as number | '', method: 'cash' });
+    useEffect(() => {
+        if (sale) form.setData({ amount: sale.balance, method: methods[0]?.value ?? 'cash' });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sale]);
+    return (
+        <Dialog open={!!sale} onOpenChange={(v) => !v && onClose()}>
+            <DialogContent className="sm:max-w-sm">
+                <form
+                    className="grid gap-4"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        if (sale) form.post(route('admin.sales.pay', sale.id), { preserveScroll: true, onSuccess: onClose });
+                    }}
+                >
+                    <DialogHeader>
+                        <DialogTitle>Cobrar consumo</DialogTitle>
+                        <DialogDescription>
+                            {sale?.concept} del {sale?.sold_at}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <Field label="Monto" error={form.errors.amount}>
+                        <MoneyInput value={form.data.amount} onChange={(v) => form.setData('amount', v)} />
+                    </Field>
+                    <Field label="Medio de pago" error={form.errors.method}>
+                        <MethodPicker methods={methods} value={form.data.method} onChange={(v) => form.setData('method', v)} />
+                    </Field>
+                    <DialogFooter>
+                        <Button type="submit" disabled={form.processing || !form.data.amount}>
+                            Registrar pago
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
     );
 }

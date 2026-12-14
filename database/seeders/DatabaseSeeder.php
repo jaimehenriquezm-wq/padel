@@ -6,8 +6,12 @@ use App\Enums\CategoryFormat;
 use App\Enums\PaymentMethod;
 use App\Enums\Role;
 use App\Exceptions\BusinessRuleException;
+use App\Models\CoachProfile;
 use App\Models\Court;
+use App\Models\Expense;
+use App\Models\OpeningHour;
 use App\Models\Rate;
+use App\Models\Sale;
 use App\Models\Tournament;
 use App\Models\TournamentCategory;
 use App\Models\User;
@@ -25,6 +29,7 @@ use App\Services\Tournament\SchedulingService;
 use App\Support\CurrentClub;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Datos de demostración: Padelíssimo (club piloto) con 2 canchas techadas y 1 al aire libre.
@@ -33,7 +38,6 @@ use Illuminate\Database\Seeder;
  */
 class DatabaseSeeder extends Seeder
 {
-
     public function run(): void
     {
         mt_srand(2026);
@@ -66,10 +70,10 @@ class DatabaseSeeder extends Seeder
         ], ['name' => 'Dueño Padelíssimo', 'email' => 'dueno@padelissimo.cl', 'password' => config('padelea.seed_password')]);
 
         // Horario publicado: lunes a domingo de 7:30 a 21:30
-        \App\Models\OpeningHour::where('club_id', $club->id)->update(['opens_at' => '07:30', 'closes_at' => '21:30', 'closed' => false]);
+        OpeningHour::where('club_id', $club->id)->update(['opens_at' => '07:30', 'closes_at' => '21:30', 'closed' => false]);
 
         // Logo oficial del sitio
-        \Illuminate\Support\Facades\Storage::disk('public')->put("clubs/{$club->id}/logo.png", file_get_contents(database_path('seeders/assets/padelissimo-logo.png')));
+        Storage::disk('public')->put("clubs/{$club->id}/logo.png", file_get_contents(database_path('seeders/assets/padelissimo-logo.png')));
         $club->update(['logo_path' => "clubs/{$club->id}/logo.png"]);
         app(CurrentClub::class)->set($club);
 
@@ -82,7 +86,7 @@ class DatabaseSeeder extends Seeder
         foreach ([['Diego Fuentes', 'hourly', 15000, null], ['Valentina Muñoz', 'percentage', 0, 60]] as $i => [$name, $mode, $rate, $pct]) {
             $coaches[$i] = $this->user($name, 'profe'.($i + 1).'@padelissimo.cl', $i ? 'female' : 'male');
             $setup->addMember($club, $coaches[$i], [Role::Coach->value, Role::Player->value], ['category' => '2ª']);
-            \App\Models\CoachProfile::create(['club_id' => $club->id, 'user_id' => $coaches[$i]->id, 'pay_mode' => $mode, 'rate' => $rate, 'percentage' => $pct, 'class_price' => 25000]);
+            CoachProfile::create(['club_id' => $club->id, 'user_id' => $coaches[$i]->id, 'pay_mode' => $mode, 'rate' => $rate, 'percentage' => $pct, 'class_price' => 25000]);
         }
 
         // Canchas
@@ -203,14 +207,52 @@ class DatabaseSeeder extends Seeder
             }
         }
 
-        // Ventas de mesón de hoy
+        // Ventas de mesón de los últimos 60 días: la mayoría asociadas a un jugador; algunas anotadas a la cuenta.
         auth()->setUser($staff[1]);
-        foreach ([['Arriendo de paletas', 2, 3000], ['Tubo de pelotas', 1, 6500], ['Bebida', 4, 1500]] as [$concept, $q, $price]) {
-            $sale = \App\Models\Sale::create(['club_id' => $club->id, 'concept' => $concept, 'quantity' => $q, 'unit_price' => $price, 'total' => $q * $price, 'sold_by' => $staff[1]->id, 'sold_at' => now()]);
-            $pay->register($sale, $sale->total, PaymentMethod::Cash, $staff[1]);
+        $catalog = [['Arriendo de paletas', 3000], ['Tubo de pelotas', 6500], ['Bebida', 1500], ['Agua', 1000], ['Grip', 3500], ['Barra de cereal', 1200]];
+        $regulars = array_slice($players, 0, 12);
+        for ($d = 60; $d >= 0; $d--) {
+            foreach (range(1, mt_rand(2, 6)) as $i) {
+                [$concept, $price] = $catalog[mt_rand(0, count($catalog) - 1)];
+                $q = $concept === 'Bebida' || $concept === 'Agua' ? mt_rand(1, 4) : 1;
+                $buyer = mt_rand(0, 9) < 8 ? $regulars[min(mt_rand(0, 11), mt_rand(0, 11))] : null;
+                $soldAt = now()->subDays($d)->setTime(mt_rand(9, 22), mt_rand(0, 59));
+                if ($soldAt->isFuture()) {
+                    $soldAt = now();
+                }
+                $sale = Sale::create(['club_id' => $club->id, 'concept' => $concept, 'quantity' => $q, 'unit_price' => $price, 'total' => $q * $price,
+                    'user_id' => $buyer?->id, 'customer_name' => $buyer ? null : (mt_rand(0, 1) ? 'Visita' : null), 'sold_by' => $staff[1]->id, 'sold_at' => $soldAt]);
+                if ($buyer && $d < 20 && mt_rand(0, 6) === 0) {
+                    continue; // anotada a la cuenta
+                }
+                $payment = $pay->register($sale, $sale->total, $d === 0 ? PaymentMethod::Cash : $methods[mt_rand(0, 3)], $staff[1]);
+                $payment->update(['paid_at' => $soldAt, 'cash_register_id' => $d === 0 ? $payment->cash_register_id : null]);
+            }
         }
-        \App\Models\Expense::create(['club_id' => $club->id, 'category' => 'supplies', 'description' => 'Cajas de pelotas', 'amount' => 48000, 'method' => 'transfer', 'spent_on' => today()->subDays(5), 'created_by' => $staff[0]->id]);
-        \App\Models\Expense::create(['club_id' => $club->id, 'category' => 'electricity', 'description' => 'Cuenta de luz noviembre', 'amount' => 186000, 'method' => 'transfer', 'spent_on' => today()->subDays(9), 'created_by' => $staff[0]->id]);
+
+        // Gastos fijos de los últimos tres meses y variables del período.
+        $fixed = [['rent', 'Arriendo del galpón', 1800000, 1], ['salaries', 'Sueldo recepción', 650000, 30], ['internet', 'Internet fibra', 32990, 10],
+            ['phone', 'Plan celular del club', 18990, 10], ['software', 'Sistema de reservas', 49000, 5], ['insurance', 'Seguro de responsabilidad civil', 45000, 15],
+            ['accounting', 'Contador', 120000, 28], ['security', 'Alarma y monitoreo', 29900, 12]];
+        foreach ([2, 1, 0] as $back) {
+            $month = today()->startOfMonth()->subMonths($back);
+            foreach ($fixed as [$cat, $desc, $amount, $day]) {
+                $date = $month->copy()->day(min($day, $month->daysInMonth));
+                if ($date->isFuture()) {
+                    continue;
+                }
+                Expense::create(['club_id' => $club->id, 'category' => $cat, 'description' => $desc, 'amount' => $amount, 'method' => 'transfer', 'spent_on' => $date, 'created_by' => $staff[0]->id]);
+            }
+            foreach ([['electricity', 'Cuenta de luz', mt_rand(160, 230) * 1000, 18], ['water', 'Cuenta de agua', mt_rand(35, 60) * 1000, 20], ['cleaning', 'Productos de aseo', mt_rand(25, 45) * 1000, 8],
+                ['stock', 'Reposición de bebidas', mt_rand(80, 140) * 1000, 3], ['maintenance', 'Cepillado y arena de canchas', mt_rand(60, 120) * 1000, 22]] as [$cat, $desc, $amount, $day]) {
+                $date = $month->copy()->day(min($day, $month->daysInMonth));
+                if ($date->isFuture()) {
+                    continue;
+                }
+                Expense::create(['club_id' => $club->id, 'category' => $cat, 'description' => $desc.' '.$date->translatedFormat('F'), 'amount' => $amount, 'method' => 'transfer', 'spent_on' => $date, 'created_by' => $staff[0]->id]);
+            }
+        }
+        Expense::create(['club_id' => $club->id, 'category' => 'supplies', 'description' => 'Cajas de pelotas', 'amount' => 48000, 'method' => 'transfer', 'spent_on' => today()->subDays(5), 'created_by' => $staff[0]->id]);
         auth()->logout();
     }
 
