@@ -37,6 +37,7 @@ class ClubSetupService
                 ]);
             }
             $this->ranking->ensureDefaultRules($club);
+            app(ProfileService::class)->ensureSystemProfiles($club);
 
             if ($owner) {
                 $user = User::firstOrCreate(['email' => $owner['email']], [

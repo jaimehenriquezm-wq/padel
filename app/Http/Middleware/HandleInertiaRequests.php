@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\ProfileService;
 use App\Support\CurrentClub;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -30,6 +31,9 @@ class HandleInertiaRequests extends Middleware
                     'email_verified' => $user->hasVerifiedEmail(),
                 ] : null,
                 'roles' => $user && $club ? ($user->is_superadmin ? ['superadmin', 'dueno', 'admin', 'recepcion', 'organizador'] : ($membership?->roles ?? [])) : [],
+                'permissions' => $user && $club ? $user->permissionsIn($club) : [],
+                'profile_label' => fn () => $user && $club ? ($user->is_superadmin ? 'Administración Padelea'
+                    : implode(' · ', array_intersect_key(app(ProfileService::class)->roleOptions($club), array_flip($membership?->roles ?? [])))) : null,
                 'staff_clubs' => fn () => $user ? $user->staffClubs()->map(fn ($c) => ['name' => $c->name, 'slug' => $c->slug])->values() : [],
             ],
             'club' => $club ? [

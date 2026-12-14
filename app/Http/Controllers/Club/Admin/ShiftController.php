@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Club\Admin;
 
+use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Models\StaffShift;
 use App\Services\ShiftService;
@@ -40,7 +41,8 @@ class ShiftController extends Controller
             'week_label' => 'Semana del '.$monday->translatedFormat('j \d\e F').' al '.$monday->endOfWeek()->translatedFormat('j \d\e F'),
             'days' => $days,
             'staff' => $this->shifts->staff($club)->map(fn ($u) => ['id' => $u->id, 'name' => $u->name]),
-            'can_manage' => $user->isClubAdmin($club),
+            'can_manage' => $user->hasPermission(Permission::ShiftsManage, $club),
+            'can_report' => $user->hasPermission(Permission::ShiftsReport, $club),
             'me' => $user->id,
         ]);
     }

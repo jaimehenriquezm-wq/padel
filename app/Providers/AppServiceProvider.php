@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Enums\Permission;
+use App\Services\ProfileService;
 use App\Support\CurrentClub;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
@@ -9,6 +11,7 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -17,6 +20,8 @@ class AppServiceProvider extends ServiceProvider
     {
         // Un solo club activo por petición.
         $this->app->scoped(CurrentClub::class);
+        // Permisos calculados una vez por petición.
+        $this->app->scoped(ProfileService::class);
     }
 
     public function boot(): void
@@ -24,6 +29,9 @@ class AppServiceProvider extends ServiceProvider
         Carbon::setLocale('es');
         CarbonImmutable::setLocale('es');
         Date::use(CarbonImmutable::class);
+
+        // Los permisos del catálogo funcionan con Gate: $user->can('finance.view'), @can, authorize().
+        Gate::before(fn ($user, string $ability) => Permission::tryFrom($ability) ? $user->hasPermission($ability) : null);
 
         // Correos de cuenta en español.
         ResetPassword::toMailUsing(function ($user, string $token) {

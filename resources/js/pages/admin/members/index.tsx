@@ -29,10 +29,11 @@ interface Props {
     filters: { rol?: string; socios?: string; buscar?: string };
     roles: Record<string, string>;
     can_manage_roles: boolean;
+    assignable: string[];
     counts: { total: number; members: number; coaches: number; sanctioned: number };
 }
 
-export default function MembersIndex({ members, filters, roles, can_manage_roles, counts }: Props) {
+export default function MembersIndex({ members, filters, roles, can_manage_roles, assignable, counts }: Props) {
     const [search, setSearch] = useState(filters.buscar ?? '');
     const [creating, setCreating] = useState(false);
     const first = useRef(true);
@@ -194,7 +195,7 @@ export default function MembersIndex({ members, filters, roles, can_manage_roles
 
             <Pagination page={members} />
 
-            <NewMemberDialog open={creating} onOpenChange={setCreating} roles={roles} canManageRoles={can_manage_roles} />
+            <NewMemberDialog open={creating} onOpenChange={setCreating} roles={roles} canManageRoles={can_manage_roles} assignable={assignable} />
         </AdminLayout>
     );
 }
@@ -221,11 +222,13 @@ function NewMemberDialog({
     onOpenChange,
     roles,
     canManageRoles,
+    assignable,
 }: {
     open: boolean;
     onOpenChange: (v: boolean) => void;
     roles: Record<string, string>;
     canManageRoles: boolean;
+    assignable: string[];
 }) {
     const form = useForm<MemberFormData>({ ...emptyMember });
 
@@ -249,7 +252,7 @@ function NewMemberDialog({
                         <DialogTitle>Nuevo jugador</DialogTitle>
                         <DialogDescription>Si el correo o el RUT ya existen en Padelea, lo sumamos al club con su cuenta actual.</DialogDescription>
                     </DialogHeader>
-                    <MemberFields data={form.data} setData={form.setData} errors={form.errors} roles={roles} canManageRoles={canManageRoles} />
+                    <MemberFields data={form.data} setData={form.setData} errors={form.errors} roles={roles} canManageRoles={canManageRoles} assignable={assignable} />
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                             Cancelar

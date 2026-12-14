@@ -3,8 +3,11 @@
 namespace App\Http\Controllers\Club\Admin;
 
 use App\Enums\PaymentMethod;
+use App\Enums\Permission;
 use App\Enums\ReservationStatus;
 use App\Enums\ReservationType;
+use App\Enums\Role;
+use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Models\Court;
 use App\Models\CourtBlock;
@@ -50,7 +53,7 @@ class ReservationController extends Controller
             'courts' => $courts->map(fn ($c) => Present::court($c)),
             'reservations' => $reservations->map(fn ($r) => Present::reservation($r)),
             'blocks' => $blocks->map(fn ($b) => Present::block($b)),
-            'coaches' => $club->usersWithRole(\App\Enums\Role::Coach)->orderBy('name')->get(['users.id', 'users.name']),
+            'coaches' => $club->usersWithRole(Role::Coach)->orderBy('name')->get(['users.id', 'users.name']),
             'summary' => [
                 'count' => $reservations->count(),
                 'billed' => (int) $reservations->sum(fn ($r) => $r->amountDue()),
@@ -126,6 +129,9 @@ class ReservationController extends Controller
             'pay_amount' => ['nullable', 'integer', 'min:0'],
             'pay_method' => ['nullable', Rule::enum(PaymentMethod::class)],
         ]);
+        if ((! empty($data['discount']) || isset($data['price'])) && ! $request->user()->hasPermission(Permission::ReservationsDiscount)) {
+            throw new BusinessRuleException('Tu perfil no permite aplicar descuentos ni cambiar el precio de la reserva.');
+        }
         if (! empty($data['coach_id'])) {
             $data['type'] = ReservationType::ClassSession->value;
         }
@@ -196,6 +202,9 @@ class ReservationController extends Controller
             'price' => ['nullable', 'integer', 'min:0'],
             'notes' => ['nullable', 'string', 'max:255'],
         ]);
+        if (isset($data['price']) && ! $request->user()->hasPermission(Permission::ReservationsDiscount)) {
+            throw new BusinessRuleException('Tu perfil no permite fijar un precio especial para el turno fijo.');
+        }
         $result = $this->service->createSeries($this->current->get(), $data, $request->user());
         $msg = "Turno fijo creado: {$result['created']} reservas.";
         if ($result['skipped']) {

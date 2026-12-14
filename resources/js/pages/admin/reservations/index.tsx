@@ -4,7 +4,7 @@ import { NativeSelect } from '@/components/padel/field';
 import { PageHeader } from '@/components/padel/page-header';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import AdminLayout, { useRoles } from '@/layouts/admin-layout';
+import AdminLayout, { useCan } from '@/layouts/admin-layout';
 import { clp, dateLabel } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Option, Paginated, Reservation } from '@/types';
@@ -24,7 +24,7 @@ interface Props {
 const inputCls = 'h-10 rounded-md border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
 
 export default function ReservationsIndex({ reservations, filters, courts, statuses }: Props) {
-    const { isAdmin } = useRoles();
+    const can = useCan();
     const [f, setF] = useState<Filters>({ ...filters, con_saldo: filters.con_saldo === true || filters.con_saldo === '1' || filters.con_saldo === 'true' });
     const [q, setQ] = useState(filters.buscar ?? '');
 
@@ -61,7 +61,7 @@ export default function ReservationsIndex({ reservations, filters, courts, statu
                 description={`${reservations.total} ${reservations.total === 1 ? 'reserva' : 'reservas'}${hasFilters ? ' con los filtros aplicados' : ''}.`}
                 actions={
                     <>
-                        {isAdmin && (
+                        {can('reports.view') && (
                             <Button variant="outline" asChild>
                                 <a href={route('admin.reports.export', { desde: f.desde || undefined, hasta: f.hasta || undefined })}>
                                     <Download /> Exportar CSV

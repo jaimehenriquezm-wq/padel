@@ -16,14 +16,11 @@ class ShiftService
 {
     public function __construct(protected ClubSchedule $schedule) {}
 
-    /** Personas que pueden tomar turnos: el personal activo del club. */
+    /** Personas que pueden tomar turnos: el personal activo del club (cualquier perfil con permisos). */
     public function staff(Club $club): Collection
     {
-        return $club->members()->wherePivot('active', true)->where(function ($q) {
-            foreach (User::STAFF_ROLES as $role) {
-                $q->orWhereJsonContains('club_user.roles', $role->value);
-            }
-        })->orderBy('name')->get(['users.id', 'users.name', 'users.phone']);
+        return $club->members()->wherePivot('active', true)->orderBy('name')->get(['users.id', 'users.name', 'users.phone', 'users.is_superadmin'])
+            ->filter(fn (User $u) => ! $u->is_superadmin && $u->isStaff($club))->values();
     }
 
     /**
@@ -42,7 +39,7 @@ class ShiftService
         }
         $allowed = $this->staff($club)->pluck('id')->all();
         if (array_diff($userIds, $allowed)) {
-            throw new BusinessRuleException('Solo se puede asignar personal del club (dueño, encargado, recepción u organizador).');
+            throw new BusinessRuleException('Solo se puede asignar personal del club (personas con un perfil de personal).');
         }
         $this->assertNoOverlap($club, $data['date'], $start, $end, $userIds, $shift?->id);
 

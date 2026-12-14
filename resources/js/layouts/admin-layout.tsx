@@ -19,41 +19,40 @@ import { UserMenuContent } from '@/components/user-menu-content';
 import { initials } from '@/lib/format';
 import type { RoleValue, SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/react';
-import { BarChart3, Building2, CalendarClock, CalendarDays, ChevronsUpDown, ExternalLink, GraduationCap, History, LayoutDashboard, PiggyBank, ShieldAlert, SquareStack, Trophy, type LucideIcon, Users, Wallet } from 'lucide-react';
+import { BarChart3, Building2, CalendarClock, CalendarDays, ChevronsUpDown, ExternalLink, GraduationCap, History, KeyRound, LayoutDashboard, type LucideIcon, PiggyBank, ShieldAlert, SquareStack, Trophy, Users, Wallet } from 'lucide-react';
 import { useState } from 'react';
 
-type Item = { title: string; route: string; icon: LucideIcon; roles: RoleValue[] };
-
-const DESK: RoleValue[] = ['dueno', 'admin', 'recepcion'];
-const ADMIN: RoleValue[] = ['dueno', 'admin'];
+/** `can`: basta uno de estos permisos para ver el ítem (vacío = todo el personal). */
+type Item = { title: string; route: string; icon: LucideIcon; can: string[] };
 
 const groups: { title: string; items: Item[] }[] = [
     {
         title: 'Operación',
         items: [
-            { title: 'Inicio', route: 'admin.dashboard', icon: LayoutDashboard, roles: ['dueno', 'admin', 'recepcion', 'organizador'] },
-            { title: 'Reservas', route: 'admin.reservations.grid', icon: CalendarDays, roles: DESK },
-            { title: 'Caja y rendiciones', route: 'admin.cash.index', icon: Wallet, roles: DESK },
-            { title: 'Jugadores', route: 'admin.members.index', icon: Users, roles: DESK },
-            { title: 'Turnos del personal', route: 'admin.shifts.index', icon: CalendarClock, roles: DESK },
-            { title: 'Torneos', route: 'admin.tournaments.index', icon: Trophy, roles: ['dueno', 'admin', 'organizador'] },
+            { title: 'Inicio', route: 'admin.dashboard', icon: LayoutDashboard, can: [] },
+            { title: 'Reservas', route: 'admin.reservations.grid', icon: CalendarDays, can: ['reservations.view'] },
+            { title: 'Caja y rendiciones', route: 'admin.cash.index', icon: Wallet, can: ['cash.view'] },
+            { title: 'Jugadores', route: 'admin.members.index', icon: Users, can: ['members.view'] },
+            { title: 'Turnos del personal', route: 'admin.shifts.index', icon: CalendarClock, can: ['shifts.view'] },
+            { title: 'Torneos', route: 'admin.tournaments.index', icon: Trophy, can: ['tournaments.view'] },
         ],
     },
     {
         title: 'Gestión',
         items: [
-            { title: 'Profesores', route: 'admin.coaches.index', icon: GraduationCap, roles: ADMIN },
-            { title: 'Sanciones', route: 'admin.sanctions.index', icon: ShieldAlert, roles: ADMIN },
-            { title: 'Finanzas', route: 'admin.finance.index', icon: PiggyBank, roles: ADMIN },
-            { title: 'Reportes', route: 'admin.reports.index', icon: BarChart3, roles: ADMIN },
+            { title: 'Profesores', route: 'admin.coaches.index', icon: GraduationCap, can: ['coaches.manage'] },
+            { title: 'Sanciones', route: 'admin.sanctions.index', icon: ShieldAlert, can: ['sanctions.manage'] },
+            { title: 'Finanzas', route: 'admin.finance.index', icon: PiggyBank, can: ['finance.view'] },
+            { title: 'Reportes', route: 'admin.reports.index', icon: BarChart3, can: ['reports.view'] },
         ],
     },
     {
         title: 'Club',
         items: [
-            { title: 'Canchas y tarifas', route: 'admin.courts.index', icon: SquareStack, roles: ADMIN },
-            { title: 'Datos del club', route: 'admin.club.edit', icon: Building2, roles: ADMIN },
-            { title: 'Auditoría', route: 'admin.audit', icon: History, roles: ADMIN },
+            { title: 'Canchas y tarifas', route: 'admin.courts.index', icon: SquareStack, can: ['courts.manage'] },
+            { title: 'Datos del club', route: 'admin.club.edit', icon: Building2, can: ['club.settings'] },
+            { title: 'Perfiles y permisos', route: 'admin.profiles.index', icon: KeyRound, can: ['profiles.manage'] },
+            { title: 'Auditoría', route: 'admin.audit', icon: History, can: ['audit.view'] },
         ],
     },
 ];
@@ -64,6 +63,12 @@ function pathOf(url: string) {
     } catch {
         return url;
     }
+}
+
+/** Permisos del perfil en el club activo: can('finance.view') o can('a', 'b') (basta uno). */
+export function useCan() {
+    const permissions = usePage<SharedData>().props.auth.permissions ?? [];
+    return (...p: string[]) => p.some((x) => permissions.includes(x));
 }
 
 export function useRoles() {
@@ -79,7 +84,7 @@ export function useRoles() {
 export default function AdminLayout({ title, children, wide = false }: { title: string; children: React.ReactNode; wide?: boolean }) {
     const { club, auth } = usePage<SharedData>().props;
     const page = usePage();
-    const { roles } = useRoles();
+    const can = useCan();
     const [open, setOpen] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('sidebar') !== 'false' : true));
     const current = pathOf(page.url);
 
@@ -109,7 +114,7 @@ export default function AdminLayout({ title, children, wide = false }: { title: 
                 </SidebarHeader>
                 <SidebarContent>
                     {groups.map((g) => {
-                        const items = g.items.filter((i) => i.roles.some((r) => roles.includes(r)));
+                        const items = g.items.filter((i) => i.can.length === 0 || can(...i.can));
                         if (!items.length) return null;
                         return (
                             <SidebarGroup key={g.title}>
@@ -154,7 +159,7 @@ export default function AdminLayout({ title, children, wide = false }: { title: 
                                             </span>
                                             <span className="grid flex-1 text-left text-sm leading-tight">
                                                 <span className="truncate font-semibold text-sidebar-accent-foreground">{auth.user.name}</span>
-                                                <span className="truncate text-xs">{roleLabel(roles)}</span>
+                                                <span className="truncate text-xs">{auth.profile_label}</span>
                                             </span>
                                             <ChevronsUpDown className="ml-auto size-4" />
                                         </SidebarMenuButton>
@@ -181,15 +186,6 @@ export default function AdminLayout({ title, children, wide = false }: { title: 
             <FlashToaster />
         </SidebarProvider>
     );
-}
-
-function roleLabel(roles: RoleValue[]) {
-    if (roles.includes('superadmin')) return 'Superadministrador';
-    if (roles.includes('dueno')) return 'Dueño';
-    if (roles.includes('admin')) return 'Encargado';
-    if (roles.includes('recepcion')) return 'Recepción';
-    if (roles.includes('organizador')) return 'Organizador';
-    return '';
 }
 
 function ClubSwitcher() {

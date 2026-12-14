@@ -64,6 +64,7 @@ interface Props {
     expense_categories: CategoryOption[];
     methods: Option[];
     can_confirm: boolean;
+    can: { register: boolean; refund: boolean; sale: boolean; expense: boolean; handover: boolean };
 }
 
 const METHOD_BAR: Record<string, string> = { cash: 'bg-emerald-500', transfer: 'bg-sky-500', debit: 'bg-primary', credit: 'bg-violet-500', flow: 'bg-amber-500' };
@@ -73,8 +74,8 @@ const closeUnlessError = (close: () => void) => (page: { props: unknown }) => {
 };
 
 export default function CashIndex(props: Props) {
-    const { date, date_label, register, registers, payments, expenses, totals, my_pending, handovers_summary, handovers, owners, debtors, expense_categories, methods, can_confirm } = props;
-    const { isAdmin, isOwner } = useRoles();
+    const { date, date_label, register, registers, payments, expenses, totals, my_pending, handovers_summary, handovers, owners, debtors, expense_categories, methods, can_confirm, can } = props;
+    const { isOwner } = useRoles();
     const [dialog, setDialog] = useState<null | 'open' | 'close' | 'handover' | 'expense' | 'sale'>(null);
     const go = (fecha: string) => router.get(route('admin.cash.index'), { fecha }, { preserveState: true, preserveScroll: true, replace: true });
     const isToday = date === todayIso();
@@ -114,18 +115,22 @@ export default function CashIndex(props: Props) {
                             aria-label="Elegir fecha"
                         />
                     </div>
-                    <Button variant="outline" onClick={() => setDialog('expense')}>
-                        <Receipt /> Registrar gasto
-                    </Button>
-                    <Button onClick={() => setDialog('sale')}>
-                        <ShoppingBag /> Venta de mesón
-                    </Button>
+                    {can.expense && (
+                        <Button variant="outline" onClick={() => setDialog('expense')}>
+                            <Receipt /> Registrar gasto
+                        </Button>
+                    )}
+                    {can.sale && (
+                        <Button onClick={() => setDialog('sale')}>
+                            <ShoppingBag /> Venta de mesón
+                        </Button>
+                    )}
                 </div>
             </div>
 
             {/* Caja + cifras del día */}
             <div className="mt-6 grid gap-4 lg:grid-cols-3">
-                <RegisterCard register={register} methods={methods} onOpen={() => setDialog('open')} onClose={() => setDialog('close')} />
+                <RegisterCard register={register} methods={methods} canManage={can.register} onOpen={() => setDialog('open')} onClose={() => setDialog('close')} />
                 <div className="grid gap-4 lg:col-span-2">
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                         <StatCard label="Ingresos del día" value={clp(totals.income)} icon={ArrowUpRight} tone="success" hint={`${payments.filter((p) => p.status.value === 'paid').length} pagos`} />
@@ -248,7 +253,7 @@ export default function CashIndex(props: Props) {
                                     </>
                                 )}
                             </dl>
-                            <Button className="mt-4 w-full bg-ball font-semibold text-ball-foreground hover:bg-ball/90" disabled={my_pending.pending <= 0} onClick={() => setDialog('handover')}>
+                            <Button className="mt-4 w-full bg-ball font-semibold text-ball-foreground hover:bg-ball/90" disabled={my_pending.pending <= 0 || !can.handover} onClick={() => setDialog('handover')}>
                                 <HandCoins /> Rendir
                             </Button>
                         </div>
@@ -336,7 +341,7 @@ export default function CashIndex(props: Props) {
                                             <EnumBadge value={p.method} className="hidden sm:inline-flex" />
                                             {refunded && <EnumBadge value={p.status} />}
                                             <span className={cn('tabular w-24 shrink-0 text-right font-bold', refunded && 'line-through')}>{clp(p.amount)}</span>
-                                            {isAdmin && (
+                                            {can.refund && (
                                                 <div className="w-9 shrink-0">
                                                     {!refunded && (
                                                         <ConfirmAction
@@ -371,9 +376,11 @@ export default function CashIndex(props: Props) {
                             icon={Receipt}
                             title="Sin gastos este día"
                             action={
-                                <Button variant="outline" onClick={() => setDialog('expense')}>
-                                    <Receipt /> Registrar gasto
-                                </Button>
+                                can.expense && (
+                                    <Button variant="outline" onClick={() => setDialog('expense')}>
+                                        <Receipt /> Registrar gasto
+                                    </Button>
+                                )
                             }
                         />
                     ) : (
@@ -494,7 +501,7 @@ function sum(o: Record<string, number> | null | undefined) {
     return o ? Object.values(o).reduce((s, v) => s + (Number(v) || 0), 0) : 0;
 }
 
-function RegisterCard({ register, methods, onOpen, onClose }: { register: Props['register']; methods: Option[]; onOpen: () => void; onClose: () => void }) {
+function RegisterCard({ register, methods, canManage, onOpen, onClose }: { register: Props['register']; methods: Option[]; canManage: boolean; onOpen: () => void; onClose: () => void }) {
     if (!register) {
         return (
             <div className="flex flex-col justify-between rounded-2xl border border-dashed bg-card p-5 shadow-xs">
@@ -504,7 +511,7 @@ function RegisterCard({ register, methods, onOpen, onClose }: { register: Props[
                     </div>
                     <p className="mt-2 text-sm text-muted-foreground">Abre la caja al comenzar el turno para cuadrar el efectivo al cierre.</p>
                 </div>
-                <Button className="mt-4 w-full" onClick={onOpen}>
+                <Button className="mt-4 w-full" onClick={onOpen} disabled={!canManage}>
                     <LockOpen /> Abrir caja
                 </Button>
             </div>
@@ -535,7 +542,7 @@ function RegisterCard({ register, methods, onOpen, onClose }: { register: Props[
                         </div>
                     ))}
             </dl>
-            <Button variant="outline" className="mt-4 w-full bg-background" onClick={onClose}>
+            <Button variant="outline" className="mt-4 w-full bg-background" onClick={onClose} disabled={!canManage}>
                 <Lock /> Cerrar caja
             </Button>
         </div>

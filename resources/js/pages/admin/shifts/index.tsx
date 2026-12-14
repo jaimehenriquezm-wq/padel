@@ -26,6 +26,7 @@ interface Props {
     days: Day[];
     staff: { id: number; name: string }[];
     can_manage: boolean;
+    can_report: boolean;
     me: number;
 }
 
@@ -46,7 +47,7 @@ function presetsFor(open: [string, string] | null) {
 
 const mins = (hhmm: string) => (hhmm === '24:00' || hhmm === '00:00' ? 24 * 60 : toMinutes(hhmm));
 
-export default function Shifts({ week, week_label, days, staff, can_manage, me }: Props) {
+export default function Shifts({ week, week_label, days, staff, can_manage, can_report, me }: Props) {
     const [editing, setEditing] = useState<{ date: string; open: [string, string] | null; shift: Shift | null } | null>(null);
     const go = (semana: string) => router.get(route('admin.shifts.index'), { semana }, { preserveState: true, preserveScroll: true, replace: true });
     const openDays = days.filter((d) => d.coverage.open);
@@ -73,7 +74,6 @@ export default function Shifts({ week, week_label, days, staff, can_manage, me }
                             </Button>
                         </div>
                         {can_manage && (
-                            <>
                                 <ConfirmAction
                                     variant="outline"
                                     title="Copiar la semana anterior"
@@ -84,12 +84,13 @@ export default function Shifts({ week, week_label, days, staff, can_manage, me }
                                 >
                                     <CopyPlus /> Copiar semana anterior
                                 </ConfirmAction>
-                                <Button asChild variant="outline">
-                                    <Link href={route('admin.shifts.report')}>
-                                        <ClipboardList /> Días trabajados
-                                    </Link>
-                                </Button>
-                            </>
+                        )}
+                        {can_report && (
+                            <Button asChild variant="outline">
+                                <Link href={route('admin.shifts.report')}>
+                                    <ClipboardList /> Días trabajados
+                                </Link>
+                            </Button>
                         )}
                     </>
                 }
@@ -121,7 +122,7 @@ export default function Shifts({ week, week_label, days, staff, can_manage, me }
                     className="mt-6"
                     icon={UserX}
                     title="No hay personal registrado"
-                    description="Agrega personas con rol de recepción o encargado en Jugadores para poder asignarles turnos."
+                    description="Asigna un perfil de personal (por ejemplo Recepción) a las personas en Jugadores para poder darles turnos."
                     action={
                         <Button asChild>
                             <Link href={route('admin.members.index')}>Ir a Jugadores</Link>

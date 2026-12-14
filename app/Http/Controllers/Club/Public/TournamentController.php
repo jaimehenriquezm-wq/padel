@@ -34,7 +34,7 @@ class TournamentController extends Controller
 
     public function show(Tournament $tournament, StandingsService $standings, Request $request)
     {
-        abort_unless($tournament->is_public || $request->user()?->isStaff(), 404);
+        abort_unless($tournament->is_public || $request->user()?->hasPermission('tournaments.view'), 404);
 
         return Inertia::render('club/tournaments/show', $this->payload($tournament, $standings, $request->user()));
     }

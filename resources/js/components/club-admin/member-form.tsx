@@ -56,20 +56,30 @@ export function MemberFields({
     errors,
     roles,
     canManageRoles,
+    assignable = [],
+    readOnly = false,
 }: {
     data: MemberFormData;
     setData: <K extends keyof MemberFormData>(key: K, value: MemberFormData[K]) => void;
     errors: Partial<Record<string, string>>;
     roles: Record<string, string>;
     canManageRoles: boolean;
+    /** Perfiles de personal que quien edita puede asignar o quitar. */
+    assignable?: string[];
+    /** Solo se pueden cambiar los perfiles (sin permiso para editar la ficha). */
+    readOnly?: boolean;
 }) {
     const toggleRole = (r: string) => {
         const next = data.roles.includes(r) ? data.roles.filter((x) => x !== r) : [...data.roles, r];
         setData('roles', next.length ? next : ['jugador']);
     };
 
+    const functional = Object.entries(roles).filter(([v]) => FUNCTIONAL.includes(v));
+    const staff = Object.entries(roles).filter(([v]) => !FUNCTIONAL.includes(v) && v !== 'superadmin');
+
     return (
         <div className="grid gap-5">
+            <fieldset disabled={readOnly} className="contents">
             <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Nombre completo" error={errors.name} className="sm:col-span-2">
                     <Input value={data.name} onChange={(e) => setData('name', e.target.value)} placeholder="Ej.: Camila Rojas" autoFocus />
@@ -138,38 +148,37 @@ export function MemberFields({
                 )}
             </div>
 
+            </fieldset>
+            <Field label="En la cancha" error={errors.roles} hint="Jugador y profesor no dan acceso al panel del club.">
+                <div className="flex flex-wrap gap-2">
+                    {functional.map(([v, l]) => (
+                        <RoleChip key={v} label={l} on={data.roles.includes(v)} disabled={readOnly} onClick={() => toggleRole(v)} />
+                    ))}
+                </div>
+            </Field>
             <Field
-                label="Roles en el club"
-                error={errors.roles}
-                hint={canManageRoles ? undefined : 'Solo el dueño o el encargado pueden asignar roles de personal.'}
+                label="Perfil de personal"
+                hint={
+                    canManageRoles
+                        ? 'Define a qué partes del panel entra. Los permisos de cada perfil se configuran en «Perfiles y permisos».'
+                        : 'Tu perfil no permite asignar perfiles de personal.'
+                }
             >
                 <div className="flex flex-wrap gap-2">
-                    {Object.entries(roles)
-                        .filter(([v]) => v !== 'superadmin')
-                        .map(([v, l]) => {
-                            const on = data.roles.includes(v);
-                            const locked = !canManageRoles && !['jugador', 'profesor'].includes(v);
-                            return (
-                                <button
-                                    type="button"
-                                    key={v}
-                                    disabled={locked}
-                                    onClick={() => toggleRole(v)}
-                                    className={cn(
-                                        'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40',
-                                        on
-                                            ? 'border-primary bg-primary text-primary-foreground'
-                                            : 'bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground',
-                                    )}
-                                >
-                                    {on && <Check className="size-3.5" />}
-                                    {l}
-                                </button>
-                            );
-                        })}
+                    {staff.map(([v, l]) => (
+                        <RoleChip
+                            key={v}
+                            label={l}
+                            on={data.roles.includes(v)}
+                            disabled={!canManageRoles || !assignable.includes(v)}
+                            title={canManageRoles && !assignable.includes(v) ? 'Este perfil tiene permisos que tú no tienes' : undefined}
+                            onClick={() => toggleRole(v)}
+                        />
+                    ))}
                 </div>
             </Field>
 
+            <fieldset disabled={readOnly} className="contents">
             <Field label="Notas internas" error={errors.notes}>
                 <Textarea
                     value={data.notes}
@@ -178,6 +187,27 @@ export function MemberFields({
                     placeholder="Solo las ve el personal del club"
                 />
             </Field>
+            </fieldset>
         </div>
+    );
+}
+
+const FUNCTIONAL = ['jugador', 'profesor'];
+
+function RoleChip({ label, on, disabled, title, onClick }: { label: string; on: boolean; disabled?: boolean; title?: string; onClick: () => void }) {
+    return (
+        <button
+            type="button"
+            disabled={disabled}
+            title={title}
+            onClick={onClick}
+            className={cn(
+                'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40',
+                on ? 'border-primary bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground',
+            )}
+        >
+            {on && <Check className="size-3.5" />}
+            {label}
+        </button>
     );
 }

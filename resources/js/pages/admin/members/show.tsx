@@ -44,9 +44,11 @@ interface Props {
     sanctions: Sanction[];
     roles: Record<string, string>;
     can_manage_roles: boolean;
+    assignable: string[];
+    can_edit: boolean;
 }
 
-export default function MemberShow({ member, stats, reservations, registrations, sales, methods, sanctions, roles, can_manage_roles }: Props) {
+export default function MemberShow({ member, stats, reservations, registrations, sales, methods, sanctions, roles, can_manage_roles, assignable, can_edit }: Props) {
     const [inviting, setInviting] = useState(false);
     const [paying, setPaying] = useState<Sale | null>(null);
     const form = useForm<MemberFormData & { active: boolean }>({
@@ -69,7 +71,6 @@ export default function MemberShow({ member, stats, reservations, registrations,
         e.preventDefault();
         form.transform((d) => {
             const out: Record<string, unknown> = { ...d, member_until: d.is_member ? d.member_until : '' };
-            if (!can_manage_roles) delete out.roles;
             return out;
         });
         form.put(route('admin.members.update', member.id), { preserveScroll: true });
@@ -202,7 +203,7 @@ export default function MemberShow({ member, stats, reservations, registrations,
                     >
                         Ficha del jugador
                     </SectionTitle>
-                    <MemberFields data={form.data} setData={form.setData} errors={form.errors} roles={roles} canManageRoles={can_manage_roles} />
+                    <MemberFields data={form.data} setData={form.setData} errors={form.errors} roles={roles} canManageRoles={can_manage_roles} assignable={assignable} readOnly={!can_edit} />
                     <div className="mt-5 flex justify-end">
                         <Button type="submit" disabled={form.processing || !form.isDirty}>
                             <Save /> Guardar cambios

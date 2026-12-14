@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\Permission;
 use App\Enums\Role;
+use App\Services\ProfileService;
 use App\Support\CurrentClub;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -88,6 +90,7 @@ class User extends Authenticatable implements MustVerifyEmail
     public function forgetMembershipCache(): void
     {
         $this->membershipCache = [];
+        app(ProfileService::class)->forget();
     }
 
     /** @return array<Role> */
@@ -121,35 +124,43 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasRole(Role::Owner, $club);
     }
 
+    /** Personal del club: tiene al menos un permiso del panel (por cualquiera de sus perfiles). */
     public function isStaff(Club|int|null $club = null): bool
     {
-        return $this->hasRole(self::STAFF_ROLES, $club);
+        return $this->permissionsIn($club) !== [];
+    }
+
+    // ── Permisos (perfiles configurables por club) ─────────────────────
+
+    /** @return array<string> */
+    public function permissionsIn(Club|int|null $club = null): array
+    {
+        $club = $club instanceof Club ? $club : ($club ? Club::find($club) : app(CurrentClub::class)->get());
+
+        return app(ProfileService::class)->permissionsFor($this, $club);
+    }
+
+    public function hasPermission(Permission|string $permission, Club|int|null $club = null): bool
+    {
+        return in_array($permission instanceof Permission ? $permission->value : $permission, $this->permissionsIn($club), true);
     }
 
     // ── Acceso ─────────────────────────────────────────────────────────
 
-    /** Clubes donde el usuario es parte del personal (admin, recepción u organizador). */
+    /** Clubes donde el usuario es parte del personal (tiene algún perfil con permisos). */
     public function staffClubs()
     {
         if ($this->is_superadmin) {
             return Club::query()->orderBy('name')->get();
         }
 
-        return $this->clubs()->wherePivot('active', true)->where(function ($q) {
-            foreach (self::STAFF_ROLES as $role) {
-                $q->orWhereJsonContains('club_user.roles', $role->value);
-            }
-        })->orderBy('name')->get();
+        return $this->clubs()->wherePivot('active', true)->orderBy('name')->get()
+            ->filter(fn (Club $club) => $this->isStaff($club))->values();
     }
 
     public function canManage(Club $club): bool
     {
-        if ($this->is_superadmin) {
-            return true;
-        }
-        $m = $this->membershipIn($club);
-
-        return $m && $m->active && $m->hasAnyRole(self::STAFF_ROLES);
+        return $this->isStaff($club);
     }
 
     public function displayName(): string

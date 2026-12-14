@@ -3,7 +3,7 @@ import { EnumBadge } from '@/components/padel/enum-badge';
 import { PageHeader, SectionTitle } from '@/components/padel/page-header';
 import { StatCard } from '@/components/padel/stat-card';
 import { Button } from '@/components/ui/button';
-import AdminLayout, { useRoles } from '@/layouts/admin-layout';
+import AdminLayout, { useCan } from '@/layouts/admin-layout';
 import { clp, clpShort, num, pct } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Reservation, SharedData, Tournament } from '@/types';
@@ -30,11 +30,12 @@ interface Props {
     week_income: { date: string; label: string; amount: number }[];
     tournaments: (Tournament & { registrations: number })[];
     active_sanctions: number;
+    show_money: boolean;
 }
 
-export default function Dashboard({ today, upcoming, week_courts, week_income, tournaments, active_sanctions }: Props) {
+export default function Dashboard({ today, show_money, upcoming, week_courts, week_income, tournaments, active_sanctions }: Props) {
     const { auth } = usePage<SharedData>().props;
-    const { has, isAdmin } = useRoles();
+    const can = useCan();
     const hour = new Date().getHours();
     const greeting = hour < 12 ? 'Buenos días' : hour < 20 ? 'Buenas tardes' : 'Buenas noches';
     const firstName = auth.user?.name.split(' ')[0];
@@ -49,25 +50,29 @@ export default function Dashboard({ today, upcoming, week_courts, week_income, t
                 title={`${greeting}, ${firstName}`}
                 description="Así va el día en el club."
                 actions={
-                    has('dueno', 'admin', 'recepcion') && (
-                        <>
+                    <>
+                        {can('cash.view') && (
                             <Button asChild variant="outline">
                                 <Link href={route('admin.cash.index')}>
                                     <Wallet /> Caja
                                 </Link>
                             </Button>
+                        )}
+                        {can('reservations.manage') && (
                             <Button asChild>
                                 <Link href={route('admin.reservations.grid')}>
                                     <CalendarPlus /> Nueva reserva
                                 </Link>
                             </Button>
-                        </>
-                    )
+                        )}
+                    </>
                 }
             />
 
             <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <StatCard label="Cobrado hoy" value={clp(today.income)} icon={Wallet} tone="success" hint={today.expenses ? `Gastos del día: ${clp(today.expenses)}` : 'Sin gastos registrados'} />
+                {show_money && (
+                    <StatCard label="Cobrado hoy" value={clp(today.income)} icon={Wallet} tone="success" hint={today.expenses ? `Gastos del día: ${clp(today.expenses)}` : 'Sin gastos registrados'} />
+                )}
                 <StatCard label="Reservas hoy" value={num(today.reservations)} icon={CalendarDays} hint={`Por cobrar: ${clp(today.billed)}`} />
                 <StatCard label="Ocupación" value={pct(today.occupancy)} icon={Percent} tone="ball">
                     <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
@@ -77,6 +82,7 @@ export default function Dashboard({ today, upcoming, week_courts, week_income, t
                 <StatCard label="Saldo pendiente" value={clp(today.pending)} icon={Clock} tone={today.pending > 0 ? 'warning' : 'muted'} hint="De las reservas de hoy" />
             </div>
 
+            {show_money && (
             <div className="mt-6 grid gap-6 lg:grid-cols-3">
                 {/* Ingresos 14 días */}
                 <div className="rounded-2xl border bg-card p-5 lg:col-span-2">
@@ -143,6 +149,7 @@ export default function Dashboard({ today, upcoming, week_courts, week_income, t
                     )}
                 </div>
             </div>
+            )}
 
             <div className="mt-6 grid gap-6 lg:grid-cols-3">
                 {/* Próximas reservas */}
@@ -189,10 +196,10 @@ export default function Dashboard({ today, upcoming, week_courts, week_income, t
                                             {c.rank === 1 && <span className="mr-1">🏆</span>}
                                             {c.name}
                                         </span>
-                                        <span className="tabular font-semibold">{clp(c.revenue)}</span>
+                                        {show_money ? <span className="tabular font-semibold">{clp(c.revenue)}</span> : <span className="tabular text-xs text-muted-foreground">{pct(c.occupancy)}</span>}
                                     </div>
                                     <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
-                                        <div className={cn('h-full rounded-full', c.rank === 1 ? 'bg-ball' : 'bg-primary/70')} style={{ width: `${(c.revenue / maxRevenue) * 100}%` }} />
+                                        <div className={cn('h-full rounded-full', c.rank === 1 ? 'bg-ball' : 'bg-primary/70')} style={{ width: `${show_money ? (c.revenue / maxRevenue) * 100 : Math.min(c.occupancy, 100)}%` }} />
                                     </div>
                                     <div className="mt-1 text-[11px] text-muted-foreground">
                                         {c.reservations} reservas · {num(c.per_day)} por día · {pct(c.occupancy)} ocupación
@@ -229,7 +236,7 @@ export default function Dashboard({ today, upcoming, week_courts, week_income, t
                         )}
                     </div>
 
-                    {active_sanctions > 0 && isAdmin && (
+                    {active_sanctions > 0 && can('sanctions.manage') && (
                         <Link href={route('admin.sanctions.index')} className="flex items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
                             <ShieldAlert className="size-5 shrink-0" />
                             <span>

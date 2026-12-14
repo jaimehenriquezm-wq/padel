@@ -55,50 +55,65 @@ $clubRoutes = function () {
     });
 
     // ── Gestión interna ────────────────────────────────────────────────
-    Route::prefix('admin')->name('admin.')->middleware(['auth', 'club.role:dueno,admin,recepcion,organizador'])->group(function () {
+    // Cada acción exige un permiso del perfil (App\Enums\Permission); «club.can» solo exige ser personal del club.
+    Route::prefix('admin')->name('admin.')->middleware(['auth', 'club.can'])->group(function () {
+        $can = fn (string ...$p) => 'club.can:'.implode('|', $p);
+
         Route::get('/', [Admin\DashboardController::class, 'index'])->name('dashboard');
 
-        // Reservas (recepción en adelante)
-        Route::middleware('club.role:dueno,admin,recepcion')->group(function () {
-            Route::get('reservas', [Admin\ReservationController::class, 'grid'])->name('reservations.grid');
-            Route::get('reservas/lista', [Admin\ReservationController::class, 'index'])->name('reservations.index');
-            Route::get('reservas/cotizar', [Admin\ReservationController::class, 'quote'])->name('reservations.quote');
-            Route::post('reservas', [Admin\ReservationController::class, 'store'])->name('reservations.store');
-            Route::get('reservas/{reservation}', [Admin\ReservationController::class, 'show'])->name('reservations.show');
-            Route::post('reservas/{reservation}/mover', [Admin\ReservationController::class, 'move'])->name('reservations.move');
-            Route::post('reservas/{reservation}/cancelar', [Admin\ReservationController::class, 'cancel'])->name('reservations.cancel');
-            Route::post('reservas/{reservation}/estado', [Admin\ReservationController::class, 'status'])->name('reservations.status');
-            Route::post('reservas/{reservation}/pagos', [Admin\ReservationController::class, 'pay'])->name('reservations.pay');
-            Route::post('turnos-fijos', [Admin\ReservationController::class, 'storeSeries'])->name('series.store');
-            Route::post('turnos-fijos/{series}/cancelar', [Admin\ReservationController::class, 'cancelSeries'])->name('series.cancel');
-            Route::post('bloqueos', [Admin\ScheduleController::class, 'storeBlock'])->name('blocks.store');
-            Route::delete('bloqueos/{block}', [Admin\ScheduleController::class, 'destroyBlock'])->name('blocks.destroy');
+        // Reservas
+        Route::get('reservas', [Admin\ReservationController::class, 'grid'])->name('reservations.grid')->middleware($can('reservations.view'));
+        Route::get('reservas/lista', [Admin\ReservationController::class, 'index'])->name('reservations.index')->middleware($can('reservations.view'));
+        Route::get('reservas/cotizar', [Admin\ReservationController::class, 'quote'])->name('reservations.quote')->middleware($can('reservations.manage'));
+        Route::post('reservas', [Admin\ReservationController::class, 'store'])->name('reservations.store')->middleware($can('reservations.manage'));
+        Route::get('reservas/{reservation}', [Admin\ReservationController::class, 'show'])->name('reservations.show')->middleware($can('reservations.view'));
+        Route::post('reservas/{reservation}/mover', [Admin\ReservationController::class, 'move'])->name('reservations.move')->middleware($can('reservations.manage'));
+        Route::post('reservas/{reservation}/cancelar', [Admin\ReservationController::class, 'cancel'])->name('reservations.cancel')->middleware($can('reservations.cancel'));
+        Route::post('reservas/{reservation}/estado', [Admin\ReservationController::class, 'status'])->name('reservations.status')->middleware($can('reservations.manage'));
+        Route::post('reservas/{reservation}/pagos', [Admin\ReservationController::class, 'pay'])->name('reservations.pay')->middleware($can('payments.collect'));
+        Route::post('turnos-fijos', [Admin\ReservationController::class, 'storeSeries'])->name('series.store')->middleware($can('reservations.manage'));
+        Route::post('turnos-fijos/{series}/cancelar', [Admin\ReservationController::class, 'cancelSeries'])->name('series.cancel')->middleware($can('reservations.cancel'));
+        Route::post('bloqueos', [Admin\ScheduleController::class, 'storeBlock'])->name('blocks.store')->middleware($can('reservations.manage'));
+        Route::delete('bloqueos/{block}', [Admin\ScheduleController::class, 'destroyBlock'])->name('blocks.destroy')->middleware($can('reservations.manage'));
 
-            // Caja, ventas y rendiciones
-            Route::get('caja', [Admin\CashController::class, 'index'])->name('cash.index');
-            Route::post('caja/abrir', [Admin\CashController::class, 'open'])->name('cash.open');
-            Route::post('caja/{register}/cerrar', [Admin\CashController::class, 'close'])->name('cash.close');
-            Route::post('ventas', [Admin\CashController::class, 'sale'])->name('sales.store');
-            Route::post('gastos', [Admin\CashController::class, 'expense'])->name('expenses.store');
-            Route::get('turnos', [Admin\ShiftController::class, 'index'])->name('shifts.index');
-            Route::post('ventas/{sale}/pagos', [Admin\CashController::class, 'paySale'])->name('sales.pay');
-            Route::post('rendiciones', [Admin\CashController::class, 'handover'])->name('handovers.store');
-            Route::post('pagos/{payment}/reembolso', [Admin\CashController::class, 'refund'])->name('payments.refund');
+        // Caja, ventas y rendiciones
+        Route::get('caja', [Admin\CashController::class, 'index'])->name('cash.index')->middleware($can('cash.view'));
+        Route::post('caja/abrir', [Admin\CashController::class, 'open'])->name('cash.open')->middleware($can('cash.register'));
+        Route::post('caja/{register}/cerrar', [Admin\CashController::class, 'close'])->name('cash.close')->middleware($can('cash.register'));
+        Route::post('ventas', [Admin\CashController::class, 'sale'])->name('sales.store')->middleware($can('sales.create'));
+        Route::post('ventas/{sale}/pagos', [Admin\CashController::class, 'paySale'])->name('sales.pay')->middleware($can('payments.collect'));
+        Route::post('gastos', [Admin\CashController::class, 'expense'])->name('expenses.store')->middleware($can('expenses.create'));
+        Route::post('rendiciones', [Admin\CashController::class, 'handover'])->name('handovers.store')->middleware($can('cash.handover'));
+        Route::post('rendiciones/{handover}/confirmar', [Admin\CashController::class, 'confirmHandover'])->name('handovers.confirm')->middleware($can('cash.confirm_handovers'));
+        Route::post('pagos/{payment}/reembolso', [Admin\CashController::class, 'refund'])->name('payments.refund')->middleware($can('payments.refund'));
 
-            // Jugadores
-            Route::get('jugadores', [Admin\MemberController::class, 'index'])->name('members.index');
-            Route::get('jugadores/buscar', [Admin\MemberController::class, 'search'])->name('members.search');
-            Route::post('jugadores', [Admin\MemberController::class, 'store'])->name('members.store');
-            Route::get('jugadores/{user}', [Admin\MemberController::class, 'show'])->name('members.show');
-            Route::put('jugadores/{user}', [Admin\MemberController::class, 'update'])->name('members.update');
-            Route::post('jugadores/{user}/invitar', [Admin\MemberController::class, 'invite'])->name('members.invite');
+        // Jugadores (la búsqueda la usan también reservas, caja y torneos)
+        Route::get('jugadores', [Admin\MemberController::class, 'index'])->name('members.index')->middleware($can('members.view'));
+        Route::get('jugadores/buscar', [Admin\MemberController::class, 'search'])->name('members.search')
+            ->middleware($can('members.view', 'reservations.manage', 'sales.create', 'tournaments.manage'));
+        Route::post('jugadores', [Admin\MemberController::class, 'store'])->name('members.store')->middleware($can('members.manage'));
+        Route::get('jugadores/{user}', [Admin\MemberController::class, 'show'])->name('members.show')->middleware($can('members.view'));
+        Route::put('jugadores/{user}', [Admin\MemberController::class, 'update'])->name('members.update')->middleware($can('members.manage', 'members.profiles'));
+        Route::post('jugadores/{user}/invitar', [Admin\MemberController::class, 'invite'])->name('members.invite')->middleware($can('members.manage'));
+
+        // Turnos del personal
+        Route::get('turnos', [Admin\ShiftController::class, 'index'])->name('shifts.index')->middleware($can('shifts.view'));
+        Route::get('turnos/reporte', [Admin\ShiftController::class, 'report'])->name('shifts.report')->middleware($can('shifts.report'));
+        Route::get('turnos/reporte/exportar', [Admin\ShiftController::class, 'export'])->name('shifts.export')->middleware($can('shifts.report'));
+        Route::middleware($can('shifts.manage'))->group(function () {
+            Route::post('turnos', [Admin\ShiftController::class, 'store'])->name('shifts.store');
+            Route::post('turnos/copiar-semana', [Admin\ShiftController::class, 'copyWeek'])->name('shifts.copy');
+            Route::put('turnos/{shift}', [Admin\ShiftController::class, 'update'])->name('shifts.update');
+            Route::delete('turnos/{shift}', [Admin\ShiftController::class, 'destroy'])->name('shifts.destroy');
+            Route::post('turnos/{shift}/asistencia', [Admin\ShiftController::class, 'attendance'])->name('shifts.attendance');
         });
 
-        // Torneos (organizador en adelante)
-        Route::middleware('club.role:dueno,admin,organizador')->group(function () {
-            Route::get('torneos', [Admin\TournamentController::class, 'index'])->name('tournaments.index');
+        // Torneos
+        Route::get('torneos', [Admin\TournamentController::class, 'index'])->name('tournaments.index')->middleware($can('tournaments.view'));
+        Route::get('torneos/{tournament}', [Admin\TournamentController::class, 'show'])->name('tournaments.show')->middleware($can('tournaments.view'));
+        Route::post('inscripciones/{registration}/pagos', [Admin\TournamentController::class, 'payRegistration'])->name('registrations.pay')->middleware($can('payments.collect'));
+        Route::middleware($can('tournaments.manage'))->group(function () {
             Route::post('torneos', [Admin\TournamentController::class, 'store'])->name('tournaments.store');
-            Route::get('torneos/{tournament}', [Admin\TournamentController::class, 'show'])->name('tournaments.show');
             Route::put('torneos/{tournament}', [Admin\TournamentController::class, 'update'])->name('tournaments.update');
             Route::post('torneos/{tournament}/cerrar', [Admin\TournamentController::class, 'close'])->name('tournaments.close');
             Route::post('torneos/{tournament}/programar', [Admin\TournamentController::class, 'schedule'])->name('tournaments.schedule');
@@ -112,7 +127,6 @@ $clubRoutes = function () {
             Route::post('categorias/{category}/llave', [Admin\TournamentController::class, 'knockout'])->name('categories.knockout');
             Route::post('categorias/{category}/ronda', [Admin\TournamentController::class, 'nextRound'])->name('categories.round');
             Route::post('inscripciones/{registration}/retirar', [Admin\TournamentController::class, 'withdraw'])->name('registrations.withdraw');
-            Route::post('inscripciones/{registration}/pagos', [Admin\TournamentController::class, 'payRegistration'])->name('registrations.pay');
             Route::put('inscripciones/{registration}', [Admin\TournamentController::class, 'updateRegistration'])->name('registrations.update');
             Route::post('partidos/{match}/resultado', [Admin\TournamentController::class, 'result'])->name('matches.result');
             Route::post('partidos/{match}/en-vivo', [Admin\TournamentController::class, 'live'])->name('matches.live');
@@ -120,8 +134,33 @@ $clubRoutes = function () {
             Route::post('partidos/{match}/horario', [Admin\TournamentController::class, 'assign'])->name('matches.assign');
         });
 
-        // Administración del club (dueño y encargado)
-        Route::middleware('club.role:dueno,admin')->group(function () {
+        // Profesores y sanciones
+        Route::middleware($can('coaches.manage'))->group(function () {
+            Route::get('profesores', [Admin\CoachController::class, 'index'])->name('coaches.index');
+            Route::put('profesores/{user}', [Admin\CoachController::class, 'updateProfile'])->name('coaches.profile');
+            Route::post('grupos', [Admin\CoachController::class, 'storeGroup'])->name('groups.store');
+            Route::post('liquidaciones', [Admin\CoachController::class, 'generate'])->name('settlements.store');
+            Route::post('liquidaciones/{settlement}/pagar', [Admin\CoachController::class, 'pay'])->name('settlements.pay');
+        });
+        Route::middleware($can('sanctions.manage'))->group(function () {
+            Route::get('sanciones', [Admin\SanctionController::class, 'index'])->name('sanctions.index');
+            Route::post('sanciones', [Admin\SanctionController::class, 'store'])->name('sanctions.store');
+            Route::post('sanciones/{sanction}/levantar', [Admin\SanctionController::class, 'lift'])->name('sanctions.lift');
+        });
+
+        // Finanzas y reportes
+        Route::get('finanzas', [Admin\FinanceController::class, 'index'])->name('finance.index')->middleware($can('finance.view'));
+        Route::middleware($can('finance.manage'))->group(function () {
+            Route::post('finanzas/gastos', [Admin\FinanceController::class, 'store'])->name('finance.expenses.store');
+            Route::put('finanzas/gastos/{expense}', [Admin\FinanceController::class, 'update'])->name('finance.expenses.update');
+            Route::delete('finanzas/gastos/{expense}', [Admin\FinanceController::class, 'destroy'])->name('finance.expenses.destroy');
+            Route::post('finanzas/gastos-fijos/copiar', [Admin\FinanceController::class, 'copyFixed'])->name('finance.expenses.copy');
+        });
+        Route::get('reportes', [Admin\ReportController::class, 'index'])->name('reports.index')->middleware($can('reports.view'));
+        Route::get('reportes/exportar', [Admin\ReportController::class, 'export'])->name('reports.export')->middleware($can('reports.view'));
+
+        // Configuración del club
+        Route::middleware($can('courts.manage'))->group(function () {
             Route::get('canchas', [Admin\CourtController::class, 'index'])->name('courts.index');
             Route::post('canchas', [Admin\CourtController::class, 'store'])->name('courts.store');
             Route::put('canchas/{court}', [Admin\CourtController::class, 'update'])->name('courts.update');
@@ -131,38 +170,17 @@ $clubRoutes = function () {
             Route::put('horario', [Admin\ScheduleController::class, 'updateHours'])->name('hours.update');
             Route::post('dias-especiales', [Admin\ScheduleController::class, 'storeSpecialDay'])->name('special-days.store');
             Route::delete('dias-especiales/{specialDay}', [Admin\ScheduleController::class, 'destroySpecialDay'])->name('special-days.destroy');
+        });
+        Route::get('club', [Admin\ClubSettingsController::class, 'edit'])->name('club.edit')->middleware($can('club.settings'));
+        Route::post('club', [Admin\ClubSettingsController::class, 'update'])->name('club.update')->middleware($can('club.settings'));
+        Route::get('auditoria', [Admin\ClubSettingsController::class, 'audit'])->name('audit')->middleware($can('audit.view'));
 
-            Route::get('profesores', [Admin\CoachController::class, 'index'])->name('coaches.index');
-            Route::put('profesores/{user}', [Admin\CoachController::class, 'updateProfile'])->name('coaches.profile');
-            Route::post('grupos', [Admin\CoachController::class, 'storeGroup'])->name('groups.store');
-            Route::post('liquidaciones', [Admin\CoachController::class, 'generate'])->name('settlements.store');
-            Route::post('liquidaciones/{settlement}/pagar', [Admin\CoachController::class, 'pay'])->name('settlements.pay');
-
-            Route::get('sanciones', [Admin\SanctionController::class, 'index'])->name('sanctions.index');
-            Route::post('sanciones', [Admin\SanctionController::class, 'store'])->name('sanctions.store');
-            Route::post('sanciones/{sanction}/levantar', [Admin\SanctionController::class, 'lift'])->name('sanctions.lift');
-
-            Route::post('turnos', [Admin\ShiftController::class, 'store'])->name('shifts.store');
-            Route::post('turnos/copiar-semana', [Admin\ShiftController::class, 'copyWeek'])->name('shifts.copy');
-            Route::get('turnos/reporte', [Admin\ShiftController::class, 'report'])->name('shifts.report');
-            Route::get('turnos/reporte/exportar', [Admin\ShiftController::class, 'export'])->name('shifts.export');
-            Route::put('turnos/{shift}', [Admin\ShiftController::class, 'update'])->name('shifts.update');
-            Route::delete('turnos/{shift}', [Admin\ShiftController::class, 'destroy'])->name('shifts.destroy');
-            Route::post('turnos/{shift}/asistencia', [Admin\ShiftController::class, 'attendance'])->name('shifts.attendance');
-
-            Route::get('finanzas', [Admin\FinanceController::class, 'index'])->name('finance.index');
-            Route::post('finanzas/gastos', [Admin\FinanceController::class, 'store'])->name('finance.expenses.store');
-            Route::put('finanzas/gastos/{expense}', [Admin\FinanceController::class, 'update'])->name('finance.expenses.update');
-            Route::delete('finanzas/gastos/{expense}', [Admin\FinanceController::class, 'destroy'])->name('finance.expenses.destroy');
-            Route::post('finanzas/gastos-fijos/copiar', [Admin\FinanceController::class, 'copyFixed'])->name('finance.expenses.copy');
-
-            Route::get('reportes', [Admin\ReportController::class, 'index'])->name('reports.index');
-            Route::get('reportes/exportar', [Admin\ReportController::class, 'export'])->name('reports.export');
-            Route::post('rendiciones/{handover}/confirmar', [Admin\CashController::class, 'confirmHandover'])->name('handovers.confirm');
-
-            Route::get('club', [Admin\ClubSettingsController::class, 'edit'])->name('club.edit');
-            Route::post('club', [Admin\ClubSettingsController::class, 'update'])->name('club.update');
-            Route::get('auditoria', [Admin\ClubSettingsController::class, 'audit'])->name('audit');
+        // Perfiles y permisos
+        Route::middleware($can('profiles.manage'))->group(function () {
+            Route::get('perfiles', [Admin\ProfileController::class, 'index'])->name('profiles.index');
+            Route::post('perfiles', [Admin\ProfileController::class, 'store'])->name('profiles.store');
+            Route::put('perfiles/{profile}', [Admin\ProfileController::class, 'update'])->name('profiles.update');
+            Route::delete('perfiles/{profile}', [Admin\ProfileController::class, 'destroy'])->name('profiles.destroy');
         });
     });
 };

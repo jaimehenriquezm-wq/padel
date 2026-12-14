@@ -1,11 +1,16 @@
 <?php
 
+use App\Exceptions\BusinessRuleException;
+use App\Http\Middleware\EnsureClubPermission;
+use App\Http\Middleware\EnsureSuperadmin;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\ResolveClub;
 use Illuminate\Foundation\Application;
-use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -15,13 +20,13 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-            'club' => \App\Http\Middleware\ResolveClub::class,
-            'club.role' => \App\Http\Middleware\EnsureClubRole::class,
-            'superadmin' => \App\Http\Middleware\EnsureSuperadmin::class,
+            'club' => ResolveClub::class,
+            'club.can' => EnsureClubPermission::class,
+            'superadmin' => EnsureSuperadmin::class,
         ]);
         $middleware->prependToPriorityList(
-            before: \Illuminate\Routing\Middleware\SubstituteBindings::class,
-            prepend: \App\Http\Middleware\ResolveClub::class,
+            before: SubstituteBindings::class,
+            prepend: ResolveClub::class,
         );
         $middleware->web(append: [
             HandleInertiaRequests::class,
@@ -30,7 +35,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Una regla de negocio incumplida vuelve al formulario con el mensaje, sin pantalla de error.
-        $exceptions->render(function (\App\Exceptions\BusinessRuleException $e, Request $request) {
+        $exceptions->render(function (BusinessRuleException $e, Request $request) {
             if ($request->expectsJson() && ! $request->header('X-Inertia')) {
                 return response()->json(['message' => $e->getMessage()], 422);
             }

@@ -6,6 +6,7 @@ use App\Enums\ExpenseCategory;
 use App\Enums\ExpenseKind;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Models\CashHandover;
@@ -64,7 +65,7 @@ class CashController extends Controller
                     'amount' => (int) $payments->where('status', PaymentStatus::Paid)->where('method', $m)->sum('amount')]]),
             ],
             'my_pending' => $handovers->pendingFor($club, $user->id),
-            'handovers_summary' => $user->isOwner($club) || $user->isClubAdmin($club) ? $handovers->summary($club) : [],
+            'handovers_summary' => $user->hasPermission(Permission::CashConfirmHandovers, $club) || $user->hasPermission(Permission::FinanceView, $club) ? $handovers->summary($club) : [],
             'handovers' => CashHandover::with(['from', 'to', 'confirmer'])->latest('handed_at')->limit(20)->get()->map(fn ($h) => [
                 'id' => $h->id, 'from' => $h->from?->name, 'to' => $h->to?->name, 'amount' => $h->amount, 'method' => $h->method->getLabel(),
                 'handed_at' => $h->handed_at->format('d/m H:i'), 'confirmed' => $h->isConfirmed(), 'confirmed_by' => $h->confirmer?->name, 'notes' => $h->notes,
@@ -74,7 +75,14 @@ class CashController extends Controller
                 'oldest' => $r['oldest']?->format('d/m/Y'), 'items' => $r['items']]),
             'expense_categories' => ExpenseCategory::optionsWithKind(),
             'methods' => collect(PaymentMethod::cases())->reject(fn ($m) => $m === PaymentMethod::Flow)->map(fn ($m) => ['value' => $m->value, 'label' => $m->getLabel()])->values(),
-            'can_confirm' => $user->isOwner($club),
+            'can_confirm' => $user->hasPermission(Permission::CashConfirmHandovers, $club),
+            'can' => [
+                'register' => $user->hasPermission(Permission::CashRegister, $club),
+                'refund' => $user->hasPermission(Permission::PaymentsRefund, $club),
+                'sale' => $user->hasPermission(Permission::SalesCreate, $club),
+                'expense' => $user->hasPermission(Permission::ExpensesCreate, $club),
+                'handover' => $user->hasPermission(Permission::CashHandover, $club),
+            ],
         ]);
     }
 
@@ -155,7 +163,6 @@ class CashController extends Controller
 
     public function confirmHandover(Request $request, CashHandover $handover, HandoverService $service)
     {
-        abort_unless($request->user()->isOwner($this->current->get()), 403, 'Solo el dueño confirma rendiciones.');
         $service->confirm($handover, $request->user());
 
         return back()->with('success', 'Rendición confirmada.');
@@ -163,7 +170,6 @@ class CashController extends Controller
 
     public function refund(Request $request, Payment $payment, PaymentService $service)
     {
-        abort_unless($request->user()->isClubAdmin($this->current->get()), 403);
         $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
         $service->refund($payment, $data['reason']);
 

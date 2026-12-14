@@ -133,6 +133,8 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Ventas asociadas a jugador (o cliente sin ficha), anotar a la cuenta, quién consume más y quién debe
 - [x] Turnos del personal: agenda semanal, varias personas por turno, cobertura del horario, asistencia
 - [x] Reporte de días trabajados por persona (con exportación CSV)
+- [x] Perfiles configurables: 29 permisos por área, perfiles base editables (Dueño bloqueado), perfiles a medida
+- [x] Seguridad de perfiles: nadie otorga lo que no tiene, siempre queda un dueño, cambios en la auditoría
 
 ## Fase 2 — Pago en línea con Flow
 - [ ] Credenciales Flow de cada club (cuenta propia; campos ya creados y cifrados)

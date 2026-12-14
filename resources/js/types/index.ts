@@ -34,6 +34,8 @@ export type RoleValue = 'superadmin' | 'dueno' | 'admin' | 'recepcion' | 'organi
 export interface Auth {
     user: User | null;
     roles: RoleValue[];
+    permissions: string[];
+    profile_label?: string | null;
     staff_clubs: { name: string; slug: string }[];
 }
 

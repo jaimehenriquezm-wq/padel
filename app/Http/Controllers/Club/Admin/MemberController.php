@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Club\Admin;
 
 use App\Enums\PaymentMethod;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Enums\SanctionScope;
 use App\Enums\Side;
+use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\ClubMembership;
 use App\Models\Reservation;
 use App\Models\Sale;
@@ -16,6 +19,7 @@ use App\Models\User;
 use App\Services\BalanceService;
 use App\Services\ClubSetupService;
 use App\Services\InvitationService;
+use App\Services\ProfileService;
 use App\Services\RankingService;
 use App\Services\SanctionGuard;
 use App\Support\CurrentClub;
@@ -28,7 +32,7 @@ use Inertia\Inertia;
 /** Jugadores, socios, profesores y personal del club. */
 class MemberController extends Controller
 {
-    public function __construct(protected CurrentClub $current) {}
+    public function __construct(protected CurrentClub $current, protected ProfileService $profiles) {}
 
     public function index(Request $request)
     {
@@ -45,9 +49,10 @@ class MemberController extends Controller
         return Inertia::render('admin/members/index', [
             'members' => $q->paginate(40)->withQueryString()->through(fn ($m) => $this->row($m, $sanctioned)),
             'filters' => $request->only(['rol', 'socios', 'buscar']),
-            'roles' => Role::options(),
+            'roles' => $this->profiles->roleOptions($club),
             'methods' => collect(PaymentMethod::optionList())->reject(fn ($m) => $m['value'] === 'flow')->values(),
-            'can_manage_roles' => $request->user()->isClubAdmin($club),
+            'can_manage_roles' => $request->user()->hasPermission(Permission::MembersProfiles, $club),
+            'assignable' => $this->profiles->assignableKeys($club, $request->user()),
             'counts' => [
                 'total' => ClubMembership::where('club_id', $club->id)->count(),
                 'members' => ClubMembership::where('club_id', $club->id)->where('is_member', true)->count(),
@@ -83,7 +88,7 @@ class MemberController extends Controller
             'gender' => ['nullable', Rule::in(['male', 'female'])],
             'birthdate' => ['nullable', 'date'],
             'roles' => ['array'],
-            'roles.*' => [Rule::enum(Role::class)],
+            'roles.*' => ['string', 'max:40'],
             'category' => ['nullable', 'string', 'max:20'],
             'side' => ['nullable', Rule::enum(Side::class)],
             'is_member' => ['boolean'],
@@ -151,9 +156,11 @@ class MemberController extends Controller
                 ->map(fn ($r) => Present::registration($r) + ['tournament' => $r->category->tournament->name, 'category' => $r->category->name]),
             'sales' => Sale::with(['user', 'seller'])->where('user_id', $user->id)->latest('sold_at')->limit(20)->get()->map(fn ($s) => Present::sale($s)),
             'sanctions' => Sanction::with(['applier', 'lifter', 'user'])->where('user_id', $user->id)->latest()->get()->map(fn ($s) => Present::sanction($s)),
-            'roles' => Role::options(),
+            'roles' => $this->profiles->roleOptions($club),
             'methods' => collect(PaymentMethod::optionList())->reject(fn ($m) => $m['value'] === 'flow')->values(),
-            'can_manage_roles' => request()->user()->isClubAdmin($club),
+            'can_manage_roles' => request()->user()->hasPermission(Permission::MembersProfiles, $club),
+            'assignable' => $this->profiles->assignableKeys($club, request()->user()),
+            'can_edit' => request()->user()->hasPermission(Permission::MembersManage, $club),
         ]);
     }
 
@@ -170,7 +177,7 @@ class MemberController extends Controller
             'gender' => ['nullable', Rule::in(['male', 'female'])],
             'birthdate' => ['nullable', 'date'],
             'roles' => ['array', 'min:1'],
-            'roles.*' => [Rule::enum(Role::class)],
+            'roles.*' => ['string', 'max:40'],
             'category' => ['nullable', 'string', 'max:20'],
             'side' => ['nullable', Rule::enum(Side::class)],
             'is_member' => ['boolean'],
@@ -178,30 +185,35 @@ class MemberController extends Controller
             'notes' => ['nullable', 'string', 'max:2000'],
             'active' => ['boolean'],
         ]);
-        $user->update(collect($data)->only(['name', 'email', 'phone', 'rut', 'gender', 'birthdate'])->all());
-        $update = collect($data)->only(['category', 'side', 'is_member', 'member_until', 'notes', 'active'])->all();
+        $update = [];
+        // Quien solo asigna perfiles (sin «editar jugadores») cambia únicamente los perfiles.
+        if ($request->user()->hasPermission(Permission::MembersManage, $club)) {
+            $user->update(collect($data)->only(['name', 'email', 'phone', 'rut', 'gender', 'birthdate'])->all());
+            $update = collect($data)->only(['category', 'side', 'is_member', 'member_until', 'notes', 'active'])->all();
+            if (array_key_exists('active', $update) && ! $update['active'] && $user->id === $request->user()->id) {
+                throw new BusinessRuleException('No puedes desactivarte a ti mismo.');
+            }
+        }
         if (isset($data['roles'])) {
-            $this->guardRoles($request, $data['roles'], $membership->roles ?? []);
-            $update['roles'] = $data['roles'];
+            $before = $membership->roles ?? [];
+            $this->guardRoles($request, $data['roles'], $before, $user);
+            $update['roles'] = array_values(array_unique($data['roles']));
+            if (array_values(array_diff(array_merge($before, $update['roles']), array_intersect($before, $update['roles'])))) {
+                $names = $this->profiles->roleOptions($club);
+                $label = fn (array $r) => implode(', ', array_map(fn ($k) => $names[$k] ?? $k, $r)) ?: '—';
+                AuditLog::record('member.profiles', $membership, "{$user->name}: perfiles de «{$label($before)}» a «{$label($update['roles'])}»");
+            }
         }
         $membership->update($update);
+        $user->forgetMembershipCache();
 
         return back()->with('success', 'Ficha actualizada.');
     }
 
-    /** Solo dueño o encargado asignan roles de personal; solo el dueño crea otros dueños. */
-    protected function guardRoles(Request $request, array $roles, array $current = []): void
+    /** Valida el cambio de perfiles de personal (permiso para asignar, sin escalar privilegios, siempre un dueño). */
+    protected function guardRoles(Request $request, array $roles, array $current = [], ?User $target = null): void
     {
-        $user = $request->user();
-        $club = $this->current->get();
-        $staff = array_diff($roles, ['jugador', 'profesor']);
-        $added = array_diff($staff, $current);
-        if ($added && ! $user->isClubAdmin($club)) {
-            abort(403, 'Solo el dueño o el encargado asignan roles de personal.');
-        }
-        if (in_array('dueno', array_diff($roles, $current), true) && ! $user->isOwner($club)) {
-            abort(403, 'Solo un dueño puede nombrar a otro dueño.');
-        }
+        $this->profiles->guardAssignment($this->current->get(), $request->user(), $roles, $current, $target);
     }
 
     protected function row(ClubMembership $m, array $sanctioned): array
