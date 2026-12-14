@@ -23,7 +23,7 @@ php artisan optimize >/dev/null
 php artisan storage:link >/dev/null 2>&1 || true
 php artisan up >/dev/null
 
-sudo systemctl reload php8.3-fpm
+sudo systemctl reload php8.4-fpm
 sudo systemctl restart padelea-queue
 
 echo "✓ Padelea actualizado a $(git log -1 --format='%h %s')"

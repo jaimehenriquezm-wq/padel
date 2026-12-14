@@ -10,7 +10,7 @@ Cada club tiene su sitio público y su panel en su propio subdominio: `padelissi
 
 ## Stack
 
-Laravel 13 (PHP 8.3 o superior) · Inertia 2 · React 19 + TypeScript · Tailwind 4 · SQLite en local, MySQL 8 en producción.
+Laravel 13 (PHP 8.4 o superior) · Inertia 2 · React 19 + TypeScript · Tailwind 4 · SQLite en local, MySQL 8 en producción.
 
 ## Instalación local
 
@@ -83,7 +83,7 @@ server {
     location / { try_files $uri $uri/ /index.php?$query_string; }
     location ~ \.php$ {
         include fastcgi_params;
-        fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+        fastcgi_pass unix:/run/php/php8.4-fpm.sock;
         fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
     }
 }
