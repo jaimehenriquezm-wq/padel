@@ -80,6 +80,7 @@ $clubRoutes = function () {
             Route::post('caja/{register}/cerrar', [Admin\CashController::class, 'close'])->name('cash.close');
             Route::post('ventas', [Admin\CashController::class, 'sale'])->name('sales.store');
             Route::post('gastos', [Admin\CashController::class, 'expense'])->name('expenses.store');
+            Route::get('turnos', [Admin\ShiftController::class, 'index'])->name('shifts.index');
             Route::post('ventas/{sale}/pagos', [Admin\CashController::class, 'paySale'])->name('sales.pay');
             Route::post('rendiciones', [Admin\CashController::class, 'handover'])->name('handovers.store');
             Route::post('pagos/{payment}/reembolso', [Admin\CashController::class, 'refund'])->name('payments.refund');
@@ -140,6 +141,14 @@ $clubRoutes = function () {
             Route::get('sanciones', [Admin\SanctionController::class, 'index'])->name('sanctions.index');
             Route::post('sanciones', [Admin\SanctionController::class, 'store'])->name('sanctions.store');
             Route::post('sanciones/{sanction}/levantar', [Admin\SanctionController::class, 'lift'])->name('sanctions.lift');
+
+            Route::post('turnos', [Admin\ShiftController::class, 'store'])->name('shifts.store');
+            Route::post('turnos/copiar-semana', [Admin\ShiftController::class, 'copyWeek'])->name('shifts.copy');
+            Route::get('turnos/reporte', [Admin\ShiftController::class, 'report'])->name('shifts.report');
+            Route::get('turnos/reporte/exportar', [Admin\ShiftController::class, 'export'])->name('shifts.export');
+            Route::put('turnos/{shift}', [Admin\ShiftController::class, 'update'])->name('shifts.update');
+            Route::delete('turnos/{shift}', [Admin\ShiftController::class, 'destroy'])->name('shifts.destroy');
+            Route::post('turnos/{shift}/asistencia', [Admin\ShiftController::class, 'attendance'])->name('shifts.attendance');
 
             Route::get('finanzas', [Admin\FinanceController::class, 'index'])->name('finance.index');
             Route::post('finanzas/gastos', [Admin\FinanceController::class, 'store'])->name('finance.expenses.store');

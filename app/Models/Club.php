@@ -26,6 +26,7 @@ class Club extends Model
         'buffer_minutes' => 0,
         'ranking_validity_months' => 12,
         'reminder_hours' => 3,
+        'min_staff_on_duty' => 1,
     ];
 
     protected $guarded = ['id'];

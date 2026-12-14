@@ -19,7 +19,7 @@ import { UserMenuContent } from '@/components/user-menu-content';
 import { initials } from '@/lib/format';
 import type { RoleValue, SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/react';
-import { BarChart3, Building2, CalendarDays, ChevronsUpDown, ExternalLink, GraduationCap, History, LayoutDashboard, type LucideIcon, PiggyBank, ShieldAlert, SquareStack, Trophy, Users, Wallet } from 'lucide-react';
+import { BarChart3, Building2, CalendarClock, CalendarDays, ChevronsUpDown, ExternalLink, GraduationCap, History, LayoutDashboard, PiggyBank, ShieldAlert, SquareStack, Trophy, type LucideIcon, Users, Wallet } from 'lucide-react';
 import { useState } from 'react';
 
 type Item = { title: string; route: string; icon: LucideIcon; roles: RoleValue[] };
@@ -35,6 +35,7 @@ const groups: { title: string; items: Item[] }[] = [
             { title: 'Reservas', route: 'admin.reservations.grid', icon: CalendarDays, roles: DESK },
             { title: 'Caja y rendiciones', route: 'admin.cash.index', icon: Wallet, roles: DESK },
             { title: 'Jugadores', route: 'admin.members.index', icon: Users, roles: DESK },
+            { title: 'Turnos del personal', route: 'admin.shifts.index', icon: CalendarClock, roles: DESK },
             { title: 'Torneos', route: 'admin.tournaments.index', icon: Trophy, roles: ['dueno', 'admin', 'organizador'] },
         ],
     },

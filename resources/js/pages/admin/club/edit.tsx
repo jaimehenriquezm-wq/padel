@@ -96,6 +96,12 @@ const SETTING_INFO: Record<string, { label: string; help: string; unit: string; 
         group: 'cancelaciones',
     },
     reminder_hours: { label: 'Recordatorio', help: 'Cuántas horas antes se envía el recordatorio de la reserva.', unit: 'horas', group: 'otros' },
+    min_staff_on_duty: {
+        label: 'Personal mínimo en turno',
+        help: 'Cuántas personas deben estar trabajando a la vez para considerar cubierto el horario.',
+        unit: 'personas',
+        group: 'otros',
+    },
     ranking_validity_months: {
         label: 'Vigencia de los puntos',
         help: 'Meses que duran los puntos del ranking antes de vencer.',
@@ -104,7 +110,7 @@ const SETTING_INFO: Record<string, { label: string; help: string; unit: string; 
     },
 };
 
-const GROUP_TITLES = { reservas: 'Reservas', cancelaciones: 'Cancelaciones', otros: 'Avisos y ranking' };
+const GROUP_TITLES = { reservas: 'Reservas', cancelaciones: 'Cancelaciones', otros: 'Avisos, personal y ranking' };
 
 const RANKING_DEFAULTS: Rules = {
     tournament: { champion: 100, finalist: 60, semifinal: 36, quarterfinal: 20, round_of_16: 14, group: 10, participation: 5 },

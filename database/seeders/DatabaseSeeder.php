@@ -12,10 +12,12 @@ use App\Models\Expense;
 use App\Models\OpeningHour;
 use App\Models\Rate;
 use App\Models\Sale;
+use App\Models\StaffShift;
 use App\Models\Tournament;
 use App\Models\TournamentCategory;
 use App\Models\User;
 use App\Services\CashRegisterService;
+use App\Services\ClubSchedule;
 use App\Services\ClubSetupService;
 use App\Services\CoachSettlementService;
 use App\Services\PaymentService;
@@ -81,6 +83,8 @@ class DatabaseSeeder extends Seeder
         $setup->addMember($club, $encargado, [Role::Admin->value]);
         $recepcion = $this->user('Matías Soto', 'recepcion@padelissimo.cl', 'male');
         $setup->addMember($club, $recepcion, [Role::Reception->value, Role::Organizer->value]);
+        $recepcion2 = $this->user('Fernanda Lagos', 'recepcion2@padelissimo.cl', 'female');
+        $setup->addMember($club, $recepcion2, [Role::Reception->value]);
 
         $coaches = [];
         foreach ([['Diego Fuentes', 'hourly', 15000, null], ['Valentina Muñoz', 'percentage', 0, 60]] as $i => [$name, $mode, $rate, $pct]) {
@@ -120,6 +124,7 @@ class DatabaseSeeder extends Seeder
         $men = array_values(array_filter($players, fn ($p) => $p->gender === 'male'));
 
         $this->reservations($club, $courts, $players, $coaches, [$encargado, $recepcion]);
+        $this->shifts($club, $encargado, $recepcion, $recepcion2);
         $this->tournaments($club, $courts, $players, $men);
 
         // Una sanción disciplinaria vigente de ejemplo
@@ -254,6 +259,30 @@ class DatabaseSeeder extends Seeder
         }
         Expense::create(['club_id' => $club->id, 'category' => 'supplies', 'description' => 'Cajas de pelotas', 'amount' => 48000, 'method' => 'transfer', 'spent_on' => today()->subDays(5), 'created_by' => $staff[0]->id]);
         auth()->logout();
+    }
+
+    /** Turnos del personal: 4 semanas atrás y 2 adelante; el sábado próximo queda una tarde sin cubrir. */
+    protected function shifts($club, User $encargado, User $recepcion, User $recepcion2): void
+    {
+        $schedule = app(ClubSchedule::class);
+        $monday = today()->startOfWeek()->subWeeks(4);
+        for ($d = $monday; $d->lte(today()->startOfWeek()->addWeeks(2)->endOfWeek()); $d = $d->copy()->addDay()) {
+            if (! $hours = $schedule->hoursFor($club, $d)) {
+                continue;
+            }
+            [$open, $close] = [$hours[0]->format('H:i'), $hours[1]->format('H:i') === '00:00' ? '00:00' : $hours[1]->format('H:i')];
+            $weekend = $d->isoWeekday() >= 6;
+            $plan = $weekend
+                ? [[$open, '15:00', 'Mañana', [$recepcion2]], ['15:00', $close, 'Tarde', [$recepcion, $recepcion2]]]
+                : [[$open, '15:00', 'Mañana', [$recepcion2]], ['15:00', $close, 'Tarde', [$recepcion]], ['17:00', '21:00', 'Refuerzo', [$encargado]]];
+            foreach ($plan as [$start, $end, $label, $people]) {
+                if ($label === 'Tarde' && $d->isSameDay(today()->startOfWeek()->addDays(5))) {
+                    continue; // hueco a propósito para ver la cobertura incompleta
+                }
+                $shift = StaffShift::create(['club_id' => $club->id, 'date' => $d->toDateString(), 'starts_at' => $start, 'ends_at' => $end, 'label' => $label, 'created_by' => $encargado->id]);
+                $shift->users()->sync(collect($people)->mapWithKeys(fn ($u) => [$u->id => ['attended' => ! ($d->lt(today()) && mt_rand(0, 40) === 0)]])->all());
+            }
+        }
     }
 
     protected function tournaments($club, array $courts, array $players, array $men): void

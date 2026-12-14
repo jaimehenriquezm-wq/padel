@@ -127,6 +127,13 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Revisión de permisos por rol y aislamiento entre clubes
 - [x] README de instalación y despliegue
 
+### Etapa 14 — Finanzas y personal (pedidos de la administración, 14/12/2026)
+- [x] Gastos fijos y variables (categorías con tipo sugerido; copiar fijos del mes anterior)
+- [x] Panel de Finanzas por período: ingresos, gastos, ventas de mesón y ganancia
+- [x] Ventas asociadas a jugador (o cliente sin ficha), anotar a la cuenta, quién consume más y quién debe
+- [x] Turnos del personal: agenda semanal, varias personas por turno, cobertura del horario, asistencia
+- [x] Reporte de días trabajados por persona (con exportación CSV)
+
 ## Fase 2 — Pago en línea con Flow
 - [ ] Credenciales Flow de cada club (cuenta propia; campos ya creados y cifrados)
 - [ ] Pago en línea al reservar (reserva retenida unos minutos)
