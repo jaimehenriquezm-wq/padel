@@ -29,18 +29,17 @@ use Illuminate\Database\Seeder;
 /**
  * Datos de demostración: Padelíssimo (club piloto) con 2 canchas techadas y 1 al aire libre.
  * Los precios y horarios son de ejemplo hasta confirmarlos con el club.
- * Contraseña de todos los usuarios de prueba: padelea2026
+ * Claves de los usuarios de prueba: config('padelea.seed_password') y seed_admin_password (por defecto padelea2026)
  */
 class DatabaseSeeder extends Seeder
 {
-    protected const PASSWORD = 'padelea2026';
 
     public function run(): void
     {
         mt_srand(2026);
         $setup = app(ClubSetupService::class);
 
-        $super = User::create(['name' => 'Administración Padelea', 'email' => 'admin@padelea.cl', 'password' => self::PASSWORD]);
+        $super = User::create(['name' => 'Administración Padelea', 'email' => 'admin@padelea.cl', 'password' => config('padelea.seed_admin_password')]);
         $super->forceFill(['is_superadmin' => true])->save();
 
         // Datos públicos tomados de padelissimo.cl (13-12-2026). Precios, canchas y profesores aún sin confirmar con el club.
@@ -64,7 +63,7 @@ class DatabaseSeeder extends Seeder
             'paid_until' => today()->addDays(20),
             'online_booking_enabled' => true,
             'regulations' => "1. Llega 10 minutos antes de tu turno.\n2. Usa calzado de pádel o de suela lisa.\n3. Las cancelaciones sin cargo se hacen con 24 horas de anticipación.\n4. Respeta a rivales, compañeros y personal del club: las conductas antideportivas se sancionan.\n\n(Reglamento de ejemplo: falta confirmarlo con el club.)",
-        ], ['name' => 'Dueño Padelíssimo', 'email' => 'dueno@padelissimo.cl', 'password' => self::PASSWORD]);
+        ], ['name' => 'Dueño Padelíssimo', 'email' => 'dueno@padelissimo.cl', 'password' => config('padelea.seed_password')]);
 
         // Horario publicado: lunes a domingo de 7:30 a 21:30
         \App\Models\OpeningHour::where('club_id', $club->id)->update(['opens_at' => '07:30', 'closes_at' => '21:30', 'closed' => false]);
@@ -133,12 +132,12 @@ class DatabaseSeeder extends Seeder
 
         // Un segundo club para comprobar el aislamiento entre clubes
         $setup->create(['name' => 'Club Demo Viña', 'slug' => 'demo-vina', 'city' => 'Viña del Mar', 'status' => 'trial', 'primary_color' => '#7c3aed'],
-            ['name' => 'Dueña Demo', 'email' => 'demo@padelea.cl', 'password' => self::PASSWORD]);
+            ['name' => 'Dueña Demo', 'email' => 'demo@padelea.cl', 'password' => config('padelea.seed_password')]);
     }
 
     protected function user(string $name, string $email, ?string $gender = null, ?string $phone = null): User
     {
-        return User::create(['name' => $name, 'email' => $email, 'gender' => $gender, 'phone' => $phone, 'password' => self::PASSWORD, 'email_verified_at' => now()]);
+        return User::create(['name' => $name, 'email' => $email, 'gender' => $gender, 'phone' => $phone, 'password' => config('padelea.seed_password'), 'email_verified_at' => now()]);
     }
 
     protected function reservations($club, array $courts, array $players, array $coaches, array $staff): void
