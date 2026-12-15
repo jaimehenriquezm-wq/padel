@@ -36,6 +36,15 @@ class PagesTest extends TestCase
         $this->get('/c/no-existe')->assertNotFound();
     }
 
+    public function test_portada_destaca_al_primer_club(): void
+    {
+        $this->get('/')->assertOk()->assertInertia(fn ($p) => $p->where('founding.slug', 'padelissimo')
+            ->where('clubs.0.slug', 'padelissimo')->where('clubs.0.founding', true));
+
+        config(['padelea.founding_club' => 'no-existe']);
+        $this->get('/')->assertOk()->assertInertia(fn ($p) => $p->where('founding', null));
+    }
+
     public function test_paginas_del_panel_para_el_dueno(): void
     {
         $owner = User::where('email', 'dueno@padelissimo.cl')->first();

@@ -8,13 +8,18 @@ use Inertia\Inertia;
 
 class HomeController extends Controller
 {
-    /** Portada de Padelea: lista de clubes activos. */
+    /** Portada de Padelea: el club fundador destacado y la lista de clubes activos (el fundador primero). */
     public function index()
     {
+        $founding = config('padelea.founding_club');
+        $card = fn (Club $c) => ['name' => $c->name, 'slug' => $c->slug, 'city' => $c->city, 'logo' => $c->logoUrl(), 'color' => $c->primary_color,
+            'url' => route('club.home', ['club' => $c->slug]), 'founding' => $c->slug === $founding];
+        $clubs = Club::query()->where('status', '!=', 'suspended')->orderBy('name')->get()
+            ->sortBy(fn (Club $c) => $c->slug === $founding ? 0 : 1)->values();
+
         return Inertia::render('welcome', [
-            'clubs' => Club::query()->where('status', '!=', 'suspended')->orderBy('name')->get()
-                ->map(fn (Club $c) => ['name' => $c->name, 'slug' => $c->slug, 'city' => $c->city, 'logo' => $c->logoUrl(), 'color' => $c->primary_color,
-                    'url' => route('club.home', ['club' => $c->slug])]),
+            'clubs' => $clubs->map($card),
+            'founding' => ($c = $clubs->firstWhere('slug', $founding)) ? $card($c) : null,
         ]);
     }
 
