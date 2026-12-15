@@ -133,4 +133,19 @@ class ShiftTest extends TestCase
             ->assertSessionHas('success');
         $this->assertSame(2, StaffShift::count());
     }
+
+    public function test_agregar_personal_desde_turnos(): void
+    {
+        $url = "/c/{$this->club->slug}/admin/turnos";
+        // El dueño ve el botón con los perfiles que puede asignar; recepción no puede asignar perfiles.
+        $this->actingAs($this->owner)->get($url)->assertOk()
+            ->assertInertia(fn ($p) => $p->has('add_staff.roles.recepcion')->where('add_staff.assignable', fn ($a) => collect($a)->contains('recepcion')));
+        $this->actingAs($this->ana)->get($url)->assertOk()->assertInertia(fn ($p) => $p->where('add_staff', null));
+
+        // El alta vuelve a Turnos y la persona queda en el personal.
+        $this->actingAs($this->owner)->from($url)->post("/c/{$this->club->slug}/admin/jugadores", [
+            'name' => 'Carla Nueva', 'email' => 'carla@example.com', 'roles' => ['recepcion'],
+        ])->assertRedirect($url);
+        $this->assertTrue(collect(app(ShiftService::class)->staff($this->club))->pluck('name')->contains('Carla Nueva'));
+    }
 }

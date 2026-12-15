@@ -1,4 +1,5 @@
 import { Avatar } from '@/components/club-admin/common';
+import { NewMemberDialog } from '@/components/club-admin/new-member-dialog';
 import { ConfirmAction } from '@/components/padel/confirm-action';
 import { EmptyState } from '@/components/padel/empty-state';
 import { Field } from '@/components/padel/field';
@@ -12,7 +13,7 @@ import { addDaysIso, dateLabel, toMinutes, todayIso } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { SharedData } from '@/types';
 import { Link, router, useForm } from '@inertiajs/react';
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, CopyPlus, Loader2, Moon, Plus, Trash2, UserX } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, CopyPlus, Loader2, Moon, Plus, Trash2, UserPlus, UserX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 type ShiftUser = { id: number; name: string; attended: boolean };
@@ -28,6 +29,8 @@ interface Props {
     can_manage: boolean;
     can_report: boolean;
     me: number;
+    /** Alta de personal desde aquí: null si no tiene permiso para crear personas con perfil. */
+    add_staff: { roles: Record<string, string>; assignable: string[] } | null;
 }
 
 /** Atajos según el horario de atención del día (mañana hasta las 15:00, tarde desde las 15:00). */
@@ -47,7 +50,8 @@ function presetsFor(open: [string, string] | null) {
 
 const mins = (hhmm: string) => (hhmm === '24:00' || hhmm === '00:00' ? 24 * 60 : toMinutes(hhmm));
 
-export default function Shifts({ week, week_label, days, staff, can_manage, can_report, me }: Props) {
+export default function Shifts({ week, week_label, days, staff, can_manage, can_report, me, add_staff }: Props) {
+    const [addingStaff, setAddingStaff] = useState(false);
     const [editing, setEditing] = useState<{ date: string; open: [string, string] | null; shift: Shift | null } | null>(null);
     const go = (semana: string) => router.get(route('admin.shifts.index'), { semana }, { preserveState: true, preserveScroll: true, replace: true });
     const openDays = days.filter((d) => d.coverage.open);
@@ -84,6 +88,11 @@ export default function Shifts({ week, week_label, days, staff, can_manage, can_
                                 >
                                     <CopyPlus /> Copiar semana anterior
                                 </ConfirmAction>
+                        )}
+                        {add_staff && (
+                            <Button variant="outline" onClick={() => setAddingStaff(true)}>
+                                <UserPlus /> Agregar personal
+                            </Button>
                         )}
                         {can_report && (
                             <Button asChild variant="outline">
@@ -122,16 +131,25 @@ export default function Shifts({ week, week_label, days, staff, can_manage, can_
                     className="mt-6"
                     icon={UserX}
                     title="No hay personal registrado"
-                    description="Asigna un perfil de personal (por ejemplo Recepción) a las personas en Jugadores para poder darles turnos."
+                    description="Agrega a tu equipo (recepción, encargados) para poder darles turnos. A quien ya es jugador del club le asignas un perfil desde Jugadores."
                     action={
-                        <Button asChild>
-                            <Link href={route('admin.members.index')}>Ir a Jugadores</Link>
-                        </Button>
+                        add_staff ? (
+                            <Button onClick={() => setAddingStaff(true)}>
+                                <UserPlus /> Agregar personal
+                            </Button>
+                        ) : (
+                            <Button asChild>
+                                <Link href={route('admin.members.index')}>Ir a Jugadores</Link>
+                            </Button>
+                        )
                     }
                 />
             )}
 
             {can_manage && <ShiftDialog state={editing} staff={staff} onClose={() => setEditing(null)} />}
+            {add_staff && (
+                <NewMemberDialog staff open={addingStaff} onOpenChange={setAddingStaff} roles={add_staff.roles} canManageRoles assignable={add_staff.assignable} />
+            )}
         </AdminLayout>
     );
 }

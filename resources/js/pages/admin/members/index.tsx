@@ -1,16 +1,16 @@
 import { Avatar, Pagination } from '@/components/club-admin/common';
-import { emptyMember, MemberFields, type MemberFormData, ROLE_TONES } from '@/components/club-admin/member-form';
+import { ROLE_TONES } from '@/components/club-admin/member-form';
+import { NewMemberDialog } from '@/components/club-admin/new-member-dialog';
 import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge } from '@/components/padel/enum-badge';
 import { PageHeader } from '@/components/padel/page-header';
 import { StatCard } from '@/components/padel/stat-card';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import AdminLayout from '@/layouts/admin-layout';
 import { num } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Paginated, UserBrief } from '@/types';
-import { Link, router, useForm } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { ChevronRight, GraduationCap, Search, ShieldAlert, Star, UserPlus, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -214,55 +214,5 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
         >
             {children}
         </button>
-    );
-}
-
-function NewMemberDialog({
-    open,
-    onOpenChange,
-    roles,
-    canManageRoles,
-    assignable,
-}: {
-    open: boolean;
-    onOpenChange: (v: boolean) => void;
-    roles: Record<string, string>;
-    canManageRoles: boolean;
-    assignable: string[];
-}) {
-    const form = useForm<MemberFormData>({ ...emptyMember });
-
-    const submit = (e: React.FormEvent) => {
-        e.preventDefault();
-        form.transform((d) => ({ ...d, member_until: d.is_member ? d.member_until : '' }));
-        form.post(route('admin.members.store'), {
-            preserveScroll: true,
-            onSuccess: () => {
-                form.reset();
-                onOpenChange(false);
-            },
-        });
-    };
-
-    return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
-                <form onSubmit={submit} className="grid gap-5">
-                    <DialogHeader>
-                        <DialogTitle>Nuevo jugador</DialogTitle>
-                        <DialogDescription>Si el correo o el RUT ya existen en Padelea, lo sumamos al club con su cuenta actual.</DialogDescription>
-                    </DialogHeader>
-                    <MemberFields data={form.data} setData={form.setData} errors={form.errors} roles={roles} canManageRoles={canManageRoles} assignable={assignable} />
-                    <DialogFooter className="gap-2">
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                            Cancelar
-                        </Button>
-                        <Button type="submit" disabled={form.processing}>
-                            <UserPlus /> Registrar jugador
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
     );
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Club\Admin;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Models\StaffShift;
+use App\Services\ProfileService;
 use App\Services\ShiftService;
 use App\Support\CurrentClub;
 use Carbon\CarbonImmutable;
@@ -44,6 +45,11 @@ class ShiftController extends Controller
             'can_manage' => $user->hasPermission(Permission::ShiftsManage, $club),
             'can_report' => $user->hasPermission(Permission::ShiftsReport, $club),
             'me' => $user->id,
+            // «Agregar personal» abre el alta de personas: exige crear personas y asignar perfiles.
+            'add_staff' => $user->hasPermission(Permission::MembersManage, $club) && $user->hasPermission(Permission::MembersProfiles, $club) ? [
+                'roles' => app(ProfileService::class)->roleOptions($club),
+                'assignable' => app(ProfileService::class)->assignableKeys($club, $user),
+            ] : null,
         ]);
     }
 
