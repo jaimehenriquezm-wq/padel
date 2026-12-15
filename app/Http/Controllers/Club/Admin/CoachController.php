@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Club\Admin;
 use App\Enums\CoachPayMode;
 use App\Enums\PaymentMethod;
 use App\Enums\Role;
+use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Models\ClassGroup;
 use App\Models\CoachProfile;
@@ -15,9 +16,12 @@ use App\Services\CoachSettlementService;
 use App\Services\ReservationService;
 use App\Support\CurrentClub;
 use App\Support\Money;
+use App\Support\SafeDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 use Inertia\Inertia;
 
 /** Profesores: modalidad de pago, clases, grupos/escuelas y liquidaciones. */
@@ -28,8 +32,11 @@ class CoachController extends Controller
     public function index(Request $request, CoachSettlementService $settlements)
     {
         $club = $this->current->get();
-        $from = CarbonImmutable::parse($request->query('desde', today()->startOfMonth()->toDateString()));
-        $to = CarbonImmutable::parse($request->query('hasta', today()->toDateString()));
+        $from = SafeDate::parse($request->query('desde'), today()->startOfMonth()->toDateString());
+        $to = SafeDate::parse($request->query('hasta'));
+        if ($from->gt($to)) {
+            [$from, $to] = [$to, $from];
+        }
         $coaches = $club->usersWithRole(Role::Coach)->orderBy('name')->get();
 
         return Inertia::render('admin/coaches/index', [
@@ -65,7 +72,7 @@ class CoachController extends Controller
         ]);
     }
 
-    public function updateProfile(Request $request, User $user)
+    public function updateProfile(Request $request, User $user, CoachSettlementService $settlements)
     {
         abort_unless($user->hasRole(Role::Coach, $this->current->get()), 404);
         $data = $request->validate([
@@ -78,9 +85,14 @@ class CoachController extends Controller
         ]);
         $data['rate'] = (int) ($data['rate'] ?? 0);
         $data['class_price'] = (int) ($data['class_price'] ?? 0);
-        CoachProfile::updateOrCreate(['club_id' => $this->current->id(), 'user_id' => $user->id], $data);
+        $n = DB::transaction(function () use ($data, $user, $settlements) {
+            CoachProfile::updateOrCreate(['club_id' => $this->current->id(), 'user_id' => $user->id], $data);
 
-        return back()->with('success', 'Tarifa del profesor actualizada.');
+            // Las clases aún no liquidadas (pagadas) se recalculan con la nueva tarifa.
+            return $settlements->recomputeUnsettled($this->current->get(), $user->id);
+        });
+
+        return back()->with('success', 'Tarifa del profesor actualizada'.($n ? " y recalculadas {$n} ".($n === 1 ? 'clase' : 'clases').' sin liquidar' : '').'.');
     }
 
     /** Crea un grupo/escuela y genera sus clases semanales como reservas con profesor. */
@@ -89,7 +101,7 @@ class CoachController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'level' => ['nullable', 'string', 'max:60'],
-            'coach_id' => ['required', 'integer', 'exists:users,id'],
+            'coach_id' => ['required', 'integer', $this->member()],
             'court_id' => ['required', 'integer'],
             'weekday' => ['required', 'integer', 'between:1,7'],
             'start_time' => ['required', 'date_format:H:i'],
@@ -99,9 +111,12 @@ class CoachController extends Controller
             'price_per_session' => ['nullable', 'integer', 'min:0'],
             'capacity' => ['nullable', 'integer', 'min:1', 'max:12'],
             'student_ids' => ['array'],
-            'student_ids.*' => ['integer', 'exists:users,id'],
-        ]);
+            'student_ids.*' => ['integer', $this->member()],
+        ], ['coach_id.exists' => 'El profesor no pertenece al club.', 'student_ids.*.exists' => 'Uno de los alumnos no pertenece al club.']);
         $club = $this->current->get();
+        if (! User::find($data['coach_id'])?->hasRole(Role::Coach, $club)) {
+            throw new BusinessRuleException('La persona elegida no es profesor del club.');
+        }
         $group = ClassGroup::create(collect($data)->except('student_ids')->all() + ['price_per_session' => (int) ($data['price_per_session'] ?? 0)]);
         $group->students()->sync($data['student_ids'] ?? []);
 
@@ -120,7 +135,7 @@ class CoachController extends Controller
                     'participants' => array_map(fn ($id) => ['user_id' => $id], $data['student_ids'] ?? []),
                 ], $request->user());
                 $created++;
-            } catch (\App\Exceptions\BusinessRuleException) {
+            } catch (BusinessRuleException) {
                 $skipped++;
             }
         }
@@ -131,7 +146,7 @@ class CoachController extends Controller
     public function generate(Request $request, CoachSettlementService $service)
     {
         $data = $request->validate([
-            'coach_id' => ['required', 'integer', 'exists:users,id'],
+            'coach_id' => ['required', 'integer', $this->member()],
             'period_start' => ['required', 'date'],
             'period_end' => ['required', 'date', 'after_or_equal:period_start'],
             'adjustments' => ['nullable', 'integer'],
@@ -149,5 +164,18 @@ class CoachController extends Controller
         $service->pay($settlement, $data['method'], $request->user());
 
         return back()->with('success', 'Liquidación pagada y registrada como gasto.');
+    }
+
+    /** Elimina una liquidación en borrador (para corregirla y generarla de nuevo). */
+    public function destroySettlement(CoachSettlement $settlement, CoachSettlementService $service)
+    {
+        $service->delete($settlement);
+
+        return back()->with('success', 'Liquidación en borrador eliminada. Puedes generarla de nuevo.');
+    }
+
+    protected function member(): Exists
+    {
+        return Rule::exists('club_user', 'user_id')->where('club_id', $this->current->id());
     }
 }

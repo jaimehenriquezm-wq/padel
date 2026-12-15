@@ -4,13 +4,29 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import ClubLayout from '@/layouts/club-layout';
+import { useAuthLinks } from '@/lib/auth-links';
 import { clp, toMinutes } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { SharedData } from '@/types';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Ban, CalendarDays, CalendarX2, Clock, Info, Loader2, MapPin, Moon, ShieldAlert, Star, Sun, Sunrise, Wallet } from 'lucide-react';
+import {
+    Ban,
+    CalendarDays,
+    CalendarX2,
+    Clock,
+    Info,
+    Loader2,
+    MailWarning,
+    MapPin,
+    Moon,
+    Phone,
+    ShieldAlert,
+    Star,
+    Sun,
+    Sunrise,
+    Wallet,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useAuthLinks } from '@/lib/auth-links';
 
 type Slot = { time: string; available: boolean; price: number | null };
 
@@ -90,13 +106,27 @@ export default function Booking({
                     <EmptyState
                         icon={CalendarX2}
                         title="La reserva en línea no está disponible"
-                        description="Este club recibe reservas por teléfono o WhatsApp. ¡Escríbenos y te ayudamos!"
+                        description={
+                            club?.whatsapp_url || club?.phone
+                                ? `Este club recibe reservas por ${club?.whatsapp_url ? 'WhatsApp' : 'teléfono'}. ¡Comunícate y te ayudamos!`
+                                : 'Este club recibe reservas directamente en el club.'
+                        }
                         action={
-                            club?.whatsapp_url && (
+                            club?.whatsapp_url ? (
                                 <Button asChild className="rounded-full bg-[#25D366] font-bold text-white hover:bg-[#1ebe5a]">
                                     <a href={club.whatsapp_url} target="_blank" rel="noreferrer">
                                         <WhatsAppIcon className="size-4" /> Reservar por WhatsApp
                                     </a>
+                                </Button>
+                            ) : club?.phone ? (
+                                <Button asChild className="bg-club hover:bg-club/90 rounded-full font-bold text-white">
+                                    <a href={`tel:${club.phone}`}>
+                                        <Phone className="size-4" /> Llamar al club
+                                    </a>
+                                </Button>
+                            ) : (
+                                <Button asChild variant="outline" className="rounded-full">
+                                    <Link href={route('club.home')}>Volver al inicio</Link>
                                 </Button>
                             )
                         }
@@ -240,7 +270,7 @@ export default function Booking({
                                                     <button
                                                         key={t.time}
                                                         disabled={!t.available || !!sanction}
-                                                        onClick={() => setPick({ court, slot: t })}
+                                                        onClick={() => t.available && !sanction && setPick({ court, slot: t })}
                                                         className={cn(
                                                             'flex flex-col items-center rounded-xl border py-2 transition',
                                                             t.available
@@ -254,7 +284,7 @@ export default function Booking({
                                                             {t.time}
                                                         </span>
                                                         <span className="tabular text-[11px] opacity-75">
-                                                            {t.available && t.price ? clp(t.price) : 'Ocupado'}
+                                                            {t.available && t.price !== null ? clp(t.price) : 'No disponible'}
                                                         </span>
                                                     </button>
                                                 ))}
@@ -285,6 +315,7 @@ export default function Booking({
                 minutes={minutes}
                 policies={policies}
                 loggedIn={!!auth.user}
+                unverifiedEmail={auth.user?.email_verified === false ? (auth.user.email ?? '') : null}
                 isMember={is_member}
             />
         </ClubLayout>
@@ -299,6 +330,7 @@ function ConfirmSheet({
     minutes,
     policies,
     loggedIn,
+    unverifiedEmail,
     isMember,
 }: {
     pick: { court: { id: number; name: string; summary: string }; slot: Slot } | null;
@@ -308,17 +340,19 @@ function ConfirmSheet({
     minutes: number;
     policies: Props['policies'];
     loggedIn: boolean;
+    unverifiedEmail: string | null;
     isMember: boolean;
 }) {
     const form = useForm({ court_id: 0, date, time: '', minutes, notes: '' });
     const authLinks = useAuthLinks();
+    const [resend, setResend] = useState<'idle' | 'sending' | 'sent'>('idle');
     const [last, setLast] = useState(pick);
     if (pick && pick !== last) setLast(pick);
     const shown = pick ?? last;
     const end = shown ? shown.slot.time && addMinutes(shown.slot.time, minutes) : '';
 
     const submit = () => {
-        if (!pick) return;
+        if (!pick || unverifiedEmail !== null || !pick.slot.available) return;
         form.transform(() => ({ court_id: pick.court.id, date, time: pick.slot.time, minutes, notes: form.data.notes }));
         form.post(route('club.booking.store'), { preserveScroll: true, onSuccess: () => onClose() });
     };
@@ -383,9 +417,51 @@ function ConfirmSheet({
                                         onChange={(e) => form.setData('notes', e.target.value)}
                                     />
                                     {Object.values(form.errors)[0] && <p className="text-destructive text-sm">{Object.values(form.errors)[0]}</p>}
+                                    {unverifiedEmail !== null && (
+                                        <div className="flex items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100">
+                                            <MailWarning className="mt-0.5 size-4 shrink-0" />
+                                            <div>
+                                                <p>
+                                                    Para reservar en línea, primero confirma tu correo
+                                                    {unverifiedEmail ? (
+                                                        <>
+                                                            {' '}
+                                                            <strong>{unverifiedEmail}</strong>
+                                                        </>
+                                                    ) : null}{' '}
+                                                    con el enlace que te enviamos.
+                                                </p>
+                                                {resend === 'sent' ? (
+                                                    <p className="mt-1 font-semibold">Listo, revisa tu bandeja de entrada (y la carpeta de spam).</p>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        disabled={resend === 'sending'}
+                                                        onClick={() =>
+                                                            router.post(
+                                                                route('verification.send'),
+                                                                {},
+                                                                {
+                                                                    preserveScroll: true,
+                                                                    preserveState: true,
+                                                                    onStart: () => setResend('sending'),
+                                                                    onSuccess: () => setResend('sent'),
+                                                                    onError: () => setResend('idle'),
+                                                                },
+                                                            )
+                                                        }
+                                                        className="mt-1 inline-flex items-center gap-1 font-semibold underline underline-offset-2"
+                                                    >
+                                                        {resend === 'sending' && <Loader2 className="size-3.5 animate-spin" />}
+                                                        Reenviar el correo
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
                                     <Button
                                         onClick={submit}
-                                        disabled={form.processing}
+                                        disabled={form.processing || unverifiedEmail !== null}
                                         size="lg"
                                         className="bg-club hover:bg-club/90 h-13 w-full rounded-full text-base font-bold text-white"
                                     >

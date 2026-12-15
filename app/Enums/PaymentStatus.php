@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-
 enum PaymentStatus: string
 {
     use EnumHelpers;

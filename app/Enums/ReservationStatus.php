@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-
 enum ReservationStatus: string
 {
     use EnumHelpers;

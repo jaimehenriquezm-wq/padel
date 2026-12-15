@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-
 enum ClubStatus: string
 {
     use EnumHelpers;

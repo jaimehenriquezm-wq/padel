@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-
 enum StageReached: string
 {
     use EnumHelpers;

@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\PaymentStatus;
+use App\Enums\Permission;
 use App\Exceptions\BusinessRuleException;
+use App\Models\AuditLog;
 use App\Models\Club;
 use App\Models\Product;
 use App\Models\Sale;
@@ -42,6 +45,10 @@ class SaleService
             }
             $data['concept'] = $product->name;
             $data['unit_price'] = isset($data['unit_price']) && $data['unit_price'] !== '' ? (int) $data['unit_price'] : $product->price;
+            // Cambiar el precio del catálogo es un descuento (o un recargo): exige el permiso de descuentos.
+            if ($data['unit_price'] !== (int) $product->price && ! $seller->hasPermission(Permission::ReservationsDiscount, $club)) {
+                throw new BusinessRuleException('Tu perfil no permite cambiar el precio del catálogo. Vende al precio de lista o pide a un encargado.');
+            }
         }
         if (trim((string) ($data['concept'] ?? '')) === '') {
             throw new BusinessRuleException('Indica qué se vendió.');
@@ -59,6 +66,10 @@ class SaleService
             ]);
             if ($product) {
                 $this->products->consume($product, (int) $data['quantity'], $sale, $seller);
+                if ($sale->unit_price !== (int) $product->price) {
+                    AuditLog::record('sale.price_override', $sale, sprintf('Venta de %s a $%s (catálogo $%s)', $product->name,
+                        number_format($sale->unit_price, 0, ',', '.'), number_format($product->price, 0, ',', '.')));
+                }
             }
             if (! $onAccount && $sale->total > 0) {
                 $this->payments->register($sale, $sale->total, $data['method'], $seller);
@@ -66,5 +77,36 @@ class SaleService
 
             return $sale;
         });
+    }
+
+    /** Anula una venta: reembolsa sus pagos vigentes, deja de ser deuda y devuelve el stock. */
+    public function void(Sale $sale, string $reason, ?User $by = null): Sale
+    {
+        if ($sale->isVoided()) {
+            throw new BusinessRuleException('Esta venta ya está anulada.');
+        }
+
+        return DB::transaction(function () use ($sale, $reason, $by) {
+            foreach ($sale->payments()->where('status', PaymentStatus::Paid->value)->get() as $payment) {
+                $this->payments->refund($payment, $reason, $by, voidSale: false);
+            }
+
+            return $this->markVoided($sale->fresh(), $reason, $by);
+        });
+    }
+
+    /** Marca la venta como anulada y devuelve las unidades al stock (sin tocar sus pagos). */
+    public function markVoided(Sale $sale, string $reason, ?User $by = null): Sale
+    {
+        if ($sale->isVoided()) {
+            return $sale;
+        }
+        $sale->update(['voided_at' => now(), 'voided_by' => $by?->id ?? auth()->id(), 'void_reason' => $reason]);
+        if ($sale->product_id && ($product = Product::withoutGlobalScopes()->find($sale->product_id))) {
+            $this->products->restoreFromSale($product, $sale, $by);
+        }
+        AuditLog::record('sale.voided', $sale, "Venta anulada: {$sale->quantity} × {$sale->concept} (\$".number_format($sale->total, 0, ',', '.').") · {$reason}");
+
+        return $sale;
     }
 }

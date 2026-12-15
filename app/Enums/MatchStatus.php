@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-
 enum MatchStatus: string
 {
     use EnumHelpers;

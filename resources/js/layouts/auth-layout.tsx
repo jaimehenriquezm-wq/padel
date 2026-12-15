@@ -2,7 +2,7 @@ import { ClubLogo, PadeleaMark } from '@/components/padel/club-logo';
 import { FlashToaster } from '@/components/padel/flash-toaster';
 import type { SharedData } from '@/types';
 import { Head, usePage } from '@inertiajs/react';
-import { CalendarCheck, Trophy, Wallet } from 'lucide-react';
+import { CalendarCheck, ListOrdered, Trophy, Wallet } from 'lucide-react';
 
 /**
  * El enlace a la portada es un <a> normal: con subdominios puede llevar a otro host (padelea.cl),
@@ -14,6 +14,8 @@ import { CalendarCheck, Trophy, Wallet } from 'lucide-react';
 export default function AuthLayout({ children, title, description }: { children: React.ReactNode; title: string; description?: React.ReactNode }) {
     const { club } = usePage<SharedData>().props;
     const homeHref = club ? route('club.home', { club: club.slug }) : route('home');
+    // Un club «Solo torneos» no tiene reservas: el panel habla de torneos y ranking.
+    const bookings = !club || club.edition === 'full';
     const style = club?.color ? ({ '--club': club.color } as React.CSSProperties) : undefined;
 
     const brand = club ? (
@@ -26,7 +28,7 @@ export default function AuthLayout({ children, title, description }: { children:
     );
 
     return (
-        <div className="flex min-h-svh bg-background" style={style}>
+        <div className="bg-background flex min-h-svh" style={style}>
             <Head title={title} />
 
             {/* Panel de marca */}
@@ -38,9 +40,13 @@ export default function AuthLayout({ children, title, description }: { children:
 
                 <div className="relative z-10 max-w-md">
                     <h2 className="font-display text-4xl leading-[1.1] font-extrabold xl:text-5xl">
-                        {club ? (
+                        {club && bookings ? (
                             <>
                                 Tu cancha te <span className="text-ball">espera</span>.
+                            </>
+                        ) : club ? (
+                            <>
+                                Tus torneos, <span className="text-ball">en vivo</span>.
                             </>
                         ) : (
                             <>
@@ -49,10 +55,18 @@ export default function AuthLayout({ children, title, description }: { children:
                         )}
                     </h2>
                     <p className="mt-4 text-base text-white/70">
-                        {club ? 'Reserva en segundos, sigue tus torneos en vivo y revisa tu historial desde un solo lugar.' : 'Reservas, torneos, caja y reportes en una sola plataforma pensada para clubes de Chile.'}
+                        {club
+                            ? bookings
+                                ? 'Reserva en segundos, sigue tus torneos en vivo y revisa tu historial desde un solo lugar.'
+                                : 'Inscríbete en los torneos, sigue los partidos en vivo y revisa tu ranking desde un solo lugar.'
+                            : 'Reservas, torneos, caja y reportes en una sola plataforma pensada para clubes de Chile.'}
                     </p>
                     <ul className="mt-8 space-y-3 text-sm text-white/85">
-                        <Feature icon={CalendarCheck}>Reservas en línea las 24 horas</Feature>
+                        {bookings ? (
+                            <Feature icon={CalendarCheck}>Reservas en línea las 24 horas</Feature>
+                        ) : (
+                            <Feature icon={ListOrdered}>Ranking del club actualizado</Feature>
+                        )}
                         <Feature icon={Trophy}>Torneos con llaves y resultados en vivo</Feature>
                         {!club && <Feature icon={Wallet}>Caja, rendiciones y reportes por cancha</Feature>}
                     </ul>
@@ -79,7 +93,7 @@ export default function AuthLayout({ children, title, description }: { children:
                     <div className="w-full max-w-sm">
                         <div className="mb-8">
                             <h1 className="font-display text-3xl font-bold">{title}</h1>
-                            {description && <p className="mt-2 text-sm text-muted-foreground">{description}</p>}
+                            {description && <p className="text-muted-foreground mt-2 text-sm">{description}</p>}
                         </div>
                         {children}
                     </div>
@@ -93,7 +107,7 @@ export default function AuthLayout({ children, title, description }: { children:
 function Feature({ icon: Icon, children }: { icon: React.ComponentType<{ className?: string }>; children: React.ReactNode }) {
     return (
         <li className="flex items-center gap-3">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-white/10 text-ball">
+            <span className="text-ball flex size-8 items-center justify-center rounded-lg bg-white/10">
                 <Icon className="size-4" />
             </span>
             {children}
@@ -104,7 +118,14 @@ function Feature({ icon: Icon, children }: { icon: React.ComponentType<{ classNa
 /** Líneas de cancha vistas desde arriba, de fondo. */
 function CourtLines() {
     return (
-        <svg viewBox="0 0 200 400" className="pointer-events-none absolute -right-24 -bottom-20 h-[115%] rotate-12 text-white/[0.07]" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+        <svg
+            viewBox="0 0 200 400"
+            className="pointer-events-none absolute -right-24 -bottom-20 h-[115%] rotate-12 text-white/[0.07]"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            aria-hidden
+        >
             <rect x="10" y="10" width="180" height="380" rx="4" />
             <line x1="10" y1="200" x2="190" y2="200" strokeWidth="3" />
             <line x1="10" y1="70" x2="190" y2="70" />

@@ -63,17 +63,25 @@ export default function Profiles({ profiles, catalog, mine }: Props) {
                                 type="button"
                                 onClick={() => pick(p.id)}
                                 className={cn(
-                                    'w-full rounded-2xl border bg-card p-4 text-left transition',
-                                    active ? 'border-primary ring-2 ring-primary/20' : 'hover:border-primary/40',
+                                    'bg-card w-full rounded-2xl border p-4 text-left transition',
+                                    active ? 'border-primary ring-primary/20 ring-2' : 'hover:border-primary/40',
                                 )}
                             >
                                 <div className="flex items-center gap-2">
-                                    {p.is_locked ? <Lock className="size-4 text-muted-foreground" /> : <KeyRound className="size-4 text-muted-foreground" />}
+                                    {p.is_locked ? (
+                                        <Lock className="text-muted-foreground size-4" />
+                                    ) : (
+                                        <KeyRound className="text-muted-foreground size-4" />
+                                    )}
                                     <span className="font-semibold">{p.name}</span>
-                                    {p.is_system && <span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground uppercase">Base</span>}
+                                    {p.is_system && (
+                                        <span className="bg-muted text-muted-foreground ml-auto rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase">
+                                            Base
+                                        </span>
+                                    )}
                                 </div>
-                                {p.description && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{p.description}</p>}
-                                <div className="mt-3 flex items-center gap-3 text-xs text-muted-foreground">
+                                {p.description && <p className="text-muted-foreground mt-1 line-clamp-2 text-xs">{p.description}</p>}
+                                <div className="text-muted-foreground mt-3 flex items-center gap-3 text-xs">
                                     <span className="tabular">
                                         {count} de {total} permisos
                                     </span>
@@ -81,8 +89,8 @@ export default function Profiles({ profiles, catalog, mine }: Props) {
                                         <Users className="size-3.5" /> {p.members.length}
                                     </span>
                                 </div>
-                                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-                                    <div className="h-full rounded-full bg-primary/70" style={{ width: `${(count / total) * 100}%` }} />
+                                <div className="bg-muted mt-2 h-1.5 overflow-hidden rounded-full">
+                                    <div className="bg-primary/70 h-full rounded-full" style={{ width: `${(count / total) * 100}%` }} />
                                 </div>
                             </button>
                         );
@@ -164,14 +172,16 @@ function ProfileEditor({
 
     const toggleGroup = (g: Group, on: boolean) => {
         const set = new Set(form.data.permissions);
-        g.permissions.filter((p) => mine.includes(p.value)).forEach((p) => {
-            if (on) {
-                set.add(p.value);
-                p.requires.forEach((r) => set.add(r));
-            } else {
-                set.delete(p.value);
-            }
-        });
+        g.permissions
+            .filter((p) => mine.includes(p.value))
+            .forEach((p) => {
+                if (on) {
+                    set.add(p.value);
+                    p.requires.forEach((r) => set.add(r));
+                } else {
+                    set.delete(p.value);
+                }
+            });
         if (!on) all.filter((p) => p.requires.some((r) => !set.has(r))).forEach((p) => set.delete(p.value));
         form.setData('permissions', [...set]);
     };
@@ -186,11 +196,13 @@ function ProfileEditor({
     const sensitiveOn = all.filter((p) => p.sensitive && has(p.value)).length;
 
     return (
-        <form onSubmit={save} className="min-w-0 rounded-2xl border bg-card">
+        <form onSubmit={save} className="bg-card min-w-0 rounded-2xl border">
             <div className="border-b p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                        <div className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{profile ? 'Editar perfil' : 'Nuevo perfil'}</div>
+                        <div className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+                            {profile ? 'Editar perfil' : 'Nuevo perfil'}
+                        </div>
                         <h2 className="font-display text-xl font-bold">{form.data.name || 'Sin nombre'}</h2>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -224,15 +236,29 @@ function ProfileEditor({
                 {locked ? (
                     <div className="mt-4 flex gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
                         <ShieldCheck className="mt-0.5 size-4 shrink-0" />
-                        <p>El perfil Dueño tiene todos los permisos y no se puede modificar. Así el club nunca queda sin alguien que pueda administrarlo.</p>
+                        <p>
+                            El perfil Dueño tiene todos los permisos y no se puede modificar. Así el club nunca queda sin alguien que pueda
+                            administrarlo.
+                        </p>
                     </div>
                 ) : (
                     <div className="mt-4 grid gap-4 sm:grid-cols-2">
                         <Field label="Nombre" error={form.errors.name}>
-                            <Input value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} placeholder="Ej.: Recepción fin de semana" maxLength={60} autoFocus={!profile} />
+                            <Input
+                                value={form.data.name}
+                                onChange={(e) => form.setData('name', e.target.value)}
+                                placeholder="Ej.: Recepción fin de semana"
+                                maxLength={60}
+                                autoFocus={!profile}
+                            />
                         </Field>
                         <Field label="Descripción" error={form.errors.description}>
-                            <Input value={form.data.description} onChange={(e) => form.setData('description', e.target.value)} placeholder="Para qué sirve este perfil" maxLength={255} />
+                            <Input
+                                value={form.data.description}
+                                onChange={(e) => form.setData('description', e.target.value)}
+                                placeholder="Para qué sirve este perfil"
+                                maxLength={255}
+                            />
                         </Field>
                     </div>
                 )}
@@ -244,7 +270,11 @@ function ProfileEditor({
                             <span className="text-muted-foreground italic">nadie todavía</span>
                         ) : (
                             profile.members.map((m) => (
-                                <Link key={m.id} href={route('admin.members.show', m.id)} className="inline-flex items-center gap-1.5 rounded-full border py-0.5 pr-2.5 pl-0.5 text-xs font-medium hover:border-primary/50">
+                                <Link
+                                    key={m.id}
+                                    href={route('admin.members.show', m.id)}
+                                    className="hover:border-primary/50 inline-flex items-center gap-1.5 rounded-full border py-0.5 pr-2.5 pl-0.5 text-xs font-medium"
+                                >
                                     <Avatar id={m.id} name={m.name} className="size-5 text-[9px]" />
                                     {m.name}
                                 </Link>
@@ -263,7 +293,11 @@ function ProfileEditor({
                             <div className="mb-3 flex items-center justify-between gap-3">
                                 <h3 className="text-sm font-semibold">{g.group}</h3>
                                 {!locked && grantable.length > 1 && (
-                                    <button type="button" className="text-xs font-semibold text-primary hover:underline" onClick={() => toggleGroup(g, !allOn)}>
+                                    <button
+                                        type="button"
+                                        className="text-primary text-xs font-semibold hover:underline"
+                                        onClick={() => toggleGroup(g, !allOn)}
+                                    >
                                         {allOn ? 'Quitar todos' : 'Marcar todos'}
                                     </button>
                                 )}
@@ -301,15 +335,15 @@ function ProfileEditor({
             </div>
 
             {!locked && (
-                <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border-t bg-card/95 p-4 backdrop-blur">
-                    <div className="text-sm text-muted-foreground">
-                        <span className="tabular font-semibold text-foreground">{form.data.permissions.length}</span> permisos
+                <div className="bg-card/95 sticky bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border-t p-4 backdrop-blur">
+                    <div className="text-muted-foreground text-sm">
+                        <span className="tabular text-foreground font-semibold">{form.data.permissions.length}</span> permisos
                         {sensitiveOn > 0 && (
                             <span className="ml-2 text-amber-700 dark:text-amber-400">
                                 · {sensitiveOn} {sensitiveOn === 1 ? 'sensible' : 'sensibles'}
                             </span>
                         )}
-                        {form.errors.permissions && <span className="ml-2 text-destructive">{form.errors.permissions}</span>}
+                        {form.errors.permissions && <span className="text-destructive ml-2">{form.errors.permissions}</span>}
                     </div>
                     <div className="flex gap-2">
                         {onCancel && (

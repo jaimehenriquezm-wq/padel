@@ -65,7 +65,14 @@ export function NewMemberDialog({
                                 : 'Si el correo o el RUT ya existen en Padelea, lo sumamos al club con su cuenta actual.'}
                         </DialogDescription>
                     </DialogHeader>
-                    <MemberFields data={form.data} setData={form.setData} errors={form.errors} roles={roles} canManageRoles={canManageRoles} assignable={assignable} />
+                    <MemberFields
+                        data={form.data}
+                        setData={form.setData}
+                        errors={form.errors}
+                        roles={roles}
+                        canManageRoles={canManageRoles}
+                        assignable={assignable}
+                    />
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                             Cancelar

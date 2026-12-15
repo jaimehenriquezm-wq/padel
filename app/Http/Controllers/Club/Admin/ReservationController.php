@@ -22,9 +22,12 @@ use App\Services\PricingService;
 use App\Services\ReservationService;
 use App\Support\CurrentClub;
 use App\Support\Present;
+use App\Support\SafeDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 use Inertia\Inertia;
 
 class ReservationController extends Controller
@@ -35,14 +38,21 @@ class ReservationController extends Controller
     public function grid(Request $request, ClubSchedule $schedule)
     {
         $club = $this->current->get();
-        $date = CarbonImmutable::parse($request->query('fecha', today()->toDateString()));
+        $date = SafeDate::parse($request->query('fecha'));
         $hours = $schedule->hoursFor($club, $date);
+        // La jornada incluye la madrugada siguiente si el club cierra después de medianoche.
+        [$from, $to] = $schedule->dayRange($club, $date);
         $courts = Court::active()->ordered()->get();
 
         $reservations = Reservation::with(['court', 'user', 'coach', 'participants', 'creator'])
-            ->whereDate('starts_at', $date)->whereNotIn('status', ['cancelled', 'late_cancelled'])
+            ->where('starts_at', '>=', $from)->where('starts_at', '<', $to)
+            ->whereNotIn('status', ['cancelled', 'late_cancelled'])
             ->orderBy('starts_at')->get();
-        $blocks = CourtBlock::whereDate('starts_at', '<=', $date)->whereDate('ends_at', '>=', $date)->get();
+        $blocks = CourtBlock::where('starts_at', '<', $to)->where('ends_at', '>', $from)->get();
+
+        // Canchas inactivas o en mantención que igual tienen reservas ese día: se muestran marcadas para no perderlas.
+        $extraIds = $reservations->pluck('court_id')->unique()->diff($courts->pluck('id'));
+        $extra = $extraIds->isEmpty() ? collect() : Court::withTrashed()->whereIn('id', $extraIds)->ordered()->get();
 
         return Inertia::render('admin/reservations/grid', [
             'date' => $date->toDateString(),
@@ -51,8 +61,11 @@ class ReservationController extends Controller
             'open' => $hours ? $hours[0]->format('H:i') : null,
             'close' => $hours ? $hours[1]->format('H:i') : null,
             'slot_minutes' => (int) $club->setting('slot_minutes'),
-            'courts' => $courts->map(fn ($c) => Present::court($c)),
-            'reservations' => $reservations->map(fn ($r) => Present::reservation($r)),
+            'courts' => $courts->map(fn ($c) => Present::court($c) + ['off' => false])
+                ->concat($extra->map(fn ($c) => Present::court($c) + ['off' => true]))->values(),
+            'reservations' => $reservations->map(fn ($r) => Present::reservation($r) + [
+                'off_hours' => ! $hours || $r->starts_at->lt($hours[0]) || $r->ends_at->gt($hours[1]),
+            ]),
             'blocks' => $blocks->map(fn ($b) => Present::block($b)),
             'coaches' => $club->usersWithRole(Role::Coach)->orderBy('name')->get(['users.id', 'users.name']),
             'summary' => [
@@ -60,7 +73,7 @@ class ReservationController extends Controller
                 'billed' => (int) $reservations->sum(fn ($r) => $r->amountDue()),
                 'paid' => (int) $reservations->sum('paid'),
             ],
-            'methods' => collect(PaymentMethod::cases())->reject(fn ($m) => $m === PaymentMethod::Flow)->map(fn ($m) => ['value' => $m->value, 'label' => $m->getLabel()])->values(),
+            'methods' => $this->methods(),
         ]);
     }
 
@@ -69,13 +82,15 @@ class ReservationController extends Controller
         $q = Reservation::with(['court', 'user', 'coach', 'creator', 'participants'])
             ->when($request->boolean('por_armar'), fn ($q) => $q->whereIn('type', ['normal', 'fixed'])->whereIn('status', ['pending', 'confirmed'])
                 ->where('starts_at', '>=', now())->has('participants', '<', (int) $this->current->get()->setting('players_per_court', 4)))
-            ->when($request->query('desde'), fn ($q, $d) => $q->whereDate('starts_at', '>=', $d))
-            ->when($request->query('hasta'), fn ($q, $d) => $q->whereDate('starts_at', '<=', $d))
+            ->when(SafeDate::orNull($request->query('desde')), fn ($q, $d) => $q->where('starts_at', '>=', $d->startOfDay()))
+            ->when(SafeDate::orNull($request->query('hasta')), fn ($q, $d) => $q->where('starts_at', '<=', $d->endOfDay()))
             ->when($request->query('estado'), fn ($q, $s) => $q->where('status', $s))
             ->when($request->query('cancha'), fn ($q, $c) => $q->where('court_id', $c))
             ->when($request->query('buscar'), fn ($q, $s) => $q->where(fn ($w) => $w->where('guest_name', 'like', "%$s%")
                 ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%$s%")->orWhere('phone', 'like', "%$s%"))))
-            ->when($request->boolean('con_saldo'), fn ($q) => $q->whereIn('status', Reservation::BILLABLE_STATUSES)->whereColumn('paid', '<', 'total'))
+            // Con saldo: lo cobrable según el estado (una cancelación tardía debe su cargo, no el total).
+            ->when($request->boolean('con_saldo'), fn ($q) => $q->whereIn('status', Reservation::BILLABLE_STATUSES)
+                ->whereRaw('paid < (case when status = ? then cancellation_charge else total end)', [ReservationStatus::LateCancelled->value]))
             ->orderByDesc('starts_at');
 
         return Inertia::render('admin/reservations/index', [
@@ -83,6 +98,9 @@ class ReservationController extends Controller
             'filters' => $request->only(['desde', 'hasta', 'estado', 'cancha', 'buscar', 'con_saldo', 'por_armar']),
             'courts' => Court::ordered()->get(['id', 'name']),
             'statuses' => ReservationStatus::optionList(),
+            // Para abrir el detalle de una reserva sin pasar por la grilla.
+            'sheet_courts' => Court::active()->ordered()->get()->map(fn ($c) => Present::court($c)),
+            'methods' => $this->methods(),
         ]);
     }
 
@@ -90,6 +108,7 @@ class ReservationController extends Controller
     {
         $court = Court::findOrFail($request->integer('court_id'));
         $user = $request->integer('user_id') ? User::find($request->integer('user_id')) : null;
+        $request->validate(['starts_at' => ['required', 'date'], 'minutes' => ['nullable', 'integer', 'min:30', 'max:300']]);
         $start = CarbonImmutable::parse($request->query('starts_at'));
         $minutes = $request->integer('minutes', 90);
         $q = $pricing->quote($court, $start, $minutes, $user);
@@ -111,44 +130,63 @@ class ReservationController extends Controller
             'slots' => Present::slots($reservation),
             'can' => [
                 'manage' => request()->user()->hasPermission(Permission::ReservationsManage),
+                'cancel' => request()->user()->hasPermission(Permission::ReservationsCancel),
                 'discount' => request()->user()->hasPermission(Permission::ReservationsDiscount),
                 'collect' => request()->user()->hasPermission(Permission::PaymentsCollect),
             ],
+            // Sin caja abierta, un cobro en efectivo queda fuera de los cierres hasta que se abra la caja hoy.
+            'register_open' => app(PaymentService::class)->openRegister($reservation->club_id) !== null,
         ]);
     }
 
     public function store(Request $request)
     {
+        $member = $this->member();
         $data = $request->validate([
             'court_id' => ['required', 'integer'],
             'starts_at' => ['required', 'date'],
             'minutes' => ['required', 'integer', 'min:30', 'max:300'],
-            'user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'user_id' => ['nullable', 'integer', $member],
             'guest_name' => ['nullable', 'string', 'max:120'],
             'guest_phone' => ['nullable', 'string', 'max:30'],
             'type' => ['nullable', Rule::enum(ReservationType::class)],
-            'coach_id' => ['nullable', 'integer', 'exists:users,id'],
+            'coach_id' => ['nullable', 'integer', $member],
             'participants' => ['array', 'max:5'],
-            'participants.*.user_id' => ['nullable', 'integer'],
+            'participants.*.user_id' => ['nullable', 'integer', $member],
             'participants.*.name' => ['nullable', 'string', 'max:120'],
             'discount' => ['nullable', 'integer', 'min:0'],
             'discount_reason' => ['nullable', 'string', 'max:255'],
             'price' => ['nullable', 'integer', 'min:0'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'pay_amount' => ['nullable', 'integer', 'min:0'],
-            'pay_method' => ['nullable', Rule::enum(PaymentMethod::class)],
-        ]);
-        if ((! empty($data['discount']) || isset($data['price'])) && ! $request->user()->hasPermission(Permission::ReservationsDiscount)) {
+            'pay_method' => ['nullable', 'required_with:pay_amount', Rule::enum(PaymentMethod::class)],
+        ], ['user_id.exists' => 'El jugador no pertenece al club.', 'coach_id.exists' => 'El profesor no pertenece al club.',
+            'participants.*.user_id.exists' => 'Uno de los jugadores no pertenece al club.']);
+        $user = $request->user();
+        $club = $this->current->get();
+        if ((! empty($data['discount']) || isset($data['price'])) && ! $user->hasPermission(Permission::ReservationsDiscount)) {
             throw new BusinessRuleException('Tu perfil no permite aplicar descuentos ni cambiar el precio de la reserva.');
         }
+        $pay = ! empty($data['pay_amount']);
+        if ($pay && ! $user->hasPermission(Permission::PaymentsCollect)) {
+            throw new BusinessRuleException('Tu perfil no permite cobrar. Crea la reserva sin cobro y pide a quien cobra que registre el pago.');
+        }
         if (! empty($data['coach_id'])) {
+            if (! User::find($data['coach_id'])?->hasRole(Role::Coach, $club)) {
+                throw new BusinessRuleException('La persona elegida no es profesor del club.');
+            }
             $data['type'] = ReservationType::ClassSession->value;
         }
-        $reservation = $this->service->create($this->current->get(), $data, $request->user());
 
-        if (! empty($data['pay_amount']) && ! empty($data['pay_method'])) {
-            app(PaymentService::class)->register($reservation, (int) $data['pay_amount'], $data['pay_method'], $request->user());
-        }
+        // Reserva y cobro van juntos: si el cobro no procede (por ejemplo, supera el total), no queda la reserva a medias.
+        $reservation = DB::transaction(function () use ($club, $data, $user, $pay) {
+            $reservation = $this->service->create($club, $data, $user);
+            if ($pay) {
+                app(PaymentService::class)->register($reservation, (int) $data['pay_amount'], $data['pay_method'], $user);
+            }
+
+            return $reservation;
+        });
         if ($reservation->user?->email) {
             rescue(fn () => $reservation->user->notify(new ReservationNotification($reservation)), report: true);
         }
@@ -158,15 +196,21 @@ class ReservationController extends Controller
 
     public function move(Request $request, Reservation $reservation)
     {
-        $data = $request->validate(['court_id' => ['required', 'integer'], 'starts_at' => ['required', 'date'], 'minutes' => ['nullable', 'integer', 'min:30']]);
-        $this->service->move($reservation, $data['court_id'], $data['starts_at'], $data['minutes'] ?? null, $request->user());
+        $data = $request->validate(['court_id' => ['required', 'integer'], 'starts_at' => ['required', 'date'], 'minutes' => ['nullable', 'integer', 'min:30', 'max:300']]);
+        $before = $reservation->total;
+        $moved = $this->service->move($reservation, $data['court_id'], $data['starts_at'], $data['minutes'] ?? null, $request->user());
 
-        return back()->with('success', 'Reserva movida.');
+        return back()->with('success', $moved->total !== $before
+            ? 'Reserva movida. Nuevo valor: $'.number_format($moved->total, 0, ',', '.').'.'
+            : 'Reserva movida.');
     }
 
     public function cancel(Request $request, Reservation $reservation)
     {
         $data = $request->validate(['reason' => ['nullable', 'string', 'max:255'], 'waive' => ['boolean']]);
+        if (! empty($data['waive']) && ! $request->user()->hasPermission(Permission::ReservationsDiscount)) {
+            throw new BusinessRuleException('Tu perfil no permite perdonar el cargo por cancelación tardía.');
+        }
         $this->service->cancel($reservation, $data['reason'] ?? null, (bool) ($data['waive'] ?? false), $request->user());
         if ($reservation->user?->email) {
             rescue(fn () => $reservation->user->notify(new ReservationNotification($reservation, 'cancelled')), report: true);
@@ -183,7 +227,7 @@ class ReservationController extends Controller
         match ($data['status']) {
             'played' => $this->service->markPlayed($reservation),
             'no_show' => $this->service->markNoShow($reservation, $request->user()),
-            'confirmed' => $reservation->update(['status' => ReservationStatus::Confirmed]),
+            'confirmed' => $this->service->markConfirmed($reservation),
         };
 
         return back()->with('success', 'Estado actualizado.');
@@ -207,10 +251,10 @@ class ReservationController extends Controller
     public function setPlayer(Request $request, Reservation $reservation, int $slot)
     {
         $data = $request->validate([
-            'user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'user_id' => ['nullable', 'integer', $this->member()],
             'name' => ['nullable', 'string', 'max:120'],
             'phone' => ['nullable', 'string', 'max:30'],
-        ]);
+        ], ['user_id.exists' => 'El jugador no pertenece al club.']);
         $p = $this->players->setPlayer($reservation, $slot, $data, $request->user());
 
         return back()->with('success', "{$p->displayName()} queda como jugador {$slot}.");
@@ -240,18 +284,22 @@ class ReservationController extends Controller
             'minutes' => ['required', 'integer', 'min:30'],
             'starts_on' => ['required', 'date'],
             'ends_on' => ['required', 'date', 'after_or_equal:starts_on'],
-            'user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'user_id' => ['nullable', 'integer', $this->member()],
             'guest_name' => ['nullable', 'string', 'max:120'],
             'price' => ['nullable', 'integer', 'min:0'],
             'notes' => ['nullable', 'string', 'max:255'],
-        ]);
+        ], ['user_id.exists' => 'El jugador no pertenece al club.']);
+        if (empty($data['user_id']) && blank($data['guest_name'] ?? null)) {
+            throw new BusinessRuleException('Indica el jugador titular o el nombre del invitado.');
+        }
         if (isset($data['price']) && ! $request->user()->hasPermission(Permission::ReservationsDiscount)) {
             throw new BusinessRuleException('Tu perfil no permite fijar un precio especial para el turno fijo.');
         }
         $result = $this->service->createSeries($this->current->get(), $data, $request->user());
         $msg = "Turno fijo creado: {$result['created']} reservas.";
         if ($result['skipped']) {
-            $msg .= ' Se saltaron '.count($result['skipped']).' fechas con choque.';
+            $dates = array_map(fn ($s) => explode(':', $s, 2)[0], $result['skipped']);
+            $msg .= ' Se saltaron '.count($dates).' '.(count($dates) === 1 ? 'fecha ocupada' : 'fechas ocupadas').': '.implode(', ', $dates).'.';
         }
 
         return back()->with('success', $msg);
@@ -262,5 +310,16 @@ class ReservationController extends Controller
         $n = $this->service->cancelSeries($series);
 
         return back()->with('success', "Turno fijo terminado; se cancelaron {$n} reservas futuras.");
+    }
+
+    /** Regla de validación: el usuario debe pertenecer al club actual. */
+    protected function member(): Exists
+    {
+        return Rule::exists('club_user', 'user_id')->where('club_id', $this->current->id());
+    }
+
+    protected function methods()
+    {
+        return collect(PaymentMethod::cases())->reject(fn ($m) => $m === PaymentMethod::Flow)->map(fn ($m) => ['value' => $m->value, 'label' => $m->getLabel()])->values();
     }
 }

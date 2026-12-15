@@ -84,10 +84,26 @@ class Tournament extends Model
         return $this->cover_path ? Storage::disk('public')->url($this->cover_path) : null;
     }
 
+    /**
+     * Inscripción en línea abierta: el torneo recibe inscripciones (o ya se juega alguna categoría),
+     * no pasó la fecha de cierre y queda al menos una categoría sin sortear.
+     * Cada categoría, además, se cierra al sortearse (TournamentCategory::registrationOpen).
+     */
     public function registrationOpen(): bool
     {
-        return $this->status === TournamentStatus::Registration
-            && ($this->registration_closes_at === null || $this->registration_closes_at->isFuture());
+        return in_array($this->status, [TournamentStatus::Registration, TournamentStatus::InProgress], true)
+            && ($this->registration_closes_at === null || $this->registration_closes_at->isFuture())
+            && TournamentCategory::withoutGlobalScopes()->where('tournament_id', $this->id)
+                ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('tournament_matches')
+                    ->whereColumn('tournament_matches.tournament_category_id', 'tournament_categories.id'))
+                ->exists();
+    }
+
+    /** Visible para el visitante: público y no en borrador; el personal con tournaments.view puede previsualizarlo. */
+    public function visibleTo(?User $user): bool
+    {
+        return ($this->is_public && $this->status !== TournamentStatus::Draft)
+            || (bool) $user?->hasPermission('tournaments.view', $this->club_id);
     }
 
     public function dateRange(): string

@@ -13,9 +13,19 @@ export interface IndividualRow {
     position: number;
 }
 
+/** Pago vigente de una inscripción (para reembolsarlo desde la fila). */
+export interface RegistrationPayment {
+    id: number;
+    amount: number;
+    method: string | null;
+    at: string;
+}
+
+export type AdminRegistration = Registration & { payments: RegistrationPayment[] };
+
 /** Categoría tal como la entrega Admin\TournamentController@show. */
 export interface CategoryData extends Category {
-    registrations: Registration[];
+    registrations: AdminRegistration[];
     groups: { id: number; name: string; standings: StandingRow[] }[];
     individual: IndividualRow[];
     matches: Match[];

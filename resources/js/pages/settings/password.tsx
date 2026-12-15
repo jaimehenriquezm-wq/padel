@@ -78,7 +78,13 @@ export default function Password() {
                             {processing && <LoaderCircle className="size-4 animate-spin" />}
                             Guardar contraseña
                         </Button>
-                        <Transition show={recentlySuccessful} enter="transition ease-in-out" enterFrom="opacity-0" leave="transition ease-in-out" leaveTo="opacity-0">
+                        <Transition
+                            show={recentlySuccessful}
+                            enter="transition ease-in-out"
+                            enterFrom="opacity-0"
+                            leave="transition ease-in-out"
+                            leaveTo="opacity-0"
+                        >
                             <p className="flex items-center gap-1 text-sm text-emerald-600">
                                 <Check className="size-4" /> Contraseña actualizada
                             </p>

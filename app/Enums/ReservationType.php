@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-
 enum ReservationType: string
 {
     use EnumHelpers;

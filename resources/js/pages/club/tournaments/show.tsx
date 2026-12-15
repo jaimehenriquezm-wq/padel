@@ -13,10 +13,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import ClubLayout from '@/layouts/club-layout';
+import { useAuthLinks } from '@/lib/auth-links';
 import { clp, dateLabel } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Category, Match, SharedData, StandingRow, Tournament } from '@/types';
-import { Link, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
     CalendarClock,
@@ -25,6 +26,7 @@ import {
     ChevronDown,
     Clock,
     Gift,
+    Hourglass,
     ListOrdered,
     MapPin,
     ScrollText,
@@ -36,7 +38,6 @@ import {
     Users,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useAuthLinks } from '@/lib/auth-links';
 
 export type IndividualRow = {
     user_id: number;
@@ -60,10 +61,11 @@ export type CategoryData = Omit<Category, 'rounds'> & {
     consolation: Match[];
     rounds: { round: number; matches: Match[] }[];
     individual: IndividualRow[];
-    my_registration: { name: string; status: string; balance: number } | null;
+    registration_open: boolean;
+    my_registration: { id: number; name: string; status: string; balance: number; waitlist: boolean; can_cancel: boolean } | null;
 };
 
-export type ScheduleMatch = Match & { category: string | null };
+export type ScheduleMatch = Match & { category: string | null; category_id: number };
 
 interface Props {
     tournament: Tournament;
@@ -87,12 +89,14 @@ export default function TournamentShow({ tournament, categories, schedule, live_
         if (live_count > 0 && schedule.length > 0) return SCHEDULE;
         return categories[0] ? String(categories[0].id) : SCHEDULE;
     });
-    const current = categories.find((c) => String(c.id) === tab);
+    const showSchedule = tab === SCHEDULE && schedule.length > 0;
+    // Si la pestaña de programación quedó vacía, se vuelve a la primera categoría (o al aviso de «sin categorías»).
+    const current = categories.find((c) => String(c.id) === tab) ?? (showSchedule ? undefined : categories[0]);
     const pct = progress.total > 0 ? Math.round((progress.played / progress.total) * 100) : 0;
     const liveByCategory = useMemo(() => {
-        const map: Record<string, number> = {};
+        const map: Record<number, number> = {};
         schedule.forEach((m) => {
-            if (m.status.value === 'in_play' && m.category) map[m.category] = (map[m.category] ?? 0) + 1;
+            if (m.status.value === 'in_play') map[m.category_id] = (map[m.category_id] ?? 0) + 1;
         });
         return map;
     }, [schedule]);
@@ -186,8 +190,8 @@ export default function TournamentShow({ tournament, categories, schedule, live_
             <div className="bg-background/90 sticky top-16 z-20 -mx-4 -mt-8 mb-6 border-b px-4 py-3 backdrop-blur-md">
                 <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4">
                     {categories.map((c) => {
-                        const active = tab === String(c.id);
-                        const live = liveByCategory[c.name] ?? 0;
+                        const active = current?.id === c.id && !showSchedule;
+                        const live = liveByCategory[c.id] ?? 0;
                         return (
                             <button
                                 key={c.id}
@@ -218,7 +222,7 @@ export default function TournamentShow({ tournament, categories, schedule, live_
                 </div>
             </div>
 
-            {tab === SCHEDULE ? (
+            {showSchedule ? (
                 <ScheduleView schedule={schedule} slug={tournament.slug} />
             ) : current ? (
                 <CategoryView key={current.id} cat={current} tournament={tournament} />
@@ -279,7 +283,7 @@ function CategoryView({ cat, tournament }: { cat: CategoryData; tournament: Tour
                 </div>
             </div>
 
-            {tournament.registration_open && <RegistrationPanel cat={cat} tournament={tournament} loggedIn={!!auth.user} />}
+            {(cat.registration_open || cat.my_registration) && <RegistrationPanel cat={cat} tournament={tournament} loggedIn={!!auth.user} />}
 
             {!hasDraw && (
                 <EmptyState
@@ -478,7 +482,7 @@ function RegistrationPanel({ cat, tournament, loggedIn }: { cat: CategoryData; t
             <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 font-bold">
-                        <Ticket className="text-club size-5" /> Inscripciones abiertas
+                        <Ticket className="text-club size-5" /> {cat.registration_open ? 'Inscripciones abiertas' : 'Inscripciones cerradas'}
                     </div>
                     <div className="mt-2 max-w-sm">
                         <div className="text-muted-foreground mb-1 flex justify-between text-xs">
@@ -495,18 +499,23 @@ function RegistrationPanel({ cat, tournament, loggedIn }: { cat: CategoryData; t
                 </div>
                 {cat.my_registration ? (
                     <div className="bg-card ring-club/20 flex items-start gap-3 rounded-xl p-3 shadow-xs ring-1">
-                        <CheckCircle2 className="text-club mt-0.5 size-5 shrink-0" />
+                        {cat.my_registration.waitlist ? (
+                            <Hourglass className="mt-0.5 size-5 shrink-0 text-amber-600" />
+                        ) : (
+                            <CheckCircle2 className="text-club mt-0.5 size-5 shrink-0" />
+                        )}
                         <div className="text-sm">
-                            <div className="font-bold">Ya estás inscrito</div>
+                            <div className="font-bold">{cat.my_registration.waitlist ? 'Estás en lista de espera' : 'Ya estás inscrito'}</div>
                             <div className="text-muted-foreground">
                                 {cat.my_registration.name} · {cat.my_registration.status}
                             </div>
-                            {cat.my_registration.balance > 0 && (
+                            {cat.my_registration.balance > 0 && !cat.my_registration.waitlist && (
                                 <div className="mt-0.5 font-semibold text-amber-600">Por pagar en el club: {clp(cat.my_registration.balance)}</div>
                             )}
+                            {cat.my_registration.can_cancel && <CancelRegistration tournament={tournament} registrationId={cat.my_registration.id} />}
                         </div>
                     </div>
-                ) : loggedIn ? (
+                ) : !cat.registration_open ? null : loggedIn ? (
                     <Button size="lg" className="bg-club hover:bg-club/90 h-12 rounded-full px-6 font-bold text-white" onClick={() => setOpen(true)}>
                         <UserPlus className="size-5" /> {full ? 'Entrar a lista de espera' : 'Inscribirme'}
                     </Button>
@@ -523,8 +532,51 @@ function RegistrationPanel({ cat, tournament, loggedIn }: { cat: CategoryData; t
                     </div>
                 )}
             </div>
-            {loggedIn && !cat.my_registration && <RegisterDialog open={open} onOpenChange={setOpen} cat={cat} tournament={tournament} full={full} />}
+            {loggedIn && !cat.my_registration && cat.registration_open && (
+                <RegisterDialog open={open} onOpenChange={setOpen} cat={cat} tournament={tournament} full={full} />
+            )}
         </div>
+    );
+}
+
+function CancelRegistration({ tournament, registrationId }: { tournament: Tournament; registrationId: number }) {
+    const [open, setOpen] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const cancel = () => {
+        setBusy(true);
+        router.post(
+            route('club.tournaments.cancel', { tournament: tournament.slug, registration: registrationId }),
+            {},
+            { preserveScroll: true, onFinish: () => (setBusy(false), setOpen(false)) },
+        );
+    };
+    return (
+        <Dialog open={open} onOpenChange={setOpen}>
+            <button
+                type="button"
+                onClick={() => setOpen(true)}
+                className="text-muted-foreground hover:text-destructive mt-1.5 text-xs font-semibold underline"
+            >
+                Cancelar inscripción
+            </button>
+            <DialogContent className="sm:max-w-sm">
+                <DialogHeader>
+                    <DialogTitle>Cancelar inscripción</DialogTitle>
+                    <DialogDescription>
+                        Liberas tu cupo en {tournament.name}. Si cambias de opinión, puedes volver a inscribirte mientras sigan abiertas las
+                        inscripciones.
+                    </DialogDescription>
+                </DialogHeader>
+                <DialogFooter className="gap-2">
+                    <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                        Volver
+                    </Button>
+                    <Button type="button" variant="destructive" disabled={busy} onClick={cancel}>
+                        Cancelar inscripción
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
     );
 }
 

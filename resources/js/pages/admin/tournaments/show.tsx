@@ -31,6 +31,7 @@ import {
     Loader2,
     Pencil,
     Plus,
+    RefreshCw,
     Settings2,
     Swords,
     Trash2,
@@ -141,6 +142,17 @@ export default function TournamentShow(props: ShowProps) {
                                     className="border border-white/20 bg-white/10 text-white hover:bg-white/20"
                                 >
                                     <Flag /> Finalizar
+                                </ConfirmAction>
+                            )}
+                            {t.status.value === 'finished' && t.awards_ranking && (
+                                <ConfirmAction
+                                    title="Recalcular puntos de ranking"
+                                    description="Vuelve a asignar los puntos de este torneo según los resultados actuales. Úsalo si corregiste un resultado después de finalizarlo."
+                                    href={route('admin.tournaments.recalculate', { tournament: t.slug })}
+                                    confirmLabel="Recalcular puntos"
+                                    className="border border-white/20 bg-white/10 text-white hover:bg-white/20"
+                                >
+                                    <RefreshCw /> Recalcular puntos
                                 </ConfirmAction>
                             )}
                         </div>
@@ -373,9 +385,9 @@ function CategorySection({
                         method="delete"
                         title={`Eliminar ${c.full_name}`}
                         description={
-                            c.registrations.length
+                            c.registrations.some((r) => r.status.value !== 'withdrawn')
                                 ? 'Esta categoría tiene inscritos: retíralos antes de eliminarla.'
-                                : 'Se elimina la categoría. Esta acción no se puede deshacer.'
+                                : 'Se elimina la categoría, con sus inscripciones retiradas. Esta acción no se puede deshacer.'
                         }
                         href={route('admin.categories.destroy', { category: c.id })}
                         destructive

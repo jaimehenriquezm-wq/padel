@@ -7,7 +7,6 @@ use App\Enums\Permission;
 use App\Enums\Role;
 use App\Enums\SanctionScope;
 use App\Enums\Side;
-use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\ClubMembership;
@@ -27,6 +26,7 @@ use App\Support\Present;
 use App\Support\WhatsApp;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 /** Jugadores, socios, profesores y personal del club. */
@@ -104,10 +104,15 @@ class MemberController extends Controller
         $user = (! empty($data['email']) ? User::where('email', $data['email'])->first() : null)
             ?? (! empty($data['rut']) ? User::where('rut', $data['rut'])->first() : null);
         $isNew = ! $user;
+        // Una cuenta que ya existe en Padelea no se toca: solo se suma al club, sin mostrar sus datos personales.
+        $existing = $user && ! $user->membershipIn($club);
         if (! $user) {
             $user = User::create(collect($data)->only(['name', 'email', 'phone', 'rut', 'gender', 'birthdate', 'password'])->filter()->all());
         }
         $setup->addMember($club, $user, $roles, collect($data)->only(['category', 'side', 'is_member', 'member_until', 'notes'])->all());
+        $names = $this->profiles->roleOptions($club);
+        AuditLog::record('member.created', $user->membershipIn($club), "{$user->name} agregado al club como ".implode(', ', array_map(fn ($k) => $names[$k] ?? $k, $roles))
+            .($existing ? ' (ya tenía cuenta en Padelea)' : ''), ['roles' => array_values($roles)]);
         // Usuario nuevo sin clave: se le invita por correo a crearla.
         $invited = $isNew && $user->email && empty($data['password']);
         if ($invited) {
@@ -115,10 +120,16 @@ class MemberController extends Controller
         }
 
         if ($request->expectsJson() && ! $request->header('X-Inertia')) {
-            return response()->json(Present::userBrief($user));
+            return response()->json($existing
+                ? ['id' => $user->id, 'name' => $user->name, 'short' => $user->shortName(), 'phone' => null, 'email' => null, 'existing' => true]
+                : Present::userBrief($user));
         }
 
-        return back()->with('success', "{$user->name} quedó registrado en el club.".($invited ? ' Le enviamos un correo para crear su clave.' : ''));
+        return back()->with('success', match (true) {
+            $existing => "{$user->name} ya tenía cuenta en Padelea; la agregamos al club con esa cuenta.",
+            $invited => "{$user->name} quedó registrado en el club. Le enviamos un correo para crear su clave.",
+            default => "{$user->name} quedó registrado en el club.",
+        });
     }
 
     public function invite(User $user, InvitationService $invitations)
@@ -142,6 +153,9 @@ class MemberController extends Controller
                 'notes' => $membership->notes, 'member_until' => $membership->member_until?->format('Y-m-d'),
                 'invited_at' => $membership->invited_at?->format('d/m/Y H:i'),
                 'whatsapp' => WhatsApp::member($user, $club, $balance = $balances->balanceFor($club, $user->id)),
+                'contact_lock' => $lock = $user->contactLockReasonFor($club),
+                'email_locked' => ! $lock && $user->email && $user->managesOwnAccount(),
+                'can_invite' => app(InvitationService::class)->canInvite($user),
             ],
             'stats' => [
                 'reservations' => Reservation::where('user_id', $user->id)->whereNotIn('status', ['cancelled'])->count(),
@@ -172,7 +186,7 @@ class MemberController extends Controller
         $membership = $user->membershipIn($club);
         abort_unless($membership, 404);
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:120'],
+            'name' => ['sometimes', 'required', 'string', 'max:120'],
             'email' => ['nullable', 'email', Rule::unique('users', 'email')->ignore($user->id)],
             'phone' => ['nullable', 'string', 'max:30'],
             'rut' => ['nullable', 'string', 'max:12', Rule::unique('users', 'rut')->ignore($user->id)],
@@ -190,10 +204,35 @@ class MemberController extends Controller
         $update = [];
         // Quien solo asigna perfiles (sin «editar jugadores») cambia únicamente los perfiles.
         if ($request->user()->hasPermission(Permission::MembersManage, $club)) {
-            $user->update(collect($data)->only(['name', 'email', 'phone', 'rut', 'gender', 'birthdate'])->all());
+            // Desactivar a alguien del personal equivale a quitarle sus perfiles: mismas reglas (y nunca al último dueño).
+            if (array_key_exists('active', $data)) {
+                $this->profiles->guardActivation($club, $request->user(), $membership, (bool) $data['active']);
+            }
+            if (isset($data['roles'])) {
+                $this->guardRoles($request, $data['roles'], $membership->roles ?? [], $user);
+            }
+            // Datos personales: solo de quien es únicamente jugador de este club (si no, la cuenta es de la persona).
+            if (! $user->contactLockReasonFor($club)) {
+                $personal = collect($data)->only(['name', 'phone', 'rut', 'gender', 'birthdate'])->all();
+                // El correo es el acceso a la cuenta: no se cambia si la persona ya la usa, y nunca se borra.
+                if (array_key_exists('email', $data) && ! ($user->email && $user->managesOwnAccount())) {
+                    if (blank($data['email']) && $user->email) {
+                        throw ValidationException::withMessages(['email' => 'El correo no se puede borrar; corrígelo si está mal.']);
+                    }
+                    $personal['email'] = $data['email'] ?: null;
+                }
+                $user->fill($personal);
+                if ($user->isDirty('email')) {
+                    $old = $user->getOriginal('email');
+                    $user->email_verified_at = null;
+                    AuditLog::record('member.email_changed', $membership, "{$user->name}: correo de «".($old ?: '—')."» a «{$user->email}»");
+                }
+                $user->save();
+            }
             $update = collect($data)->only(['category', 'side', 'is_member', 'member_until', 'notes', 'active'])->all();
-            if (array_key_exists('active', $update) && ! $update['active'] && $user->id === $request->user()->id) {
-                throw new BusinessRuleException('No puedes desactivarte a ti mismo.');
+            if (array_key_exists('active', $update) && (bool) $update['active'] !== (bool) $membership->active) {
+                AuditLog::record($update['active'] ? 'member.reactivated' : 'member.deactivated', $membership,
+                    "{$user->name} ".($update['active'] ? 'reactivado' : 'desactivado').' en el club');
             }
         }
         if (isset($data['roles'])) {

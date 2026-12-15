@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-
 enum RegistrationStatus: string
 {
     use EnumHelpers;

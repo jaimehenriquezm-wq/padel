@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-
 enum MatchStage: string
 {
     use EnumHelpers;

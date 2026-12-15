@@ -18,7 +18,19 @@ export function VerifyEmailBanner({ email }: { email: string }) {
                     <button
                         type="button"
                         disabled={state === 'sending'}
-                        onClick={() => router.post(route('verification.send'), {}, { preserveScroll: true, preserveState: true, onStart: () => setState('sending'), onSuccess: () => setState('sent'), onError: () => setState('idle') })}
+                        onClick={() =>
+                            router.post(
+                                route('verification.send'),
+                                {},
+                                {
+                                    preserveScroll: true,
+                                    preserveState: true,
+                                    onStart: () => setState('sending'),
+                                    onSuccess: () => setState('sent'),
+                                    onError: () => setState('idle'),
+                                },
+                            )
+                        }
                         className="inline-flex items-center gap-1 font-semibold underline underline-offset-2"
                     >
                         {state === 'sending' && <Loader2 className="size-3.5 animate-spin" />}

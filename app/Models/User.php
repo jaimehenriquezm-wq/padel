@@ -34,6 +34,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'password' => 'hashed',
             'birthdate' => 'date',
             'is_superadmin' => 'boolean',
+            'last_login_at' => 'datetime',
         ];
     }
 
@@ -164,8 +165,42 @@ class User extends Authenticatable implements MustVerifyEmail
             return Club::query()->orderBy('name')->get();
         }
 
+        // Un club suspendido no tiene panel: no se ofrece en el menú ni como destino al entrar.
         return $this->clubs()->wherePivot('active', true)->orderBy('name')->get()
-            ->filter(fn (Club $club) => $this->isStaff($club))->values();
+            ->filter(fn (Club $club) => $club->isOperational() && $this->isStaff($club))->values();
+    }
+
+    /**
+     * ¿El club lo desactivó? Un jugador inactivo no puede reservar en línea ni inscribirse en torneos de ese club.
+     * Quien no es parte del club no está bloqueado (aún no tiene ficha).
+     */
+    public function isBlockedIn(Club|int|null $club = null): bool
+    {
+        $membership = $this->membershipIn($club);
+
+        return $membership !== null && ! $membership->active;
+    }
+
+    /** Ya usó su cuenta (entró o confirmó su correo): desde ahí la administra ella misma. */
+    public function managesOwnAccount(): bool
+    {
+        return $this->last_login_at !== null || $this->email_verified_at !== null;
+    }
+
+    /**
+     * Por qué el personal de $club no puede editar sus datos personales (nombre, correo, teléfono, RUT…), o null si puede.
+     * Solo se editan los de quien es únicamente jugador (o profesor) de este club, sin perfil de personal ni otros clubes:
+     * cambiar el correo de otra cuenta permitiría quedarse con ella.
+     */
+    public function contactLockReasonFor(Club $club): ?string
+    {
+        $memberships = ClubMembership::query()->where('user_id', $this->id)->get();
+        $staffRoles = fn (ClubMembership $m) => array_diff($m->roles ?? [], ProfileService::NON_STAFF_ROLES);
+        if ($this->is_superadmin || $memberships->contains(fn ($m) => $m->club_id !== $club->id || $staffRoles($m))) {
+            return 'Esta persona administra su propia cuenta: sus datos personales solo los cambia ella desde «Mi cuenta».';
+        }
+
+        return null;
     }
 
     public function canManage(Club $club): bool

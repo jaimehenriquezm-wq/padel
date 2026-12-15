@@ -89,7 +89,7 @@ class ProductService
                     'description' => "Compra de {$qty} × {$product->name}",
                     'amount' => (int) $data['expense_amount'],
                     'method' => $data['expense_method'] ?? 'transfer',
-                ], $by);
+                ], $by, fromCash: false);
             }
             $movement = $this->move($product, StockMovementType::Restock, $qty, $by, $data['note'] ?? null, expenseId: $expense?->id);
             AuditLog::record('product.restock', $product, "Ingreso de {$qty} × {$product->name} (quedan {$movement->stock_after})");
@@ -139,7 +139,17 @@ class ProductService
         $this->move($product, StockMovementType::Sale, -$quantity, $by, null, saleId: $sale->id);
     }
 
-    protected function move(Product $product, StockMovementType $type, int $quantity, User $by, ?string $note, ?int $saleId = null, ?int $expenseId = null): StockMovement
+    /** Devuelve al stock lo de una venta anulada (movimiento «Venta anulada»). */
+    public function restoreFromSale(Product $product, Sale $sale, ?User $by = null): ?StockMovement
+    {
+        if (! $product->track_stock) {
+            return null;
+        }
+
+        return $this->move($product, StockMovementType::Void, (int) $sale->quantity, $by, 'Anulación de venta', saleId: $sale->id);
+    }
+
+    protected function move(Product $product, StockMovementType $type, int $quantity, ?User $by, ?string $note, ?int $saleId = null, ?int $expenseId = null): StockMovement
     {
         $locked = Product::withoutGlobalScopes()->lockForUpdate()->findOrFail($product->id);
         $locked->stock += $quantity;
@@ -149,7 +159,7 @@ class ProductService
         return StockMovement::create([
             'club_id' => $product->club_id, 'product_id' => $product->id, 'type' => $type,
             'quantity' => $quantity, 'stock_after' => $locked->stock,
-            'sale_id' => $saleId, 'expense_id' => $expenseId, 'user_id' => $by->id, 'note' => $note,
+            'sale_id' => $saleId, 'expense_id' => $expenseId, 'user_id' => $by?->id ?? auth()->id(), 'note' => $note,
         ]);
     }
 }

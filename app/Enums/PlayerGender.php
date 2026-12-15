@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-
 enum PlayerGender: string
 {
     use EnumHelpers;

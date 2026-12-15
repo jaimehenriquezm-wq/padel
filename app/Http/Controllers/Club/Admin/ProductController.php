@@ -24,10 +24,11 @@ class ProductController extends Controller
     {
         $club = $this->current->get();
         $since = now()->subDays(30);
-        $sold = StockMovement::where('type', 'sale')->where('created_at', '>=', $since)
+        // Las ventas anuladas devuelven sus unidades (movimiento «void»): se descuentan de lo vendido.
+        $sold = StockMovement::whereIn('type', ['sale', 'void'])->where('created_at', '>=', $since)
             ->selectRaw('product_id, -SUM(quantity) as units')->groupBy('product_id')->pluck('units', 'product_id');
         // Productos sin stock (arriendos) se cuentan por sus ventas.
-        $soldNoStock = Sale::whereNotNull('product_id')->where('sold_at', '>=', $since)
+        $soldNoStock = Sale::whereNotNull('product_id')->whereNull('voided_at')->where('sold_at', '>=', $since)
             ->selectRaw('product_id, SUM(quantity) as units')->groupBy('product_id')->pluck('units', 'product_id');
 
         $list = Product::orderByDesc('active')->orderBy('category')->orderBy('name')->get();

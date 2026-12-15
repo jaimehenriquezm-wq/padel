@@ -42,14 +42,19 @@ export function PeriodPicker({ from, to, routeName, onLoading }: { from: string;
         onLoading?.(v);
     };
     const go = (f: string, t: string) =>
-        router.get(route(routeName), { desde: f, hasta: t }, { preserveState: true, preserveScroll: true, replace: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) });
+        router.get(
+            route(routeName),
+            { desde: f, hasta: t },
+            { preserveState: true, preserveScroll: true, replace: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) },
+        );
 
     const list = periodPresets();
     const active = list.find((p) => p.from === from && p.to === to)?.key;
-    const inputCls = 'h-9 rounded-lg border border-input bg-background px-2.5 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
+    const inputCls =
+        'h-9 rounded-lg border border-input bg-background px-2.5 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
 
     return (
-        <div className="flex flex-col gap-3 rounded-2xl border bg-card p-3 shadow-xs lg:flex-row lg:items-center">
+        <div className="bg-card flex flex-col gap-3 rounded-2xl border p-3 shadow-xs lg:flex-row lg:items-center">
             <div className="scrollbar-none -mx-1 flex gap-1 overflow-x-auto px-1">
                 {list.map((p) => (
                     <button
@@ -57,7 +62,9 @@ export function PeriodPicker({ from, to, routeName, onLoading }: { from: string;
                         onClick={() => go(p.from, p.to)}
                         className={cn(
                             'shrink-0 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors',
-                            active === p.key ? 'bg-court text-white dark:bg-primary dark:text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                            active === p.key
+                                ? 'bg-court dark:bg-primary dark:text-primary-foreground text-white'
+                                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                         )}
                     >
                         {p.label}
@@ -71,9 +78,9 @@ export function PeriodPicker({ from, to, routeName, onLoading }: { from: string;
                     if (desde && hasta) go(desde <= hasta ? desde : hasta, desde <= hasta ? hasta : desde);
                 }}
             >
-                <CalendarDays className="hidden size-4 text-muted-foreground sm:block" />
+                <CalendarDays className="text-muted-foreground hidden size-4 sm:block" />
                 <input type="date" value={desde} max={hasta} onChange={(e) => setDesde(e.target.value)} className={inputCls} aria-label="Desde" />
-                <span className="text-sm text-muted-foreground">al</span>
+                <span className="text-muted-foreground text-sm">al</span>
                 <input type="date" value={hasta} min={desde} onChange={(e) => setHasta(e.target.value)} className={inputCls} aria-label="Hasta" />
                 <Button type="submit" size="sm" variant={desde !== from || hasta !== to ? 'default' : 'secondary'} disabled={loading}>
                     {loading ? <LoaderCircle className="animate-spin" /> : null}

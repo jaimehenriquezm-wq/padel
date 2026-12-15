@@ -38,9 +38,38 @@ class ClubSchedule
 
     public function isWithinHours(Club $club, CarbonInterface $start, CarbonInterface $end): bool
     {
-        $hours = $this->hoursFor($club, $start);
+        // Un turno de madrugada puede pertenecer al horario del día anterior (clubes que cierran después de medianoche).
+        foreach ([$start, $start->copy()->subDay()] as $day) {
+            $hours = $this->hoursFor($club, $day);
+            if ($hours !== null && $start->gte($hours[0]) && $end->lte($hours[1])) {
+                return true;
+            }
+        }
 
-        return $hours !== null && $start->gte($hours[0]) && $end->lte($hours[1]);
+        return false;
+    }
+
+    /**
+     * Rango de la «jornada» de una fecha para la grilla: de medianoche (o del cierre de la noche anterior, si pasó
+     * de medianoche) hasta la medianoche siguiente (o el cierre de esta noche, si pasa de medianoche).
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    public function dayRange(Club $club, CarbonInterface $date): array
+    {
+        $day = CarbonImmutable::parse($date->format('Y-m-d'));
+        $from = $day;
+        $to = $day->addDay();
+        $previous = $this->hoursFor($club, $day->subDay());
+        if ($previous && $previous[1]->gt($day)) {
+            $from = $previous[1];
+        }
+        $hours = $this->hoursFor($club, $day);
+        if ($hours && $hours[1]->gt($to)) {
+            $to = $hours[1];
+        }
+
+        return [$from, $to];
     }
 
     /** Minutos que el club estuvo abierto en un rango de fechas (para la ocupación). */

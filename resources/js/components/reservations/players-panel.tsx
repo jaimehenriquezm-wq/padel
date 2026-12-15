@@ -34,7 +34,7 @@ export function PlayersPanel({ r, methods }: { r: Reservation; methods: Option[]
     return (
         <div>
             <div className="mb-2 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] font-semibold tracking-wider uppercase">
                     <Users className="size-3.5" /> Jugadores {filled}/{slots.length}
                 </div>
                 {missing > 0 ? (
@@ -42,7 +42,9 @@ export function PlayersPanel({ r, methods }: { r: Reservation; methods: Option[]
                         {missing === 1 ? 'Falta 1 jugador' : `Faltan ${missing} jugadores`}
                     </span>
                 ) : (
-                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">Cancha completa</span>
+                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
+                        Cancha completa
+                    </span>
                 )}
             </div>
             <ul className="divide-y rounded-xl border">
@@ -50,21 +52,38 @@ export function PlayersPanel({ r, methods }: { r: Reservation; methods: Option[]
                     <li key={s.slot}>
                         <SlotRow s={s} can={can} active={open?.slot === s.slot ? open.mode : null} onToggle={(m) => toggle(s.slot, m)} />
                         {open?.slot === s.slot && (
-                            <div className="border-t bg-muted/30 p-3">
+                            <div className="bg-muted/30 border-t p-3">
                                 {open.mode === 'player' && (
                                     <PlayerForm
                                         s={s}
                                         exclude={taken}
                                         busy={busy}
-                                        onSave={(data) => run('put', route('admin.reservations.players.set', { reservation: r.id, slot: s.slot }), data)}
-                                        onClear={s.slot > 1 && s.player ? () => run('delete', route('admin.reservations.players.clear', { reservation: r.id, slot: s.slot })) : undefined}
+                                        onSave={(data) =>
+                                            run('put', route('admin.reservations.players.set', { reservation: r.id, slot: s.slot }), data)
+                                        }
+                                        onClear={
+                                            s.slot > 1 && s.player
+                                                ? () => run('delete', route('admin.reservations.players.clear', { reservation: r.id, slot: s.slot }))
+                                                : undefined
+                                        }
                                     />
                                 )}
                                 {open.mode === 'discount' && (
-                                    <DiscountForm s={s} busy={busy} onSave={(data) => run('post', route('admin.reservations.players.discount', { reservation: r.id, slot: s.slot }), data)} />
+                                    <DiscountForm
+                                        s={s}
+                                        busy={busy}
+                                        onSave={(data) =>
+                                            run('post', route('admin.reservations.players.discount', { reservation: r.id, slot: s.slot }), data)
+                                        }
+                                    />
                                 )}
                                 {open.mode === 'pay' && (
-                                    <SlotPayForm s={s} methods={methods} busy={busy} onPay={(data) => run('post', route('admin.reservations.pay', r.id), { ...data, slot: s.slot })} />
+                                    <SlotPayForm
+                                        s={s}
+                                        methods={methods}
+                                        busy={busy}
+                                        onPay={(data) => run('post', route('admin.reservations.pay', r.id), { ...data, slot: s.slot })}
+                                    />
                                 )}
                             </div>
                         )}
@@ -75,20 +94,33 @@ export function PlayersPanel({ r, methods }: { r: Reservation; methods: Option[]
     );
 }
 
-function SlotRow({ s, can, active, onToggle }: { s: PlayerSlot; can: { manage: boolean; discount: boolean; collect: boolean }; active: Mode | null; onToggle: (m: Mode) => void }) {
+function SlotRow({
+    s,
+    can,
+    active,
+    onToggle,
+}: {
+    s: PlayerSlot;
+    can: { manage: boolean; discount: boolean; collect: boolean };
+    active: Mode | null;
+    onToggle: (m: Mode) => void;
+}) {
     if (!s.player) {
         return (
             <button
                 type="button"
                 disabled={!can.manage}
                 onClick={() => onToggle('player')}
-                className={cn('flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm transition enabled:hover:bg-accent', active && 'bg-accent')}
+                className={cn(
+                    'enabled:hover:bg-accent flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm transition',
+                    active && 'bg-accent',
+                )}
             >
                 <SlotNumber n={s.slot} empty />
-                <span className="flex-1 text-muted-foreground italic">Cupo libre</span>
-                <span className="tabular text-xs text-muted-foreground">{s.balance > 0 ? clp(s.balance) : 'Ya pagado'}</span>
+                <span className="text-muted-foreground flex-1 italic">Cupo libre</span>
+                <span className="tabular text-muted-foreground text-xs">{s.balance > 0 ? clp(s.balance) : 'Ya pagado'}</span>
                 {can.manage && (
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary">
+                    <span className="text-primary inline-flex items-center gap-1 text-xs font-semibold">
                         <UserPlus className="size-3.5" /> Agregar
                     </span>
                 )}
@@ -104,7 +136,7 @@ function SlotRow({ s, can, active, onToggle }: { s: PlayerSlot; can: { manage: b
                     <span className="truncate font-medium">{p.name}</span>
                     {p.is_member && <Star className="size-3.5 shrink-0 fill-amber-400 text-amber-400" aria-label="Socio" />}
                 </div>
-                <div className="flex flex-wrap gap-x-2 text-[11px] text-muted-foreground">
+                <div className="text-muted-foreground flex flex-wrap gap-x-2 text-[11px]">
                     {s.slot === 1 && <span>Titular</span>}
                     {p.guest && <span>Invitado</span>}
                     {s.discount > 0 && (
@@ -125,13 +157,22 @@ function SlotRow({ s, can, active, onToggle }: { s: PlayerSlot; can: { manage: b
                 ) : (
                     <>
                         <div className="tabular text-xs font-bold text-amber-600">Debe {clp(s.balance)}</div>
-                        {s.paid > 0 && <div className="tabular text-[11px] text-muted-foreground">pagó {clp(s.paid)}</div>}
+                        {s.paid > 0 && <div className="tabular text-muted-foreground text-[11px]">pagó {clp(s.paid)}</div>}
                     </>
                 )}
             </div>
             <div className="flex shrink-0 gap-0.5">
-                {can.collect && s.balance > 0 && <IconAction icon={Wallet} label="Cobrar su parte" active={active === 'pay'} onClick={() => onToggle('pay')} />}
-                {can.discount && <IconAction icon={BadgePercent} label="Descuento o invitación" active={active === 'discount'} onClick={() => onToggle('discount')} />}
+                {can.collect && s.balance > 0 && (
+                    <IconAction icon={Wallet} label="Cobrar su parte" active={active === 'pay'} onClick={() => onToggle('pay')} />
+                )}
+                {can.discount && (
+                    <IconAction
+                        icon={BadgePercent}
+                        label="Descuento o invitación"
+                        active={active === 'discount'}
+                        onClick={() => onToggle('discount')}
+                    />
+                )}
                 {can.manage && <IconAction icon={Pencil} label="Cambiar jugador" active={active === 'player'} onClick={() => onToggle('player')} />}
             </div>
         </div>
@@ -143,7 +184,7 @@ function SlotNumber({ n, empty = false }: { n: number; empty?: boolean }) {
         <span
             className={cn(
                 'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold',
-                empty ? 'border border-dashed border-muted-foreground/40 text-muted-foreground' : 'bg-primary text-primary-foreground',
+                empty ? 'border-muted-foreground/40 text-muted-foreground border border-dashed' : 'bg-primary text-primary-foreground',
             )}
         >
             {n}
@@ -158,14 +199,29 @@ function IconAction({ icon: Icon, label, active, onClick }: { icon: typeof Walle
             title={label}
             aria-label={label}
             onClick={onClick}
-            className={cn('flex size-8 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-accent hover:text-foreground', active && 'bg-accent text-foreground')}
+            className={cn(
+                'text-muted-foreground hover:bg-accent hover:text-foreground flex size-8 items-center justify-center rounded-lg transition',
+                active && 'bg-accent text-foreground',
+            )}
         >
             <Icon className="size-4" />
         </button>
     );
 }
 
-function PlayerForm({ s, exclude, busy, onSave, onClear }: { s: PlayerSlot; exclude: number[]; busy: boolean; onSave: (d: Record<string, unknown>) => void; onClear?: () => void }) {
+function PlayerForm({
+    s,
+    exclude,
+    busy,
+    onSave,
+    onClear,
+}: {
+    s: PlayerSlot;
+    exclude: number[];
+    busy: boolean;
+    onSave: (d: Record<string, unknown>) => void;
+    onClear?: () => void;
+}) {
     const [mode, setMode] = useState<'player' | 'guest'>(s.player?.guest ? 'guest' : 'player');
     const [player, setPlayer] = useState<FoundPlayer | null>(null);
     const [name, setName] = useState(s.player?.guest ? s.player.name : '');
@@ -174,13 +230,16 @@ function PlayerForm({ s, exclude, busy, onSave, onClear }: { s: PlayerSlot; excl
 
     return (
         <div className="grid gap-3">
-            <div className="grid grid-cols-2 gap-1 rounded-lg border bg-background p-1">
+            <div className="bg-background grid grid-cols-2 gap-1 rounded-lg border p-1">
                 {(['player', 'guest'] as const).map((m) => (
                     <button
                         key={m}
                         type="button"
                         onClick={() => setMode(m)}
-                        className={cn('h-8 rounded-md text-xs font-semibold transition', mode === m ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted')}
+                        className={cn(
+                            'h-8 rounded-md text-xs font-semibold transition',
+                            mode === m ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted',
+                        )}
                     >
                         {m === 'player' ? 'Jugador del club' : 'Invitado'}
                     </button>
@@ -196,7 +255,14 @@ function PlayerForm({ s, exclude, busy, onSave, onClear }: { s: PlayerSlot; excl
             )}
             <div className="flex items-center justify-between gap-2">
                 {onClear ? (
-                    <Button type="button" variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive" disabled={busy} onClick={onClear}>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="text-muted-foreground hover:text-destructive"
+                        disabled={busy}
+                        onClick={onClear}
+                    >
                         <X /> Liberar cupo
                     </Button>
                 ) : (
@@ -234,7 +300,7 @@ function DiscountForm({ s, busy, onSave }: { s: PlayerSlot; busy: boolean; onSav
                             setAmount(p.amount);
                             setReason(p.reason);
                         }}
-                        className="rounded-full border bg-background px-2.5 py-1 text-xs font-medium hover:border-primary/50"
+                        className="bg-background hover:border-primary/50 rounded-full border px-2.5 py-1 text-xs font-medium"
                     >
                         {p.label}
                     </button>
@@ -248,8 +314,9 @@ function DiscountForm({ s, busy, onSave }: { s: PlayerSlot; busy: boolean; onSav
                     <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ej.: socio, invitado, promoción" />
                 </Field>
             </div>
-            <p className="text-xs text-muted-foreground">
-                Su parte es {clp(s.base)}; con este descuento paga <strong className="text-foreground">{clp(Math.max(0, s.base - (Number(amount) || 0)))}</strong>.
+            <p className="text-muted-foreground text-xs">
+                Su parte es {clp(s.base)}; con este descuento paga{' '}
+                <strong className="text-foreground">{clp(Math.max(0, s.base - (Number(amount) || 0)))}</strong>.
             </p>
             <div className="flex justify-end gap-2">
                 {s.discount > 0 && (
@@ -257,7 +324,12 @@ function DiscountForm({ s, busy, onSave }: { s: PlayerSlot; busy: boolean; onSav
                         Quitar descuento
                     </Button>
                 )}
-                <Button type="button" size="sm" disabled={busy || !amount || !reason.trim() || Number(amount) > s.base} onClick={() => onSave({ amount, reason: reason.trim() })}>
+                <Button
+                    type="button"
+                    size="sm"
+                    disabled={busy || !amount || !reason.trim() || Number(amount) > s.base}
+                    onClick={() => onSave({ amount, reason: reason.trim() })}
+                >
                     {busy && <Loader2 className="animate-spin" />}
                     Aplicar
                 </Button>

@@ -25,7 +25,7 @@ class FinanceService
     {
         $payments = $this->payments($club, $from, $to);
         $expenses = $this->expenses($club, $from, $to);
-        $sales = Sale::withoutGlobalScopes()->with('user')->where('club_id', $club->id)
+        $sales = Sale::withoutGlobalScopes()->with('user')->where('club_id', $club->id)->whereNull('voided_at')
             ->whereBetween('sold_at', [$from->startOfDay(), $to->endOfDay()])->get();
 
         $income = (int) $payments->sum('amount');
@@ -97,7 +97,8 @@ class FinanceService
             'debtors' => $debtors->take(10)->map(fn ($r) => [
                 'user' => Present::userBrief($r['user']), 'balance' => $r['balance'], 'oldest' => $r['oldest']?->format('d/m/Y'), 'items' => $r['items'],
             ])->all(),
-            'pending_total' => (int) $debtors->sum('balance'),
+            // Por cobrar a la fecha (todo lo pendiente, no solo del período), con el mismo criterio que Reportes.
+            'pending_total' => $this->balances->pendingTotal($club),
         ];
     }
 

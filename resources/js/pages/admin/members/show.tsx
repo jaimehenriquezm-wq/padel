@@ -2,20 +2,37 @@ import { Avatar } from '@/components/club-admin/common';
 import { GENDERS, MemberFields, type MemberFormData, SIDES } from '@/components/club-admin/member-form';
 import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge } from '@/components/padel/enum-badge';
+import { Field, MoneyInput } from '@/components/padel/field';
 import { SectionTitle } from '@/components/padel/page-header';
 import { StatCard } from '@/components/padel/stat-card';
-import { Field, MoneyInput } from '@/components/padel/field';
 import { MethodPicker } from '@/components/reservations/method-picker';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
-import AdminLayout from '@/layouts/admin-layout';
+import AdminLayout, { useCan } from '@/layouts/admin-layout';
 import { clp, dateLabel, num } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Option, Registration, Reservation, Sale, Sanction, UserBrief } from '@/types';
 import { Link, router, useForm } from '@inertiajs/react';
+import {
+    ArrowLeft,
+    CalendarDays,
+    CalendarX,
+    Clock,
+    Mail,
+    Medal,
+    MessageCircle,
+    Phone,
+    Save,
+    Send,
+    ShieldAlert,
+    ShieldPlus,
+    ShoppingBag,
+    Star,
+    Trophy,
+    Wallet,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { ArrowLeft, CalendarDays, CalendarX, Clock, Mail, Medal, MessageCircle, Phone, Send, ShoppingBag, Save, ShieldAlert, ShieldPlus, Star, Trophy, Wallet } from 'lucide-react';
 
 interface Member extends UserBrief {
     roles: string[];
@@ -32,11 +49,22 @@ interface Member extends UserBrief {
     member_until: string | null;
     invited_at: string | null;
     whatsapp: string | null;
+    contact_lock: string | null;
+    email_locked: boolean;
+    can_invite: boolean;
 }
 
 interface Props {
     member: Member;
-    stats: { reservations: number; no_shows: number; late_cancellations: number; spent: number; consumption: number; balance: number; ranking_points: number };
+    stats: {
+        reservations: number;
+        no_shows: number;
+        late_cancellations: number;
+        spent: number;
+        consumption: number;
+        balance: number;
+        ranking_points: number;
+    };
     sales: Sale[];
     methods: Option[];
     reservations: Reservation[];
@@ -48,9 +76,23 @@ interface Props {
     can_edit: boolean;
 }
 
-export default function MemberShow({ member, stats, reservations, registrations, sales, methods, sanctions, roles, can_manage_roles, assignable, can_edit }: Props) {
+export default function MemberShow({
+    member,
+    stats,
+    reservations,
+    registrations,
+    sales,
+    methods,
+    sanctions,
+    roles,
+    can_manage_roles,
+    assignable,
+    can_edit,
+}: Props) {
     const [inviting, setInviting] = useState(false);
     const [paying, setPaying] = useState<Sale | null>(null);
+    const can = useCan();
+    const canSanction = can('sanctions.manage');
     const form = useForm<MemberFormData & { active: boolean }>({
         name: member.name,
         email: member.email ?? '',
@@ -139,23 +181,29 @@ export default function MemberShow({ member, stats, reservations, registrations,
                                 </a>
                             </Button>
                         )}
-                        {member.email && (
+                        {can_edit && member.can_invite && (
                             <Button
                                 variant="secondary"
                                 disabled={inviting}
                                 title={member.invited_at ? `Última invitación: ${member.invited_at}` : 'Envía un correo para que cree su clave'}
                                 onClick={() =>
-                                    router.post(route('admin.members.invite', member.id), {}, { preserveScroll: true, onStart: () => setInviting(true), onFinish: () => setInviting(false) })
+                                    router.post(
+                                        route('admin.members.invite', member.id),
+                                        {},
+                                        { preserveScroll: true, onStart: () => setInviting(true), onFinish: () => setInviting(false) },
+                                    )
                                 }
                             >
                                 <Send /> {member.invited_at ? 'Reenviar invitación' : 'Invitar a crear clave'}
                             </Button>
                         )}
-                        <Button asChild variant="secondary">
-                            <Link href={route('admin.sanctions.index', { user: member.id, nombre: member.name })}>
-                                <ShieldPlus /> Aplicar sanción
-                            </Link>
-                        </Button>
+                        {canSanction && (
+                            <Button asChild variant="secondary">
+                                <Link href={route('admin.sanctions.index', { user: member.id, nombre: member.name })}>
+                                    <ShieldPlus /> Aplicar sanción
+                                </Link>
+                            </Button>
+                        )}
                     </div>
                 </div>
             </div>
@@ -195,20 +243,37 @@ export default function MemberShow({ member, stats, reservations, registrations,
                 <form onSubmit={submit} className="bg-card rounded-2xl border p-5 lg:col-span-3">
                     <SectionTitle
                         action={
-                            <label className="text-muted-foreground flex items-center gap-2 text-xs font-medium">
-                                Activo en el club
-                                <Switch checked={form.data.active} onCheckedChange={(v) => form.setData('active', v)} />
-                            </label>
+                            can_edit && (
+                                <label
+                                    className="text-muted-foreground flex items-center gap-2 text-xs font-medium"
+                                    title="Inactivo: no entra al panel del club ni puede reservar en línea o inscribirse en torneos"
+                                >
+                                    Activo en el club
+                                    <Switch checked={form.data.active} onCheckedChange={(v) => form.setData('active', v)} />
+                                </label>
+                            )
                         }
                     >
                         Ficha del jugador
                     </SectionTitle>
-                    <MemberFields data={form.data} setData={form.setData} errors={form.errors} roles={roles} canManageRoles={can_manage_roles} assignable={assignable} readOnly={!can_edit} />
-                    <div className="mt-5 flex justify-end">
-                        <Button type="submit" disabled={form.processing || !form.isDirty}>
-                            <Save /> Guardar cambios
-                        </Button>
-                    </div>
+                    <MemberFields
+                        data={form.data}
+                        setData={form.setData}
+                        errors={form.errors}
+                        roles={roles}
+                        canManageRoles={can_manage_roles}
+                        assignable={assignable}
+                        readOnly={!can_edit}
+                        contactLock={member.contact_lock}
+                        emailLocked={member.email_locked}
+                    />
+                    {(can_edit || can_manage_roles) && (
+                        <div className="mt-5 flex justify-end">
+                            <Button type="submit" disabled={form.processing || !form.isDirty}>
+                                <Save /> Guardar cambios
+                            </Button>
+                        </div>
+                    )}
                 </form>
 
                 <div className="space-y-6 lg:col-span-2">
@@ -233,7 +298,9 @@ export default function MemberShow({ member, stats, reservations, registrations,
                                             </div>
                                             <div className="text-muted-foreground truncate text-xs">
                                                 {r.type.label}
-                                                {r.coach && ` con ${r.coach.short}`} · {clp(r.total)}
+                                                {r.coach && ` con ${r.coach.short}`} ·{' '}
+                                                {/* Cancelada con cargo: se muestra lo que corresponde pagar, no el total de la reserva. */}
+                                                {r.status.value === 'late_cancelled' ? `Cargo ${clp(r.amount_due)}` : clp(r.total)}
                                             </div>
                                         </div>
                                         <div className="flex flex-col items-end gap-1">
@@ -271,7 +338,12 @@ export default function MemberShow({ member, stats, reservations, registrations,
                                             </div>
                                         </div>
                                         {s.balance > 0 ? (
-                                            <Button size="sm" variant="outline" className="h-7 border-amber-300 text-amber-700" onClick={() => setPaying(s)}>
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                className="h-7 border-amber-300 text-amber-700"
+                                                onClick={() => setPaying(s)}
+                                            >
                                                 Cobrar {clp(s.balance)}
                                             </Button>
                                         ) : (
@@ -312,12 +384,14 @@ export default function MemberShow({ member, stats, reservations, registrations,
                     <div className="bg-card rounded-2xl border">
                         <div className="flex items-center justify-between border-b px-5 py-4">
                             <span className="font-bold">Historial disciplinario</span>
-                            <Link
-                                href={route('admin.sanctions.index', { user: member.id, nombre: member.name })}
-                                className="text-primary text-xs font-semibold hover:underline"
-                            >
-                                Aplicar sanción
-                            </Link>
+                            {canSanction && (
+                                <Link
+                                    href={route('admin.sanctions.index', { user: member.id, nombre: member.name })}
+                                    className="text-primary text-xs font-semibold hover:underline"
+                                >
+                                    Aplicar sanción
+                                </Link>
+                            )}
                         </div>
                         {sanctions.length === 0 ? (
                             <p className="text-muted-foreground px-5 py-4 text-sm">Sin sanciones. ¡Buen compañero de cancha!</p>

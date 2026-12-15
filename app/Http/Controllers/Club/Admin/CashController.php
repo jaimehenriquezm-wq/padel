@@ -24,7 +24,7 @@ use App\Services\PaymentService;
 use App\Services\SaleService;
 use App\Support\CurrentClub;
 use App\Support\Present;
-use Carbon\CarbonImmutable;
+use App\Support\SafeDate;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -37,7 +37,7 @@ class CashController extends Controller
     public function index(Request $request, CashRegisterService $registers, HandoverService $handovers, BalanceService $balances)
     {
         $club = $this->current->get();
-        $date = CarbonImmutable::parse($request->query('fecha', today()->toDateString()));
+        $date = SafeDate::parse($request->query('fecha'));
         $open = app(PaymentService::class)->openRegister($club->id);
         $user = $request->user();
 
@@ -56,7 +56,14 @@ class CashController extends Controller
                 'opened_by' => $r->opener?->name, 'closed_by' => $r->closer?->name, 'expected' => $r->expected, 'counted' => $r->counted,
                 'difference' => $r->difference, 'notes' => $r->notes,
             ]),
-            'payments' => $payments->map(fn ($p) => Present::payment($p)),
+            'payments' => $payments->map(fn ($p) => Present::payment($p) + [
+                // Los pagos de ventas de mesón se pueden anular junto con la venta.
+                'sale_id' => $p->payable instanceof Sale ? $p->payable_id : null,
+                'sale_voided' => $p->payable instanceof Sale && $p->payable->isVoided(),
+                'online' => $p->method === PaymentMethod::Flow,
+            ]),
+            // Cobros de hoy sin caja abierta: se sumarán a la caja cuando se abra.
+            'orphans' => $open ? null : $registers->orphanPayments($club),
             'expenses' => $expenses->map(fn ($e) => ['id' => $e->id, 'category' => $e->category->getLabel(), 'description' => $e->description,
                 'amount' => $e->amount, 'method' => $e->method->getLabel(), 'created_by' => $e->creator?->name]),
             'totals' => [
@@ -88,6 +95,7 @@ class CashController extends Controller
                 'sale' => $user->hasPermission(Permission::SalesCreate, $club),
                 'expense' => $user->hasPermission(Permission::ExpensesCreate, $club),
                 'handover' => $user->hasPermission(Permission::CashHandover, $club),
+                'discount' => $user->hasPermission(Permission::ReservationsDiscount, $club),
             ],
         ]);
     }
@@ -117,7 +125,7 @@ class CashController extends Controller
             'quantity' => ['required', 'integer', 'min:1', 'max:999'],
             'unit_price' => ['required_without:product_id', 'nullable', 'integer', 'min:0'],
             'method' => ['required', Rule::in([...array_column(PaymentMethod::cases(), 'value'), SaleService::ON_ACCOUNT])],
-            'user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'user_id' => ['nullable', 'integer', Rule::exists('club_user', 'user_id')->where('club_id', $this->current->id())],
             'customer_name' => ['nullable', 'string', 'max:120'],
         ]);
         $sale = $sales->sell($this->current->get(), $data, $request->user());
@@ -149,9 +157,18 @@ class CashController extends Controller
             'method' => ['required', Rule::enum(PaymentMethod::class)],
             'spent_on' => ['nullable', 'date'],
         ]);
-        $expenses->create($this->current->get(), $data, $request->user());
+        $expenses->create($this->current->get(), $data, $request->user(), fromCash: true);
 
         return back()->with('success', 'Gasto registrado.');
+    }
+
+    /** Anula una venta de mesón: reembolsa lo pagado, deja de ser deuda y devuelve el stock. */
+    public function voidSale(Request $request, Sale $sale, SaleService $sales)
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
+        $sales->void($sale, $data['reason'], $request->user());
+
+        return back()->with('success', 'Venta anulada.');
     }
 
     public function handover(Request $request, HandoverService $service)
@@ -159,9 +176,9 @@ class CashController extends Controller
         $data = $request->validate([
             'amount' => ['required', 'integer', 'min:1'],
             'method' => ['required', Rule::in(['cash', 'transfer'])],
-            'to_user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'to_user_id' => ['nullable', 'integer', Rule::exists('club_user', 'user_id')->where('club_id', $this->current->id())],
             'notes' => ['nullable', 'string', 'max:255'],
-        ]);
+        ], ['to_user_id.exists' => 'Esa persona no pertenece al club.']);
         $service->handover($this->current->get(), $request->user(), $data['amount'], $data['method'],
             ! empty($data['to_user_id']) ? User::find($data['to_user_id']) : null, $data['notes'] ?? null);
 
@@ -178,8 +195,9 @@ class CashController extends Controller
     public function refund(Request $request, Payment $payment, PaymentService $service)
     {
         $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
-        $service->refund($payment, $data['reason']);
+        $service->refund($payment, $data['reason'], $request->user());
+        $sale = $payment->payable instanceof Sale ? $payment->payable->fresh() : null;
 
-        return back()->with('success', 'Pago reembolsado.');
+        return back()->with('success', $sale?->isVoided() ? 'Pago reembolsado y venta anulada (el stock volvió al inventario).' : 'Pago reembolsado.');
     }
 }

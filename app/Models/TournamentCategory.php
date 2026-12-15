@@ -89,6 +89,12 @@ class TournamentCategory extends Model
         return in_array($this->format, [CategoryFormat::Americano, CategoryFormat::Mexicano, CategoryFormat::FixedAmericano], true);
     }
 
+    /** Inscripción en línea abierta en esta categoría: la del torneo y sin cuadro sorteado. */
+    public function registrationOpen(): bool
+    {
+        return ! $this->matches()->withoutGlobalScopes()->exists() && $this->tournament->registrationOpen();
+    }
+
     public function spotsLeft(): int
     {
         return max(0, $this->capacity - $this->activeRegistrations()->count());

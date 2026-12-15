@@ -8,6 +8,7 @@ use App\Enums\MatchStatus;
 use App\Enums\TournamentStatus;
 use App\Exceptions\BusinessRuleException;
 use App\Models\AuditLog;
+use App\Models\CourtBlock;
 use App\Models\Draw;
 use App\Models\TournamentCategory;
 use App\Models\TournamentGroup;
@@ -82,7 +83,7 @@ class DrawService
         }
         DB::transaction(function () use ($category) {
             foreach ($category->matches()->whereNotNull('court_block_id')->get() as $m) {
-                $m->court_block_id && \App\Models\CourtBlock::withoutGlobalScopes()->whereKey($m->court_block_id)->delete();
+                $m->court_block_id && CourtBlock::withoutGlobalScopes()->whereKey($m->court_block_id)->delete();
             }
             $category->matches()->delete();
             $category->groups()->delete();
@@ -183,15 +184,43 @@ class DrawService
         if ($first->count() < 2) {
             return;
         }
-        $size = BracketBuilder::sizeFor($first->count());
-        $pairs = array_fill(0, intdiv($size, 2), [null, null]);
+        // Con n perdedores la primera ronda de consolación tiene sizeFor(n)/2 partidos y n > sizeFor(n)/2,
+        // así que repartiendo primero un perdedor por partido ninguno queda sin origen. Los partidos con
+        // un solo perdedor pasan como bye cuando ese perdedor llega (MatchResultService::advance).
+        $n = $first->count();
+        $slots = intdiv(BracketBuilder::sizeFor($n), 2);
+        $pairs = array_fill(0, $slots, [null, null]);
         $rounds = $this->createBracket($category, $pairs, MatchStage::Consolation);
-        // los partidos de primera ronda de consolación se llenan con los perdedores
         foreach ($first->values() as $i => $m) {
-            $target = $rounds[1][intdiv($i, 2)];
-            $m->update(['loser_next_match_id' => $target->id, 'loser_next_slot' => $i % 2 + 1]);
+            $target = $rounds[1][$i % $slots];
+            $m->update(['loser_next_match_id' => $target->id, 'loser_next_slot' => intdiv($i, $slots) + 1]);
         }
-        // Los cupos que nunca se llenarán (consolación impar) quedan como bye al cerrar la primera ronda.
+    }
+
+    /**
+     * Borra la llave final (y su consolación) de una categoría con grupos, para volver a generarla
+     * después de corregir resultados de grupo. Sólo si ningún partido de la llave tiene resultado.
+     */
+    public function resetKnockout(TournamentCategory $category, ?User $actor = null): void
+    {
+        if ($category->format !== CategoryFormat::GroupsKnockout) {
+            throw new BusinessRuleException('Esta categoría no tiene fase de grupos.');
+        }
+        $q = TournamentMatch::withoutGlobalScopes()->where('tournament_category_id', $category->id)
+            ->whereIn('stage', [MatchStage::Knockout->value, MatchStage::Consolation->value]);
+        if (! (clone $q)->exists()) {
+            throw new BusinessRuleException('Esta categoría todavía no tiene llave final.');
+        }
+        if ((clone $q)->whereIn('status', ['finished', 'walkover', 'retired', 'in_play'])->exists()) {
+            throw new BusinessRuleException('La llave final ya tiene resultados; bórralos primero para poder rehacerla.');
+        }
+        DB::transaction(function () use ($q) {
+            $blocks = (clone $q)->whereNotNull('court_block_id')->pluck('court_block_id');
+            CourtBlock::withoutGlobalScopes()->whereIn('id', $blocks)->delete();
+            (clone $q)->update(['next_match_id' => null, 'loser_next_match_id' => null]);
+            (clone $q)->delete();
+        });
+        AuditLog::record('draw.bracket_reset', $category, 'Llave final borrada: '.$category->name);
     }
 
     // ── Grupos ────────────────────────────────────────────────────────
@@ -357,7 +386,9 @@ class DrawService
             if ($pending) {
                 throw new BusinessRuleException('Termina la ronda anterior antes de generar la siguiente.');
             }
-            $order = array_column($this->standings->individual($category), 'user_id');
+            // Sólo quienes siguen inscritos: un jugador retirado no entra en las rondas siguientes.
+            $active = $category->activeRegistrations()->pluck('player1_id')->all();
+            $order = array_values(array_intersect(array_column($this->standings->individual($category), 'user_id'), $active));
         } else {
             $order = $this->seededTeams($category)->pluck('player1_id')->all();
         }

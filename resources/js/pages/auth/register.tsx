@@ -16,7 +16,13 @@ type RegisterForm = {
     club: string;
 };
 
-export default function Register({ volver, club }: { volver?: string | null; club?: { slug: string; name: string } | null }) {
+export default function Register({
+    volver,
+    club,
+}: {
+    volver?: string | null;
+    club?: { slug: string; name: string; edition?: 'full' | 'tournaments' } | null;
+}) {
     const { data, setData, post, processing, errors, reset } = useForm<RegisterForm>({
         club: club?.slug ?? '',
         name: '',
@@ -36,7 +42,9 @@ export default function Register({ volver, club }: { volver?: string | null; clu
             title="Crea tu cuenta"
             description={
                 club
-                    ? `Con tu cuenta puedes reservar canchas en ${club.name}, inscribirte en sus torneos y ver tu historial.`
+                    ? club.edition === 'tournaments'
+                        ? `Con tu cuenta puedes inscribirte en los torneos de ${club.name}, seguir tus partidos y ver tu ranking.`
+                        : `Con tu cuenta puedes reservar canchas en ${club.name}, inscribirte en sus torneos y ver tu historial.`
                     : 'Con tu cuenta puedes reservar canchas, inscribirte en torneos y ver tu historial.'
             }
         >
@@ -74,12 +82,16 @@ export default function Register({ volver, club }: { volver?: string | null; clu
                 <Field
                     label={
                         <>
-                            Teléfono <span className="font-normal text-muted-foreground">(opcional)</span>
+                            Teléfono <span className="text-muted-foreground font-normal">(opcional)</span>
                         </>
                     }
                     htmlFor="phone"
                     error={errors.phone}
-                    hint="Para que el club pueda avisarte de cambios en tus reservas."
+                    hint={
+                        club?.edition === 'tournaments'
+                            ? 'Para que el club pueda avisarte de cambios en tus partidos.'
+                            : 'Para que el club pueda avisarte de cambios en tus reservas.'
+                    }
                 >
                     <Input
                         id="phone"
@@ -131,9 +143,13 @@ export default function Register({ volver, club }: { volver?: string | null; clu
                 </Button>
             </form>
 
-            <p className="mt-8 text-center text-sm text-muted-foreground">
+            <p className="text-muted-foreground mt-8 text-center text-sm">
                 ¿Ya tienes cuenta?{' '}
-                <TextLink href={route('login', { ...(volver ? { volver } : {}), ...(club ? { club: club.slug } : {}) })} tabIndex={7} className="font-semibold">
+                <TextLink
+                    href={route('login', { ...(volver ? { volver } : {}), ...(club ? { club: club.slug } : {}) })}
+                    tabIndex={7}
+                    className="font-semibold"
+                >
                     Ingresa aquí
                 </TextLink>
             </p>

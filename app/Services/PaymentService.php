@@ -25,20 +25,23 @@ class PaymentService
         if ($amount <= 0) {
             throw new BusinessRuleException('El monto debe ser mayor a cero.');
         }
-        /** @var Reservation|TournamentRegistration|Sale $payable */
-        $balance = max(0, $payable->amountDue() - (int) $payable->paid);
-        if (! $allowOverpay && $amount > $balance) {
-            throw new BusinessRuleException('El monto supera el saldo pendiente ($'.number_format($balance, 0, ',', '.').').');
-        }
 
-        return DB::transaction(function () use ($payable, $amount, $method, $receiver, $notes, $participant) {
-            $register = $this->openRegister($payable->club_id);
+        return DB::transaction(function () use ($payable, $amount, $method, $receiver, $notes, $participant, $allowOverpay) {
+            // Relee el cobrable bloqueado: dos cobros simultáneos no pueden pasarse del saldo.
+            /** @var Reservation|TournamentRegistration|Sale $locked */
+            $locked = $payable->newQueryWithoutScopes()->lockForUpdate()->findOrFail($payable->getKey());
+            $balance = max(0, $locked->amountDue() - (int) $locked->paid);
+            if (! $allowOverpay && $amount > $balance) {
+                throw new BusinessRuleException('El monto supera el saldo pendiente ($'.number_format($balance, 0, ',', '.').').');
+            }
+
+            $register = $this->openRegister($locked->club_id);
             $payment = Payment::create([
-                'club_id' => $payable->club_id,
-                'payable_type' => $payable->getMorphClass(),
-                'payable_id' => $payable->getKey(),
+                'club_id' => $locked->club_id,
+                'payable_type' => $locked->getMorphClass(),
+                'payable_id' => $locked->getKey(),
                 'reservation_participant_id' => $participant?->id,
-                'user_id' => $participant ? $participant->user_id : $this->payerId($payable),
+                'user_id' => $participant ? $participant->user_id : $this->payerId($locked),
                 'amount' => $amount,
                 'method' => $method,
                 'status' => PaymentStatus::Paid,
@@ -47,19 +50,54 @@ class PaymentService
                 'paid_at' => now(),
                 'notes' => $notes,
             ]);
-            $payable->recalculatePaid();
+            $locked->recalculatePaid();
+            $payable->setRawAttributes($locked->getAttributes(), true);
 
             return $payment;
         });
     }
 
-    public function refund(Payment $payment, ?string $reason = null): Payment
+    /**
+     * Reembolsa un pago manual. Si es en efectivo, el dinero sale de la caja abierta (se descuenta de su esperado).
+     * Si con el reembolso una venta de mesón queda sin pagos, la venta se anula y devuelve su stock.
+     */
+    public function refund(Payment $payment, ?string $reason = null, ?User $by = null, bool $voidSale = true): Payment
     {
-        $payment->update(['status' => PaymentStatus::Refunded, 'notes' => trim(($payment->notes ? $payment->notes.' · ' : '').'Reembolso: '.$reason)]);
-        $payment->payable?->recalculatePaid();
-        AuditLog::record('payment.refunded', $payment, 'Reembolso de $'.number_format($payment->amount, 0, ',', '.').($reason ? ": {$reason}" : ''));
+        return DB::transaction(function () use ($payment, $reason, $by, $voidSale) {
+            $locked = Payment::withoutGlobalScopes()->lockForUpdate()->findOrFail($payment->id);
+            if ($locked->status !== PaymentStatus::Paid) {
+                throw new BusinessRuleException('Solo se pueden reembolsar pagos vigentes; este pago está '.mb_strtolower($locked->status->getLabel()).'.');
+            }
+            if ($locked->method === PaymentMethod::Flow) {
+                throw new BusinessRuleException('Los pagos en línea se reembolsan desde Flow, no desde la caja.');
+            }
 
-        return $payment;
+            $open = $this->openRegister($locked->club_id);
+            $refundRegister = $locked->method === PaymentMethod::Cash
+                ? $open?->id
+                // Transferencias y tarjetas no salen del cajón: solo dejan de contar si su caja sigue abierta.
+                : ($locked->cash_register_id && $locked->cash_register_id === $open?->id ? $open->id : null);
+
+            $locked->update([
+                'status' => PaymentStatus::Refunded,
+                'refunded_at' => now(),
+                'refunded_by' => $by?->id ?? auth()->id(),
+                'refund_register_id' => $refundRegister,
+                'notes' => trim(($locked->notes ? $locked->notes.' · ' : '').'Reembolso: '.$reason),
+            ]);
+            $payment->setRawAttributes($locked->getAttributes(), true);
+
+            $payable = $locked->payable;
+            $payable?->recalculatePaid();
+            AuditLog::record('payment.refunded', $locked, 'Reembolso de $'.number_format($locked->amount, 0, ',', '.').($reason ? ": {$reason}" : ''));
+
+            if ($voidSale && $payable instanceof Sale && ! $payable->isVoided()
+                && ! $payable->payments()->where('status', PaymentStatus::Paid->value)->exists()) {
+                app(SaleService::class)->markVoided($payable, $reason ?? 'Pago reembolsado', $by);
+            }
+
+            return $payment;
+        });
     }
 
     public function openRegister(int $clubId): ?CashRegister

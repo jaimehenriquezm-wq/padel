@@ -41,12 +41,12 @@ class StaffShift extends Model
         return self::toMinutes($this->starts_at);
     }
 
-    /** Un término «00:00» significa medianoche (fin del día). */
+    /** Un término igual o anterior al inicio (por ejemplo «00:00» o «02:00») es del día siguiente: se cuenta pasado 24:00. */
     public function endMinute(): int
     {
         $end = self::toMinutes($this->ends_at);
 
-        return $end === 0 ? 24 * 60 : $end;
+        return $end <= $this->startMinute() ? $end + 24 * 60 : $end;
     }
 
     public function minutes(): int

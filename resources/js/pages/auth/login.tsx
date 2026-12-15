@@ -15,12 +15,25 @@ type LoginForm = {
     remember: boolean;
 };
 
-export default function Login({ status, canResetPassword, volver, club }: { status?: string; canResetPassword: boolean; volver?: string | null; club?: { slug: string } | null }) {
+export default function Login({
+    status,
+    canResetPassword,
+    volver,
+    club,
+}: {
+    status?: string;
+    canResetPassword: boolean;
+    volver?: string | null;
+    club?: { slug: string } | null;
+}) {
     const { data, setData, post, processing, errors, reset } = useForm<LoginForm>({
         email: '',
         password: '',
         remember: false,
     });
+
+    // «Volver» y el club viajan a recuperar contraseña y a crear cuenta, para no perder el contexto.
+    const back = { ...(volver ? { volver } : {}), ...(club ? { club: club.slug } : {}) };
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
@@ -29,7 +42,9 @@ export default function Login({ status, canResetPassword, volver, club }: { stat
 
     return (
         <AuthLayout title="Ingresa a tu cuenta" description="Usa tu correo y contraseña para continuar.">
-            {status && <div className="mb-6 rounded-xl bg-emerald-500/10 px-4 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-300">{status}</div>}
+            {status && (
+                <div className="mb-6 rounded-xl bg-emerald-500/10 px-4 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-300">{status}</div>
+            )}
 
             <form className="grid gap-5" onSubmit={submit}>
                 <Field label="Correo electrónico" htmlFor="email" error={errors.email}>
@@ -52,7 +67,11 @@ export default function Login({ status, canResetPassword, volver, club }: { stat
                         <span className="flex w-full items-center">
                             Contraseña
                             {canResetPassword && (
-                                <TextLink href={route('password.request')} className="ml-auto text-xs font-normal text-muted-foreground" tabIndex={5}>
+                                <TextLink
+                                    href={route('password.request', back)}
+                                    className="text-muted-foreground ml-auto text-xs font-normal"
+                                    tabIndex={5}
+                                >
                                     ¿Olvidaste tu contraseña?
                                 </TextLink>
                             )}
@@ -87,9 +106,9 @@ export default function Login({ status, canResetPassword, volver, club }: { stat
                 </Button>
             </form>
 
-            <p className="mt-8 text-center text-sm text-muted-foreground">
+            <p className="text-muted-foreground mt-8 text-center text-sm">
                 ¿Aún no tienes cuenta?{' '}
-                <TextLink href={route('register', { ...(volver ? { volver } : {}), ...(club ? { club: club.slug } : {}) })} tabIndex={6} className="font-semibold">
+                <TextLink href={route('register', back)} tabIndex={6} className="font-semibold">
                     Crea una gratis
                 </TextLink>
             </p>

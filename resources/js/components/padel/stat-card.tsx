@@ -28,11 +28,11 @@ export function StatCard({
         muted: 'bg-muted text-muted-foreground',
     };
     return (
-        <div className={cn('rounded-2xl border bg-card p-4 shadow-xs sm:p-5', className)}>
+        <div className={cn('bg-card rounded-2xl border p-4 shadow-xs sm:p-5', className)}>
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <div className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{label}</div>
-                    <div className="tabular mt-1.5 truncate font-display text-2xl font-bold sm:text-[1.7rem]">{value}</div>
+                    <div className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">{label}</div>
+                    <div className="tabular font-display mt-1.5 truncate text-2xl font-bold sm:text-[1.7rem]">{value}</div>
                 </div>
                 {Icon && (
                     <div className={cn('flex size-10 shrink-0 items-center justify-center rounded-xl', tones[tone])}>
@@ -40,7 +40,7 @@ export function StatCard({
                     </div>
                 )}
             </div>
-            {hint && <div className="mt-2 text-xs text-muted-foreground">{hint}</div>}
+            {hint && <div className="text-muted-foreground mt-2 text-xs">{hint}</div>}
             {children}
         </div>
     );

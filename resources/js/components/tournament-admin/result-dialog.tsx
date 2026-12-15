@@ -173,29 +173,32 @@ function ResultBody({
                     </div>
                 ) : (
                     <>
-                        <div className="bg-muted grid grid-cols-2 gap-1 rounded-xl p-1">
-                            {(
-                                [
-                                    ['result', 'Resultado final', Check],
-                                    ['live', 'Marcador en vivo', Radio],
-                                ] as const
-                            ).map(([k, l, Icon]) => (
-                                <button
-                                    key={k}
-                                    type="button"
-                                    onClick={() => setMode(k)}
-                                    className={cn(
-                                        'flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-semibold transition',
-                                        mode === k ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground',
-                                    )}
-                                >
-                                    <Icon className={cn('size-4', k === 'live' && mode === k && 'text-rose-500')} />
-                                    {l}
-                                </button>
-                            ))}
-                        </div>
+                        {/* Un partido terminado se corrige con el resultado final: el marcador en vivo lo reabriría. */}
+                        {!match.done && (
+                            <div className="bg-muted grid grid-cols-2 gap-1 rounded-xl p-1">
+                                {(
+                                    [
+                                        ['result', 'Resultado final', Check],
+                                        ['live', 'Marcador en vivo', Radio],
+                                    ] as const
+                                ).map(([k, l, Icon]) => (
+                                    <button
+                                        key={k}
+                                        type="button"
+                                        onClick={() => setMode(k)}
+                                        className={cn(
+                                            'flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-semibold transition',
+                                            mode === k ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground',
+                                        )}
+                                    >
+                                        <Icon className={cn('size-4', k === 'live' && mode === k && 'text-rose-500')} />
+                                        {l}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
 
-                        {mode === 'result' ? (
+                        {mode === 'result' || match.done ? (
                             <>
                                 <div className="grid grid-cols-3 gap-1 rounded-xl border p-1">
                                     {(

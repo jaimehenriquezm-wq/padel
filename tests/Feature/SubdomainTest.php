@@ -71,6 +71,17 @@ class SubdomainTest extends TestCase
         $this->actingAs($this->owner)->get($this->club('/inicio'))->assertRedirect();
     }
 
+    public function test_login_desde_el_dominio_raiz_navega_completo_al_club(): void
+    {
+        $this->owner->update(['password' => 'secret123']);
+        // Inertia no puede seguir una redirección a otro host dentro del XHR: pide una navegación completa (409).
+        $this->post('http://'.self::DOMAIN.'/login', ['email' => $this->owner->email, 'password' => 'secret123'], ['X-Inertia' => 'true'])
+            ->assertStatus(409)->assertHeader('X-Inertia-Location', $this->club('/admin'));
+
+        // Sin Inertia es una redirección normal.
+        $this->get('http://'.self::DOMAIN.'/inicio')->assertRedirect($this->club('/admin'));
+    }
+
     public function test_enlaces_antiguos_y_www_redirigen(): void
     {
         $this->get('http://'.self::DOMAIN.'/c/'.$this->club->slug.'/admin/reservas/lista?por_armar=1')

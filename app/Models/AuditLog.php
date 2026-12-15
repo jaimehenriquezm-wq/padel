@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToClub;
+use App\Support\CurrentClub;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -33,7 +34,7 @@ class AuditLog extends Model
     public static function record(string $action, ?Model $subject = null, ?string $description = null, array $changes = []): self
     {
         return static::create([
-            'club_id' => $subject?->club_id ?? app(\App\Support\CurrentClub::class)->id(),
+            'club_id' => $subject?->club_id ?? app(CurrentClub::class)->id(),
             'user_id' => auth()->id(),
             'action' => $action,
             'auditable_type' => $subject?->getMorphClass(),

@@ -58,6 +58,8 @@ export function MemberFields({
     canManageRoles,
     assignable = [],
     readOnly = false,
+    contactLock = null,
+    emailLocked = false,
 }: {
     data: MemberFormData;
     setData: <K extends keyof MemberFormData>(key: K, value: MemberFormData[K]) => void;
@@ -68,6 +70,10 @@ export function MemberFields({
     assignable?: string[];
     /** Solo se pueden cambiar los perfiles (sin permiso para editar la ficha). */
     readOnly?: boolean;
+    /** Por qué los datos personales no se pueden editar (la persona administra su propia cuenta). */
+    contactLock?: string | null;
+    /** El correo es su acceso: ya usa su cuenta, así que no se cambia desde el club. */
+    emailLocked?: boolean;
 }) {
     const toggleRole = (r: string) => {
         const next = data.roles.includes(r) ? data.roles.filter((x) => x !== r) : [...data.roles, r];
@@ -80,74 +86,91 @@ export function MemberFields({
     return (
         <div className="grid gap-5">
             <fieldset disabled={readOnly} className="contents">
-            <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Nombre completo" error={errors.name} className="sm:col-span-2">
-                    <Input value={data.name} onChange={(e) => setData('name', e.target.value)} placeholder="Ej.: Camila Rojas" autoFocus />
-                </Field>
-                <Field label="Teléfono" error={errors.phone}>
-                    <Input value={data.phone} onChange={(e) => setData('phone', e.target.value)} placeholder="+56 9 1234 5678" inputMode="tel" />
-                </Field>
-                <Field label="Correo" error={errors.email}>
-                    <Input type="email" value={data.email} onChange={(e) => setData('email', e.target.value)} placeholder="nombre@correo.cl" />
-                </Field>
-                <Field label="RUT" error={errors.rut}>
-                    <Input value={data.rut} onChange={(e) => setData('rut', e.target.value)} placeholder="12.345.678-9" />
-                </Field>
-                <div className="grid grid-cols-2 gap-3">
-                    <Field label="Género" error={errors.gender}>
-                        <NativeSelect value={data.gender} onChange={(e) => setData('gender', e.target.value)}>
-                            <option value="">—</option>
-                            {Object.entries(GENDERS).map(([v, l]) => (
-                                <option key={v} value={v}>
-                                    {l}
-                                </option>
-                            ))}
-                        </NativeSelect>
-                    </Field>
-                    <Field label="Nacimiento" error={errors.birthdate}>
-                        <Input type="date" value={data.birthdate} onChange={(e) => setData('birthdate', e.target.value)} />
-                    </Field>
-                </div>
-            </div>
-
-            <div className="bg-muted/30 grid gap-4 rounded-xl border p-4 sm:grid-cols-2">
-                <Field label="Categoría" error={errors.category} hint="Ej.: 3ª, 4ª, 5ª, D">
-                    <Input value={data.category} onChange={(e) => setData('category', e.target.value)} placeholder="4ª" />
-                </Field>
-                <Field label="Lado de juego" error={errors.side}>
-                    <div className="bg-background grid grid-cols-3 gap-1 rounded-md border p-1">
-                        {Object.entries(SIDES).map(([v, l]) => (
-                            <button
-                                type="button"
-                                key={v}
-                                onClick={() => setData('side', data.side === v ? '' : v)}
-                                className={cn(
-                                    'h-8 rounded text-sm font-medium transition',
-                                    data.side === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted',
-                                )}
-                            >
-                                {l}
-                            </button>
-                        ))}
+                {contactLock && !readOnly && <p className="bg-muted/50 text-muted-foreground rounded-lg px-3 py-2 text-xs">{contactLock}</p>}
+                <fieldset disabled={readOnly || !!contactLock} className="contents">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <Field label="Nombre completo" error={errors.name} className="sm:col-span-2">
+                            <Input value={data.name} onChange={(e) => setData('name', e.target.value)} placeholder="Ej.: Camila Rojas" autoFocus />
+                        </Field>
+                        <Field label="Teléfono" error={errors.phone}>
+                            <Input
+                                value={data.phone}
+                                onChange={(e) => setData('phone', e.target.value)}
+                                placeholder="+56 9 1234 5678"
+                                inputMode="tel"
+                            />
+                        </Field>
+                        <Field
+                            label="Correo"
+                            error={errors.email}
+                            hint={emailLocked && !contactLock ? 'Ya usa su cuenta con este correo; solo la persona puede cambiarlo.' : undefined}
+                        >
+                            <Input
+                                type="email"
+                                value={data.email}
+                                onChange={(e) => setData('email', e.target.value)}
+                                placeholder="nombre@correo.cl"
+                                disabled={emailLocked}
+                            />
+                        </Field>
+                        <Field label="RUT" error={errors.rut}>
+                            <Input value={data.rut} onChange={(e) => setData('rut', e.target.value)} placeholder="12.345.678-9" />
+                        </Field>
+                        <div className="grid grid-cols-2 gap-3">
+                            <Field label="Género" error={errors.gender}>
+                                <NativeSelect value={data.gender} onChange={(e) => setData('gender', e.target.value)}>
+                                    <option value="">—</option>
+                                    {Object.entries(GENDERS).map(([v, l]) => (
+                                        <option key={v} value={v}>
+                                            {l}
+                                        </option>
+                                    ))}
+                                </NativeSelect>
+                            </Field>
+                            <Field label="Nacimiento" error={errors.birthdate}>
+                                <Input type="date" value={data.birthdate} onChange={(e) => setData('birthdate', e.target.value)} />
+                            </Field>
+                        </div>
                     </div>
-                </Field>
-                <label className="bg-background flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 sm:col-span-2">
-                    <span className="flex items-center gap-2 text-sm font-medium">
-                        <Star className={cn('size-4', data.is_member ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground')} />
-                        Socio del club
-                        <span className="text-muted-foreground hidden text-xs font-normal sm:inline">
-                            · reserva con más anticipación y paga tarifa de socio
-                        </span>
-                    </span>
-                    <Switch checked={data.is_member} onCheckedChange={(v) => setData('is_member', v)} />
-                </label>
-                {data.is_member && (
-                    <Field label="Socio hasta" error={errors.member_until} hint="Déjalo vacío si no vence." className="sm:col-span-2">
-                        <Input type="date" value={data.member_until} onChange={(e) => setData('member_until', e.target.value)} />
-                    </Field>
-                )}
-            </div>
+                </fieldset>
 
+                <div className="bg-muted/30 grid gap-4 rounded-xl border p-4 sm:grid-cols-2">
+                    <Field label="Categoría" error={errors.category} hint="Ej.: 3ª, 4ª, 5ª, D">
+                        <Input value={data.category} onChange={(e) => setData('category', e.target.value)} placeholder="4ª" />
+                    </Field>
+                    <Field label="Lado de juego" error={errors.side}>
+                        <div className="bg-background grid grid-cols-3 gap-1 rounded-md border p-1">
+                            {Object.entries(SIDES).map(([v, l]) => (
+                                <button
+                                    type="button"
+                                    key={v}
+                                    onClick={() => setData('side', data.side === v ? '' : v)}
+                                    className={cn(
+                                        'h-8 rounded text-sm font-medium transition',
+                                        data.side === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted',
+                                    )}
+                                >
+                                    {l}
+                                </button>
+                            ))}
+                        </div>
+                    </Field>
+                    <label className="bg-background flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 sm:col-span-2">
+                        <span className="flex items-center gap-2 text-sm font-medium">
+                            <Star className={cn('size-4', data.is_member ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground')} />
+                            Socio del club
+                            <span className="text-muted-foreground hidden text-xs font-normal sm:inline">
+                                · reserva con más anticipación y paga tarifa de socio
+                            </span>
+                        </span>
+                        <Switch checked={data.is_member} onCheckedChange={(v) => setData('is_member', v)} />
+                    </label>
+                    {data.is_member && (
+                        <Field label="Socio hasta" error={errors.member_until} hint="Déjalo vacío si no vence." className="sm:col-span-2">
+                            <Input type="date" value={data.member_until} onChange={(e) => setData('member_until', e.target.value)} />
+                        </Field>
+                    )}
+                </div>
             </fieldset>
             <Field label="En la cancha" error={errors.roles} hint="Jugador y profesor no dan acceso al panel del club.">
                 <div className="flex flex-wrap gap-2">
@@ -179,14 +202,14 @@ export function MemberFields({
             </Field>
 
             <fieldset disabled={readOnly} className="contents">
-            <Field label="Notas internas" error={errors.notes}>
-                <Textarea
-                    value={data.notes}
-                    onChange={(e) => setData('notes', e.target.value)}
-                    rows={2}
-                    placeholder="Solo las ve el personal del club"
-                />
-            </Field>
+                <Field label="Notas internas" error={errors.notes}>
+                    <Textarea
+                        value={data.notes}
+                        onChange={(e) => setData('notes', e.target.value)}
+                        rows={2}
+                        placeholder="Solo las ve el personal del club"
+                    />
+                </Field>
             </fieldset>
         </div>
     );
@@ -203,7 +226,9 @@ function RoleChip({ label, on, disabled, title, onClick }: { label: string; on: 
             onClick={onClick}
             className={cn(
                 'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40',
-                on ? 'border-primary bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground',
+                on
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground',
             )}
         >
             {on && <Check className="size-3.5" />}

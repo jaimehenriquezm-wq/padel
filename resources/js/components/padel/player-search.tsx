@@ -50,11 +50,11 @@ export function PlayerSearch({
 
     if (value) {
         return (
-            <div className={cn('flex h-10 items-center justify-between gap-2 rounded-md border bg-accent/40 px-3 text-sm', className)}>
+            <div className={cn('bg-accent/40 flex h-10 items-center justify-between gap-2 rounded-md border px-3 text-sm', className)}>
                 <span className="flex min-w-0 items-center gap-2">
                     <span className="truncate font-medium">{value.name}</span>
                     {value.is_member && <Star className="size-3.5 shrink-0 fill-amber-400 text-amber-400" />}
-                    {value.sanctioned && <ShieldAlert className="size-4 shrink-0 text-destructive" />}
+                    {value.sanctioned && <ShieldAlert className="text-destructive size-4 shrink-0" />}
                 </span>
                 <button type="button" onClick={() => onChange(null)} className="text-muted-foreground hover:text-foreground" aria-label="Quitar">
                     <X className="size-4" />
@@ -69,7 +69,7 @@ export function PlayerSearch({
         <Popover open={open} onOpenChange={setOpen}>
             <PopoverAnchor asChild>
                 <div className={cn('relative', className)}>
-                    <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
                     <input
                         value={q}
                         onChange={(e) => {
@@ -78,17 +78,17 @@ export function PlayerSearch({
                         }}
                         onFocus={() => setOpen(true)}
                         placeholder={placeholder}
-                        className="flex h-10 w-full rounded-md border border-input bg-background py-2 pr-3 pl-9 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        className="border-input bg-background focus-visible:ring-ring flex h-10 w-full rounded-md border py-2 pr-3 pl-9 text-sm focus-visible:ring-2 focus-visible:outline-none"
                     />
                 </div>
             </PopoverAnchor>
             <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-72 p-1" align="start" onOpenAutoFocus={(e) => e.preventDefault()}>
                 {loading && list.length === 0 && (
-                    <div className="flex items-center gap-2 px-3 py-3 text-sm text-muted-foreground">
+                    <div className="text-muted-foreground flex items-center gap-2 px-3 py-3 text-sm">
                         <Loader2 className="size-4 animate-spin" /> Buscando…
                     </div>
                 )}
-                {!loading && list.length === 0 && <div className="px-3 py-3 text-sm text-muted-foreground">Sin resultados.</div>}
+                {!loading && list.length === 0 && <div className="text-muted-foreground px-3 py-3 text-sm">Sin resultados.</div>}
                 <div className="max-h-72 overflow-y-auto">
                     {list.map((p) => (
                         <button
@@ -100,16 +100,16 @@ export function PlayerSearch({
                                 setOpen(false);
                                 setQ('');
                             }}
-                            className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60"
+                            className="hover:bg-accent flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm disabled:cursor-not-allowed disabled:opacity-60"
                         >
                             <span className="min-w-0">
                                 <span className="flex items-center gap-1.5 font-medium">
                                     {p.name}
                                     {p.is_member && <Star className="size-3 fill-amber-400 text-amber-400" />}
                                 </span>
-                                <span className="block truncate text-xs text-muted-foreground">{[p.phone, p.email].filter(Boolean).join(' · ')}</span>
+                                <span className="text-muted-foreground block truncate text-xs">{[p.phone, p.email].filter(Boolean).join(' · ')}</span>
                             </span>
-                            {p.sanctioned && <span className="shrink-0 text-xs font-semibold text-destructive">Sancionado</span>}
+                            {p.sanctioned && <span className="text-destructive shrink-0 text-xs font-semibold">Sancionado</span>}
                         </button>
                     ))}
                 </div>
@@ -120,7 +120,7 @@ export function PlayerSearch({
                             onCreate(q.trim());
                             setOpen(false);
                         }}
-                        className="mt-1 flex w-full items-center gap-2 rounded-lg border-t px-3 py-2 text-left text-sm font-medium text-primary hover:bg-accent"
+                        className="text-primary hover:bg-accent mt-1 flex w-full items-center gap-2 rounded-lg border-t px-3 py-2 text-left text-sm font-medium"
                     >
                         <UserPlus className="size-4" /> {createLabel(q.trim())}
                     </button>

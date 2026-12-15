@@ -32,7 +32,7 @@ class BalanceService
         }
 
         $sales = Sale::withoutGlobalScopes()->with('user')
-            ->where('club_id', $club->id)->whereNotNull('user_id')->whereColumn('paid', '<', 'total')->get();
+            ->where('club_id', $club->id)->whereNotNull('user_id')->whereNull('voided_at')->whereColumn('paid', '<', 'total')->get();
         foreach ($sales as $s) {
             $this->add($rows, $s->user, $s->balance(), CarbonImmutable::parse($s->sold_at));
         }
@@ -44,6 +44,28 @@ class BalanceService
         usort($rows, fn ($a, $b) => $b['balance'] <=> $a['balance']);
 
         return array_values($rows);
+    }
+
+    /**
+     * Total por cobrar con un solo criterio para Finanzas y Reportes: reservas jugadas, no presentadas o canceladas tarde
+     * con saldo (también de invitados), inscripciones confirmadas impagas y consumos anotados a la cuenta (no anulados).
+     * Con fechas, solo lo originado en ese período (fecha de la reserva, de la inscripción o de la venta).
+     */
+    public function pendingTotal(Club $club, ?CarbonImmutable $from = null, ?CarbonImmutable $to = null): int
+    {
+        $range = fn ($q, string $column) => $from && $to ? $q->whereBetween($column, [$from->startOfDay(), $to->endOfDay()]) : $q;
+
+        $reservations = $range(Reservation::withoutGlobalScopes()->where('club_id', $club->id)
+            ->whereIn('status', ['played', 'no_show', 'late_cancelled']), 'starts_at')
+            ->get()->sum(fn (Reservation $r) => $r->balance());
+        $registrations = $range(TournamentRegistration::withoutGlobalScopes()->where('club_id', $club->id)
+            ->where('status', 'confirmed'), 'created_at')
+            ->get()->sum(fn (TournamentRegistration $t) => $t->balance());
+        $sales = $range(Sale::withoutGlobalScopes()->where('club_id', $club->id)->whereNull('voided_at')
+            ->whereColumn('paid', '<', 'total'), 'sold_at')
+            ->get()->sum(fn (Sale $s) => $s->balance());
+
+        return (int) ($reservations + $registrations + $sales);
     }
 
     public function balanceFor(Club $club, int $userId): int

@@ -44,18 +44,18 @@ export default function Ranking({ levels, level, gender, genders, rows, validity
                 {/* Filtros */}
                 {levels.length > 0 && (
                     <div className="scrollbar-none -mx-4 mt-6 flex gap-2 overflow-x-auto px-4">
-                        {levels.map((l) => (
+                        {[null, ...levels].map((l) => (
                             <button
-                                key={l}
+                                key={l ?? 'todas'}
                                 onClick={() => go({ categoria: l })}
                                 className={cn(
                                     'shrink-0 rounded-full px-4 py-2 text-sm font-bold transition',
-                                    l === level
+                                    l === (level ?? null)
                                         ? 'bg-ball text-ball-foreground shadow-ball/20 shadow-lg'
                                         : 'bg-white/10 text-white/80 ring-1 ring-white/15 hover:bg-white/20',
                                 )}
                             >
-                                {l}
+                                {l ?? 'Todas'}
                             </button>
                         ))}
                     </div>

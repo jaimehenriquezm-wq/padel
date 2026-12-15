@@ -33,6 +33,9 @@ export default function ConfirmPassword() {
                     {processing && <LoaderCircle className="size-4 animate-spin" />}
                     Confirmar
                 </Button>
+                <Button type="button" variant="ghost" className="h-11 w-full" onClick={() => window.history.back()}>
+                    Cancelar
+                </Button>
             </form>
         </AuthLayout>
     );

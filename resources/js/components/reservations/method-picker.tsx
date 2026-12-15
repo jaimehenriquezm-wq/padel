@@ -5,7 +5,17 @@ import { ArrowLeftRight, Banknote, CreditCard, type LucideIcon, NotebookPen, Wal
 const icons: Record<string, LucideIcon> = { cash: Banknote, transfer: ArrowLeftRight, debit: CreditCard, credit: CreditCard, account: NotebookPen };
 
 /** Botones grandes para elegir el medio de pago: un toque en el teléfono. */
-export function MethodPicker({ methods, value, onChange, className }: { methods: Option[]; value: string; onChange: (v: string) => void; className?: string }) {
+export function MethodPicker({
+    methods,
+    value,
+    onChange,
+    className,
+}: {
+    methods: Option[];
+    value: string;
+    onChange: (v: string) => void;
+    className?: string;
+}) {
     return (
         <div className={cn('grid grid-cols-2 gap-2 sm:grid-cols-4', className)} role="radiogroup">
             {methods.map((m) => {
@@ -20,7 +30,9 @@ export function MethodPicker({ methods, value, onChange, className }: { methods:
                         onClick={() => onChange(m.value)}
                         className={cn(
                             'flex h-10 items-center justify-center gap-1.5 rounded-lg border text-sm font-medium transition',
-                            active ? 'border-primary bg-primary text-primary-foreground shadow-sm' : 'bg-background hover:border-primary/40 hover:bg-accent',
+                            active
+                                ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+                                : 'bg-background hover:border-primary/40 hover:bg-accent',
                         )}
                     >
                         <Icon className="size-4" />

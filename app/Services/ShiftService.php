@@ -29,9 +29,9 @@ class ShiftService
     public function save(Club $club, array $data, User $by, ?StaffShift $shift = null): StaffShift
     {
         $start = StaffShift::toMinutes($data['starts_at']);
-        $end = StaffShift::toMinutes($data['ends_at']) ?: 24 * 60;
+        $end = StaffShift::toMinutes($data['ends_at']);
         if ($end <= $start) {
-            throw new BusinessRuleException('La hora de término debe ser posterior a la de inicio.');
+            $end += 24 * 60; // termina al día siguiente (turno de noche)
         }
         $userIds = array_values(array_unique(array_map('intval', $data['user_ids'] ?? [])));
         if (! $userIds) {
@@ -203,8 +203,11 @@ class ShiftService
         }
     }
 
+    /** Minutos desde la medianoche a «HH:MM»; pasada la medianoche vuelve a contar desde 00:00. */
     public static function hhmm(int $minutes): string
     {
-        return $minutes >= 24 * 60 ? '24:00' : sprintf('%02d:%02d', intdiv($minutes, 60), $minutes % 60);
+        $m = (($minutes % 1440) + 1440) % 1440;
+
+        return sprintf('%02d:%02d', intdiv($m, 60), $m % 60);
     }
 }

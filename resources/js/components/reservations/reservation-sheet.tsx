@@ -1,3 +1,4 @@
+import { ConfirmAction } from '@/components/padel/confirm-action';
 import { EnumBadge } from '@/components/padel/enum-badge';
 import { Field, MoneyInput, NativeSelect } from '@/components/padel/field';
 import { Button } from '@/components/ui/button';
@@ -20,7 +21,9 @@ import {
     MoveRight,
     Phone,
     Receipt,
+    Repeat,
     StickyNote,
+    TriangleAlert,
     UserX,
     Users,
 } from 'lucide-react';
@@ -29,23 +32,44 @@ import { getJson, sendAction } from './http';
 import { MethodPicker } from './method-picker';
 import { PlayersPanel } from './players-panel';
 
+/** Detalle de la reserva tal como lo entrega `admin.reservations.show`. */
+type SheetReservation = Reservation & {
+    can?: { manage: boolean; cancel: boolean; discount: boolean; collect: boolean };
+    /** Si hay una caja abierta (un cobro en efectivo sin caja queda fuera de los cierres hasta abrirla). */
+    register_open?: boolean;
+};
+
+const DEFAULT_METHODS: Option[] = [
+    { value: 'cash', label: 'Efectivo' },
+    { value: 'transfer', label: 'Transferencia' },
+    { value: 'debit', label: 'Débito' },
+    { value: 'credit', label: 'Crédito' },
+];
+
+/** Horarios cada 30 minutos para mover la reserva cuando no se conoce el horario del club (por ejemplo, desde la lista). */
+const ALL_TIMES = Array.from({ length: 48 }, (_, i) => fromMinutes(i * 30));
+
+/**
+ * Detalle de una reserva, cargado por id: se puede abrir desde la grilla, la lista o la ficha de un jugador.
+ * `courts`, `methods` y `times` son opcionales; sin canchas no se ofrece mover la reserva.
+ */
 export function ReservationSheet({
     id,
     onClose,
-    courts,
-    methods,
-    times,
+    courts = [],
+    methods = DEFAULT_METHODS,
+    times = ALL_TIMES,
     version,
 }: {
     id: number | null;
     onClose: () => void;
-    courts: Court[];
-    methods: Option[];
-    times: string[];
-    /** Cambia cuando la grilla se recarga, para refrescar el detalle. */
-    version: unknown;
+    courts?: Court[];
+    methods?: Option[];
+    times?: string[];
+    /** Cambia cuando la página se recarga (tras una acción), para refrescar el detalle. */
+    version?: unknown;
 }) {
-    const [r, setR] = useState<Reservation | null>(null);
+    const [r, setR] = useState<SheetReservation | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
@@ -53,7 +77,7 @@ export function ReservationSheet({
     const load = useCallback(() => {
         if (!id) return;
         setLoading(true);
-        getJson<Reservation>(route('admin.reservations.show', id))
+        getJson<SheetReservation>(route('admin.reservations.show', id))
             .then((data) => {
                 setR(data);
                 setError(null);
@@ -81,6 +105,15 @@ export function ReservationSheet({
     };
 
     const cancelled = r ? ['cancelled', 'late_cancelled'].includes(r.status.value) : false;
+    // Una cancelación tardía se sigue cobrando (su cargo).
+    const collectable = r ? !cancelled || r.status.value === 'late_cancelled' : false;
+    const can = {
+        manage: r?.can?.manage ?? false,
+        cancel: r?.can?.cancel ?? false,
+        discount: r?.can?.discount ?? false,
+        collect: r?.can?.collect ?? false,
+    };
+    const finished = r ? ['played', 'no_show'].includes(r.status.value) : false;
 
     return (
         <Sheet open={id !== null} onOpenChange={(v) => !v && onClose()}>
@@ -101,14 +134,14 @@ export function ReservationSheet({
                     </div>
                 ) : (
                     <>
-                        <SheetHeader className="relative space-y-1 bg-court-pattern bg-court px-6 pt-6 pb-5 text-left text-white">
+                        <SheetHeader className="bg-court-pattern bg-court relative space-y-1 px-6 pt-6 pb-5 text-left text-white">
                             <div className="flex flex-wrap items-center gap-1.5 pr-8">
                                 <EnumBadge value={r.status} />
                                 <EnumBadge value={r.type} />
                                 {r.series_id && <EnumBadge tone="info">Turno fijo</EnumBadge>}
                                 {loading && <Loader2 className="size-3.5 animate-spin text-white/60" />}
                             </div>
-                            <SheetTitle className="pt-1 font-display text-2xl text-white">{r.holder}</SheetTitle>
+                            <SheetTitle className="font-display pt-1 text-2xl text-white">{r.holder}</SheetTitle>
                             <SheetDescription className="flex flex-wrap items-center gap-x-3 text-white/75">
                                 <span className="flex items-center gap-1">
                                     <CalendarClock className="size-3.5" />
@@ -118,7 +151,10 @@ export function ReservationSheet({
                             </SheetDescription>
                             {r.holder_phone && (
                                 <div className="flex gap-2 pt-2">
-                                    <a href={`tel:${r.holder_phone}`} className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium hover:bg-white/20">
+                                    <a
+                                        href={`tel:${r.holder_phone}`}
+                                        className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium hover:bg-white/20"
+                                    >
                                         <Phone className="size-3.5" /> {r.holder_phone}
                                     </a>
                                     <a
@@ -126,7 +162,7 @@ export function ReservationSheet({
                                         title="Abre WhatsApp con el mensaje de la reserva listo para enviar"
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="inline-flex items-center gap-1.5 rounded-full bg-ball px-3 py-1 text-xs font-semibold text-ball-foreground hover:opacity-90"
+                                        className="bg-ball text-ball-foreground inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold hover:opacity-90"
                                     >
                                         <MessageCircle className="size-3.5" /> Enviar por WhatsApp
                                     </a>
@@ -137,15 +173,23 @@ export function ReservationSheet({
                         <div className="grid gap-5 p-6">
                             <MoneySummary r={r} />
 
-                            {r.slots && r.slots.length > 0 && <PlayersPanel r={r} methods={methods} />}
+                            {!cancelled && r.slots && r.slots.length > 0 && <PlayersPanel r={r} methods={methods} />}
 
-                            {!cancelled && r.balance > 0 && (r.can?.collect ?? true) && (
-                                <PayForm r={r} methods={methods} split={!!r.slots?.length} busy={busy === 'pay'} onPay={(data) => act('pay', route('admin.reservations.pay', r.id), data)} />
+                            {collectable && r.balance > 0 && can.collect && (
+                                <PayForm
+                                    r={r}
+                                    methods={methods}
+                                    split={!cancelled && !!r.slots?.length}
+                                    title={cancelled ? 'Cobrar el cargo por cancelación' : undefined}
+                                    registerOpen={r.register_open ?? true}
+                                    busy={busy === 'pay'}
+                                    onPay={(data) => act('pay', route('admin.reservations.pay', r.id), data)}
+                                />
                             )}
 
                             {r.payments && r.payments.length > 0 && (
                                 <div>
-                                    <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                                    <div className="text-muted-foreground mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider uppercase">
                                         <Receipt className="size-3.5" /> Pagos
                                     </div>
                                     <ul className="divide-y rounded-xl border text-sm">
@@ -154,16 +198,23 @@ export function ReservationSheet({
                                                 <div className="min-w-0">
                                                     <div className="font-medium">
                                                         {p.method.label}
-                                                        {p.player && <span className="font-normal text-muted-foreground"> · {p.player}</span>}
+                                                        {p.player && <span className="text-muted-foreground font-normal"> · {p.player}</span>}
                                                     </div>
-                                                    <div className="truncate text-xs text-muted-foreground">
+                                                    <div className="text-muted-foreground truncate text-xs">
                                                         {p.paid_at}
                                                         {p.received_by && ` · ${p.received_by}`}
                                                     </div>
                                                 </div>
                                                 <div className="flex shrink-0 items-center gap-2">
                                                     {p.status.value !== 'paid' && <EnumBadge value={p.status} />}
-                                                    <span className={cn('tabular font-semibold', p.status.value !== 'paid' && 'text-muted-foreground line-through')}>{clp(p.amount)}</span>
+                                                    <span
+                                                        className={cn(
+                                                            'tabular font-semibold',
+                                                            p.status.value !== 'paid' && 'text-muted-foreground line-through',
+                                                        )}
+                                                    >
+                                                        {clp(p.amount)}
+                                                    </span>
                                                 </div>
                                             </li>
                                         ))}
@@ -171,9 +222,9 @@ export function ReservationSheet({
                                 </div>
                             )}
 
-                            {!cancelled && (
+                            {!cancelled && can.manage && (
                                 <div>
-                                    <div className="mb-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Estado</div>
+                                    <div className="text-muted-foreground mb-2 text-[11px] font-semibold tracking-wider uppercase">Estado</div>
                                     <div className="grid grid-cols-3 gap-2">
                                         <StatusButton
                                             icon={CircleCheck}
@@ -204,7 +255,7 @@ export function ReservationSheet({
 
                             <Details r={r} />
 
-                            {!cancelled && (
+                            {!cancelled && can.manage && courts.length > 0 && (
                                 <MoveForm
                                     r={r}
                                     courts={courts}
@@ -214,18 +265,37 @@ export function ReservationSheet({
                                 />
                             )}
 
-                            {!cancelled && (
+                            {!cancelled && r.series_id && can.cancel && (
+                                <ConfirmAction
+                                    variant="ghost"
+                                    className="justify-start"
+                                    title="¿Terminar este turno fijo?"
+                                    description="Se cancelan sin cargo todas las reservas futuras del turno fijo. Las ya jugadas no cambian."
+                                    href={route('admin.series.cancel', r.series_id)}
+                                    confirmLabel="Terminar turno fijo"
+                                    destructive
+                                >
+                                    <Repeat /> Terminar turno fijo
+                                </ConfirmAction>
+                            )}
+
+                            {!cancelled && !finished && can.cancel && (
                                 <CancelDialog
                                     r={r}
+                                    canWaive={can.discount}
                                     busy={busy === 'cancel'}
-                                    onCancel={(data, done) => act('cancel', route('admin.reservations.cancel', r.id), data, () => {
-                                        done();
-                                        onClose();
-                                    })}
+                                    onCancel={(data, done) =>
+                                        act('cancel', route('admin.reservations.cancel', r.id), data, () => {
+                                            done();
+                                            onClose();
+                                        })
+                                    }
                                 />
                             )}
                             {cancelled && r.cancel_reason && (
-                                <p className="rounded-xl bg-muted px-3 py-2 text-sm text-muted-foreground">Motivo de cancelación: {r.cancel_reason}</p>
+                                <p className="bg-muted text-muted-foreground rounded-xl px-3 py-2 text-sm">
+                                    Motivo de cancelación: {r.cancel_reason}
+                                </p>
                             )}
                         </div>
                     </>
@@ -239,23 +309,30 @@ function MoneySummary({ r }: { r: Reservation }) {
     const due = r.amount_due;
     const ratio = due > 0 ? Math.min(r.paid / due, 1) : 1;
     return (
-        <div className="rounded-2xl border bg-card p-4">
+        <div className="bg-card rounded-2xl border p-4">
             <div className="flex items-end justify-between gap-3">
                 <div>
-                    <div className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{r.balance > 0 ? 'Saldo por cobrar' : 'Pagada'}</div>
-                    <div className={cn('tabular font-display text-3xl font-bold', r.balance > 0 ? 'text-amber-600' : 'text-emerald-600')}>{clp(r.balance > 0 ? r.balance : r.paid)}</div>
+                    <div className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
+                        {r.balance > 0 ? 'Saldo por cobrar' : 'Pagada'}
+                    </div>
+                    <div className={cn('tabular font-display text-3xl font-bold', r.balance > 0 ? 'text-amber-600' : 'text-emerald-600')}>
+                        {clp(r.balance > 0 ? r.balance : r.paid)}
+                    </div>
                 </div>
-                <div className="tabular text-right text-xs text-muted-foreground">
+                <div className="tabular text-muted-foreground text-right text-xs">
                     <div>
-                        Pagado <span className="font-semibold text-foreground">{clp(r.paid)}</span>
+                        Pagado <span className="text-foreground font-semibold">{clp(r.paid)}</span>
                     </div>
                     <div>
-                        de <span className="font-semibold text-foreground">{clp(due)}</span>
+                        de <span className="text-foreground font-semibold">{clp(due)}</span>
                     </div>
                 </div>
             </div>
-            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
-                <div className={cn('h-full rounded-full transition-all', ratio >= 1 ? 'bg-emerald-500' : 'bg-amber-500')} style={{ width: `${ratio * 100}%` }} />
+            <div className="bg-muted mt-3 h-1.5 overflow-hidden rounded-full">
+                <div
+                    className={cn('h-full rounded-full transition-all', ratio >= 1 ? 'bg-emerald-500' : 'bg-amber-500')}
+                    style={{ width: `${ratio * 100}%` }}
+                />
             </div>
             <dl className="tabular mt-3 grid grid-cols-2 gap-y-1 text-xs">
                 <dt className="text-muted-foreground">Precio lista</dt>
@@ -283,18 +360,35 @@ function MoneySummary({ r }: { r: Reservation }) {
     );
 }
 
-function PayForm({ r, methods, split, busy, onPay }: { r: Reservation; methods: Option[]; split: boolean; busy: boolean; onPay: (d: Record<string, unknown>) => void }) {
+function PayForm({
+    r,
+    methods,
+    split,
+    title,
+    registerOpen,
+    busy,
+    onPay,
+}: {
+    r: Reservation;
+    methods: Option[];
+    split: boolean;
+    title?: string;
+    registerOpen: boolean;
+    busy: boolean;
+    onPay: (d: Record<string, unknown>) => void;
+}) {
     const [amount, setAmount] = useState<number | ''>(r.balance);
     const [method, setMethod] = useState(methods[0]?.value ?? 'cash');
     useEffect(() => setAmount(r.balance), [r.balance, r.id]);
     return (
-        <div className="grid gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4">
+        <div className="border-primary/25 bg-primary/5 grid gap-3 rounded-2xl border p-4">
             <div>
-                <div className="text-sm font-bold">{split ? 'Cobrar la cancha completa' : 'Registrar pago'}</div>
-                {split && <p className="text-xs text-muted-foreground">Cuando uno paga por todos. Para cobrar a cada jugador, usa su fila.</p>}
+                <div className="text-sm font-bold">{title ?? (split ? 'Cobrar la cancha completa' : 'Registrar pago')}</div>
+                {split && <p className="text-muted-foreground text-xs">Cuando uno paga por todos. Para cobrar a cada jugador, usa su fila.</p>}
             </div>
             <MoneyInput value={amount} onChange={setAmount} className="[&_input]:h-12 [&_input]:text-lg [&_input]:font-semibold" />
             <MethodPicker methods={methods} value={method} onChange={setMethod} />
+            {method === 'cash' && !registerOpen && <NoRegisterWarning />}
             <Button disabled={busy || !amount} onClick={() => onPay({ amount, method })} className="h-11">
                 {busy && <Loader2 className="animate-spin" />}
                 Cobrar {amount ? clp(amount) : ''}
@@ -318,13 +412,20 @@ function StatusButton({
     tone?: 'primary' | 'success' | 'danger';
     onClick: () => void;
 }) {
-    const activeCls = { primary: 'border-sky-500 bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300', success: 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300', danger: 'border-rose-500 bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300' }[tone];
+    const activeCls = {
+        primary: 'border-sky-500 bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300',
+        success: 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300',
+        danger: 'border-rose-500 bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300',
+    }[tone];
     return (
         <button
             type="button"
             disabled={active || busy}
             onClick={onClick}
-            className={cn('flex flex-col items-center gap-1 rounded-xl border py-2.5 text-xs font-semibold transition disabled:cursor-default', active ? activeCls : 'hover:border-primary/40 hover:bg-accent')}
+            className={cn(
+                'flex flex-col items-center gap-1 rounded-xl border py-2.5 text-xs font-semibold transition disabled:cursor-default',
+                active ? activeCls : 'hover:border-primary/40 hover:bg-accent',
+            )}
         >
             {busy ? <Loader2 className="size-4 animate-spin" /> : <Icon className="size-4" />}
             {label}
@@ -341,11 +442,11 @@ function Details({ r }: { r: Reservation }) {
         <div className="space-y-2 text-sm">
             {rows.map(([Icon, text], i) => (
                 <div key={i} className="flex gap-2">
-                    <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                    <Icon className="text-muted-foreground mt-0.5 size-4 shrink-0" />
                     <span>{text}</span>
                 </div>
             ))}
-            <p className="text-xs text-muted-foreground">
+            <p className="text-muted-foreground text-xs">
                 Creada {r.created_at}
                 {r.created_by && ` por ${r.created_by}`}
             </p>
@@ -353,7 +454,19 @@ function Details({ r }: { r: Reservation }) {
     );
 }
 
-function MoveForm({ r, courts, times, busy, onMove }: { r: Reservation; courts: Court[]; times: string[]; busy: boolean; onMove: (d: Record<string, unknown>) => void }) {
+function MoveForm({
+    r,
+    courts,
+    times,
+    busy,
+    onMove,
+}: {
+    r: Reservation;
+    courts: Court[];
+    times: string[];
+    busy: boolean;
+    onMove: (d: Record<string, unknown>) => void;
+}) {
     const [open, setOpen] = useState(false);
     const [courtId, setCourtId] = useState(r.court_id);
     const [date, setDate] = useState(r.date);
@@ -391,7 +504,12 @@ function MoveForm({ r, courts, times, busy, onMove }: { r: Reservation; courts: 
                     </NativeSelect>
                 </Field>
                 <Field label="Fecha">
-                    <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm" />
+                    <input
+                        type="date"
+                        value={date}
+                        onChange={(e) => setDate(e.target.value)}
+                        className="border-input bg-background flex h-10 w-full rounded-md border px-3 text-sm"
+                    />
                 </Field>
                 <Field label="Inicio">
                     <NativeSelect value={time} onChange={(e) => setTime(e.target.value)}>
@@ -425,13 +543,37 @@ function MoveForm({ r, courts, times, busy, onMove }: { r: Reservation; courts: 
     );
 }
 
-function CancelDialog({ r, busy, onCancel }: { r: Reservation; busy: boolean; onCancel: (d: Record<string, unknown>, done: () => void) => void }) {
+/** Aviso: un cobro en efectivo sin caja abierta se suma a la caja cuando se abra hoy. */
+export function NoRegisterWarning() {
+    return (
+        <p className="flex items-start gap-1.5 rounded-lg bg-amber-500/10 px-2.5 py-2 text-xs text-amber-800 dark:text-amber-300">
+            <TriangleAlert className="mt-px size-3.5 shrink-0" />
+            No hay caja abierta. El efectivo quedará registrado y se sumará a la caja cuando se abra hoy.
+        </p>
+    );
+}
+
+function CancelDialog({
+    r,
+    canWaive,
+    busy,
+    onCancel,
+}: {
+    r: Reservation;
+    canWaive: boolean;
+    busy: boolean;
+    onCancel: (d: Record<string, unknown>, done: () => void) => void;
+}) {
     const [open, setOpen] = useState(false);
     const [reason, setReason] = useState('');
     const [waive, setWaive] = useState(false);
     return (
         <>
-            <Button variant="ghost" className="justify-start text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setOpen(true)}>
+            <Button
+                variant="ghost"
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive justify-start"
+                onClick={() => setOpen(true)}
+            >
                 <Ban /> Cancelar reserva
             </Button>
             <Dialog open={open} onOpenChange={setOpen}>
@@ -442,14 +584,25 @@ function CancelDialog({ r, busy, onCancel }: { r: Reservation; busy: boolean; on
                             {r.court} · {dateLabel(r.date)} · {r.start}. Si se cancela fuera de plazo, queda un cargo según las reglas del club.
                         </DialogDescription>
                     </DialogHeader>
+                    {r.paid > 0 && (
+                        <p className="flex items-start gap-1.5 rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+                            <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+                            <span>
+                                Esta reserva tiene pagos por {clp(r.paid)}. Cancelarla no los devuelve: si corresponde, reembolsa desde Caja (o
+                                déjalos como abono del cargo por cancelación).
+                            </span>
+                        </p>
+                    )}
                     <Textarea placeholder="Motivo (opcional)" value={reason} onChange={(e) => setReason(e.target.value)} rows={3} />
-                    <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-sm">
-                        <Checkbox checked={waive} onCheckedChange={(v) => setWaive(v === true)} className="mt-0.5" />
-                        <span>
-                            <span className="font-medium">No cobrar multa</span>
-                            <span className="block text-xs text-muted-foreground">Cancela sin cargo aunque esté fuera de plazo.</span>
-                        </span>
-                    </label>
+                    {canWaive && (
+                        <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-sm">
+                            <Checkbox checked={waive} onCheckedChange={(v) => setWaive(v === true)} className="mt-0.5" />
+                            <span>
+                                <span className="font-medium">No cobrar multa</span>
+                                <span className="text-muted-foreground block text-xs">Cancela sin cargo aunque esté fuera de plazo.</span>
+                            </span>
+                        </label>
+                    )}
                     <DialogFooter className="gap-2">
                         <Button variant="outline" onClick={() => setOpen(false)}>
                             Volver

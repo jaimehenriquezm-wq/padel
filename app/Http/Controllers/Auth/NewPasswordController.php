@@ -8,6 +8,7 @@ use App\Services\InvitationService;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
@@ -21,8 +22,19 @@ class NewPasswordController extends Controller
     /**
      * Show the password reset page.
      */
-    public function create(Request $request): Response
+    public function create(Request $request): Response|RedirectResponse
     {
+        // El enlace es para la cuenta de ese correo. Con la misma cuenta abierta, la clave se cambia en «Mi cuenta»;
+        // con otra cuenta abierta (un computador compartido) se cierra esa sesión para no mezclar las dos.
+        if ($user = $request->user()) {
+            if ($user->email && strcasecmp($user->email, (string) $request->query('email')) === 0) {
+                return to_route('password.edit')->with('success', 'Ya tienes la sesión iniciada: cambia tu clave aquí.');
+            }
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+        }
+
         return Inertia::render('auth/reset-password', [
             'email' => $request->email,
             'token' => $request->route('token'),
@@ -73,7 +85,13 @@ class NewPasswordController extends Controller
         }
 
         throw ValidationException::withMessages([
-            'email' => [__($status)],
+            'email' => [match ($status) {
+                Password::InvalidToken => $invitation
+                    ? 'El enlace de invitación venció o ya se usó. Pide al club que te lo reenvíe, o usa «¿Olvidaste tu clave?» en la pantalla de ingreso para recibir uno nuevo.'
+                    : 'El enlace venció o ya se usó. Pide uno nuevo con «¿Olvidaste tu clave?» en la pantalla de ingreso.',
+                Password::InvalidUser => 'No encontramos una cuenta con ese correo. Revisa que sea el mismo al que llegó el enlace.',
+                default => __($status),
+            }],
         ]);
     }
 }

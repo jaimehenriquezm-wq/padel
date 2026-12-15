@@ -31,14 +31,16 @@ class ProfileService
     public static function systemProfiles(): array
     {
         $desk = [P::ReservationsView, P::ReservationsManage, P::ReservationsCancel, P::ReservationsDiscount, P::PaymentsCollect,
-            P::CashView, P::CashRegister, P::CashHandover, P::SalesCreate, P::ExpensesCreate, P::MembersView, P::MembersManage, P::ShiftsView];
+            P::CashView, P::CashRegister, P::CashHandover, P::SalesCreate, P::ExpensesCreate, P::MembersView, P::MembersManage, P::ShiftsView,
+            // Ver torneos: recepción cobra las inscripciones desde la ficha del torneo.
+            P::TournamentsView];
         // Productos y stock: por defecto solo el Dueño; él decide a quién más dárselo.
         $admin = array_filter(P::cases(), fn (P $p) => ! in_array($p, [P::CashConfirmHandovers, P::ProfilesManage, P::ProductsManage, P::ProductsRestock], true));
 
         return [
             Role::Owner->value => ['name' => 'Dueño', 'description' => 'Acceso total al club. No se puede modificar.', 'permissions' => P::cases(), 'locked' => true, 'sort' => 1],
             Role::Admin->value => ['name' => 'Encargado', 'description' => 'Administra el club día a día: todo salvo confirmar rendiciones, editar perfiles y el catálogo de productos.', 'permissions' => $admin, 'sort' => 2],
-            Role::Reception->value => ['name' => 'Recepción', 'description' => 'Reservas, cobros, caja, ventas y jugadores.', 'permissions' => $desk, 'sort' => 3],
+            Role::Reception->value => ['name' => 'Recepción', 'description' => 'Reservas, cobros, caja, ventas, jugadores e inscripciones de torneos.', 'permissions' => $desk, 'sort' => 3],
             Role::Organizer->value => ['name' => 'Organizador de torneos', 'description' => 'Crea y lleva los torneos.', 'permissions' => [P::TournamentsView, P::TournamentsManage, P::MembersView], 'sort' => 4],
         ];
     }
@@ -153,6 +155,35 @@ class ProfileService
             if ($owners <= 1) {
                 throw new BusinessRuleException('El club debe tener al menos un dueño. Asigna otro dueño antes de quitar este.');
             }
+        }
+    }
+
+    /**
+     * Valida desactivar (o reactivar) a una persona del club. Si tiene perfiles de personal, cambiar su acceso
+     * equivale a quitárselos o devolvérselos: exige poder asignar esos perfiles. Nunca se desactiva al último dueño activo.
+     */
+    public function guardActivation(Club $club, User $by, ClubMembership $membership, bool $active): void
+    {
+        if ((bool) $membership->active === $active) {
+            return;
+        }
+        if (! $active && $membership->user_id === $by->id) {
+            throw new BusinessRuleException('No puedes desactivarte a ti mismo.');
+        }
+        $staff = array_values(array_diff($membership->roles ?? [], self::NON_STAFF_ROLES));
+        if (! $staff) {
+            return;
+        }
+        if (! $active && in_array(Role::Owner->value, $staff, true)) {
+            $owners = ClubMembership::where('club_id', $club->id)->whereJsonContains('roles', Role::Owner->value)->where('active', true)->count();
+            if ($owners <= 1) {
+                throw new BusinessRuleException('No puedes desactivar al único dueño activo del club. Asigna otro dueño antes.');
+            }
+        }
+        if ($denied = array_diff($staff, $this->assignableKeys($club, $by))) {
+            $names = $this->profiles($club)->whereIn('key', $denied)->pluck('name')->all() ?: $denied;
+            throw new BusinessRuleException(($active ? 'No puedes reactivar' : 'No puedes desactivar').' a esta persona: tiene perfiles de personal que tú no puedes asignar ('
+                .implode(', ', $names).'). Pide ayuda a quien administra los perfiles del club.');
         }
     }
 

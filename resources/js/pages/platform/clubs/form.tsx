@@ -216,7 +216,7 @@ export default function ClubFormPage({ club, statuses, editions, payments = [], 
                 }
                 description={
                     editing
-                        ? 'Datos del club, suscripción y administradores.'
+                        ? 'Datos del club, suscripción, dueños y encargados.'
                         : 'Crea el club y su dueño. Después podrás registrar pagos y agregar encargados.'
                 }
                 actions={
@@ -683,7 +683,7 @@ function StaffPanel({ club, staff }: { club: ClubRecord; staff: StaffRow[] }) {
         <section className="bg-card rounded-2xl border p-5 shadow-xs">
             <div className="mb-3 flex items-center justify-between">
                 <h3 className="flex items-center gap-2 text-sm font-bold">
-                    <ShieldCheck className="text-primary size-4" /> Administradores
+                    <ShieldCheck className="text-primary size-4" /> Dueños y encargados
                 </h3>
                 {!open && (
                     <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
@@ -692,7 +692,7 @@ function StaffPanel({ club, staff }: { club: ClubRecord; staff: StaffRow[] }) {
                 )}
             </div>
             {staff.length === 0 ? (
-                <p className="text-muted-foreground text-sm">Este club no tiene administradores.</p>
+                <p className="text-muted-foreground text-sm">Este club no tiene dueños ni encargados.</p>
             ) : (
                 <ul className="space-y-3">
                     {staff.map((u) => (

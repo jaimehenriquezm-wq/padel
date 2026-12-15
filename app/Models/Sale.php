@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToClub;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
@@ -18,7 +19,23 @@ class Sale extends Model
 
     protected function casts(): array
     {
-        return ['sold_at' => 'datetime'];
+        return ['sold_at' => 'datetime', 'voided_at' => 'datetime'];
+    }
+
+    /** Ventas vigentes (no anuladas). */
+    public function scopeActive(Builder $q): Builder
+    {
+        return $q->whereNull('voided_at');
+    }
+
+    public function isVoided(): bool
+    {
+        return $this->voided_at !== null;
+    }
+
+    public function voider(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'voided_by');
     }
 
     public function user(): BelongsTo
@@ -52,9 +69,10 @@ class Sale extends Model
         return max(0, $this->amountDue() - (int) $this->paid);
     }
 
+    /** Una venta anulada no se cobra. */
     public function amountDue(): int
     {
-        return (int) $this->total;
+        return $this->isVoided() ? 0 : (int) $this->total;
     }
 
     public function recalculatePaid(): void

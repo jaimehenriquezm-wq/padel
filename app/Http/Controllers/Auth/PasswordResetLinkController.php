@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\Club;
+use App\Support\CurrentClub;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -16,6 +19,11 @@ class PasswordResetLinkController extends Controller
      */
     public function create(Request $request): Response
     {
+        // Con ?club= (o desde el subdominio) la página lleva la marca del club, como el login.
+        if ($club = Club::forAuthPage($request)) {
+            app(CurrentClub::class)->set($club);
+        }
+
         return Inertia::render('auth/forgot-password', [
             'status' => $request->session()->get('status'),
         ]);
@@ -24,7 +32,7 @@ class PasswordResetLinkController extends Controller
     /**
      * Handle an incoming password reset link request.
      *
-     * @throws \Illuminate\Validation\ValidationException
+     * @throws ValidationException
      */
     public function store(Request $request): RedirectResponse
     {
@@ -32,9 +40,16 @@ class PasswordResetLinkController extends Controller
             'email' => 'required|email',
         ]);
 
-        Password::sendResetLink(
-            $request->only('email')
-        );
+        // Si el correo falla no se muestra un error 500: el mensaje es el mismo exista o no la cuenta.
+        $ok = rescue(function () use ($request) {
+            Password::sendResetLink($request->only('email'));
+
+            return true;
+        }, false, report: true);
+
+        if (! $ok) {
+            return back()->with('error', 'No pudimos enviar el correo en este momento. Inténtalo de nuevo en unos minutos.');
+        }
 
         return back()->with('status', __('A reset link will be sent if the account exists.'));
     }

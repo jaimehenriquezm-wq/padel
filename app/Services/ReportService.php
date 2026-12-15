@@ -166,7 +166,8 @@ class ReportService
                 'by_category' => $expenses->groupBy(fn ($e) => $e->category->getLabel())->map(fn ($g) => (int) $g->sum('amount'))->all(),
             ],
             'result' => $total - $expenseTotal,
-            'pending_balance' => (int) $res->filter(fn ($r) => in_array($r->status->value, ['played', 'no_show', 'late_cancelled'], true))->sum(fn ($r) => $r->balance()),
+            // Mismo criterio que Finanzas, pero solo lo originado en el período.
+            'pending_balance' => app(BalanceService::class)->pendingTotal($club, $from, $to),
         ];
     }
 

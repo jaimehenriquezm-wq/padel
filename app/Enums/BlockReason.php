@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-
 enum BlockReason: string
 {
     use EnumHelpers;

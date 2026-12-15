@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-
 enum CourtStatus: string
 {
     use EnumHelpers;

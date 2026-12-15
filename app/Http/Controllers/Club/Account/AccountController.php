@@ -51,7 +51,7 @@ class AccountController extends Controller
                 'member_until' => $membership?->member_until?->format('d/m/Y'),
                 'since' => $membership?->created_at?->format('d/m/Y'),
             ],
-            'upcoming' => $upcoming->map(fn ($r) => Present::reservation($r) + ['can_cancel' => $r->user_id === $user->id,
+            'upcoming' => $upcoming->map(fn ($r) => Present::reservation($r) + ['can_cancel' => $r->user_id === $user->id && $r->starts_at->isFuture(),
                 'free_cancel' => now()->diffInMinutes($r->starts_at, false) / 60 >= (int) $club->setting('free_cancel_hours')]),
             'past' => $past->map(fn ($r) => Present::reservation($r)),
             'registrations' => TournamentRegistration::with(['category.tournament', 'player1', 'player2'])

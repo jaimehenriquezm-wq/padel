@@ -81,8 +81,9 @@ class ProfileTest extends TestCase
         $this->actingAs($cashier)->get($this->url('/jugadores'))->assertForbidden();
         $this->actingAs($cashier)->post($this->url('/gastos'), ['category' => 'other', 'amount' => 1000, 'description' => 'x'])->assertForbidden();
 
-        // Al quitarle el permiso de caja, pierde el acceso en la siguiente petición.
-        $this->profiles->save($this->club, ['name' => $profile->name, 'permissions' => [Permission::SalesCreate->value]], $this->owner, $profile);
+        // Al quitarle los permisos de caja, pierde el acceso en la siguiente petición.
+        // (Ventas y gastos se registran desde la caja: exigen «Ver caja», así que también salen.)
+        $this->profiles->save($this->club, ['name' => $profile->name, 'permissions' => [Permission::MembersView->value]], $this->owner, $profile);
         $this->profiles->forget();
         $this->actingAs($cashier->fresh())->get($this->url('/caja'))->assertForbidden();
     }

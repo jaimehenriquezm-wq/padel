@@ -13,6 +13,7 @@ use App\Services\SanctionService;
 use App\Services\Tournament\RegistrationService;
 use App\Support\CurrentClub;
 use App\Support\Present;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -56,7 +57,7 @@ class SanctionController extends Controller
         if ($data['type'] === 'temporary' && empty($data['ends_at']) && empty($data['days'])) {
             return back()->with('error', 'Una suspensión temporal necesita fecha de término o cantidad de días.');
         }
-        $start = isset($data['starts_at']) ? \Carbon\CarbonImmutable::parse($data['starts_at']) : now();
+        $start = isset($data['starts_at']) ? CarbonImmutable::parse($data['starts_at']) : now();
         if (! empty($data['days'])) {
             $data['ends_at'] = $start->addDays((int) $data['days']);
         }

@@ -42,8 +42,15 @@ export function DrawPanel({ category, onMatch }: { category: CategoryData; onMat
                 </div>
                 <h3 className="font-display mt-5 text-2xl font-extrabold sm:text-3xl">Listo para sortear</h3>
                 <p className="mx-auto mt-2 max-w-md text-sm text-white/70">
-                    {active} {individual ? 'jugadores' : 'parejas'} confirmados. El sorteo respeta las cabezas de serie y publica el cuadro al
-                    instante en la página del torneo.
+                    {active}{' '}
+                    {individual
+                        ? active === 1
+                            ? 'jugador inscrito'
+                            : 'jugadores inscritos'
+                        : active === 1
+                          ? 'pareja inscrita'
+                          : 'parejas inscritas'}{' '}
+                    (confirmadas o preinscritas). El sorteo respeta las cabezas de serie y publica el cuadro al instante en la página del torneo.
                 </p>
                 {individual && (
                     <div className="mx-auto mt-5 flex max-w-xs items-center gap-2 rounded-xl bg-white/10 p-2 pl-4 text-left text-sm">
@@ -103,7 +110,27 @@ export function DrawPanel({ category, onMatch }: { category: CategoryData; onMat
 
             {knockout.length > 0 && (
                 <section>
-                    <SectionTitle>Llave final</SectionTitle>
+                    <SectionTitle
+                        action={
+                            category.format.value === 'groups_knockout' &&
+                            ![...knockout, ...consolation].some((m) => m.status.value === 'in_play' || (m.done && m.status.value !== 'bye')) && (
+                                <ConfirmAction
+                                    size="sm"
+                                    variant="ghost"
+                                    className="text-muted-foreground hover:text-destructive"
+                                    title="Borrar llave final"
+                                    description="Se eliminan los partidos de la llave final (y de consolación) con sus horarios. La fase de grupos no se toca: corrige sus resultados y vuelve a generar la llave."
+                                    href={route('admin.categories.knockout.reset', { category: category.id })}
+                                    destructive
+                                    confirmLabel="Borrar llave final"
+                                >
+                                    <Trash2 /> Borrar llave final
+                                </ConfirmAction>
+                            )
+                        }
+                    >
+                        Llave final
+                    </SectionTitle>
                     <div className="bg-card rounded-2xl border p-4 sm:p-5">
                         <Bracket matches={knockout} onMatchClick={onMatch} />
                     </div>
@@ -133,7 +160,7 @@ export function DrawPanel({ category, onMatch }: { category: CategoryData; onMat
                                         qualifiers={category.format.value === 'groups_knockout' ? category.qualifiers_per_group : 0}
                                         title={
                                             <span className="flex items-center justify-between">
-                                                <span>{singleGroup ? category.name : `Grupo ${g.name}`}</span>
+                                                <span>{singleGroup ? category.name : g.name}</span>
                                                 <span className="text-xs font-medium text-white/60">
                                                     {done}/{list.length} jugados
                                                 </span>

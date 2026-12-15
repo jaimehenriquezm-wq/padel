@@ -63,7 +63,14 @@ export function ExpenseDialog({
     expense?: ExpenseRow | null;
     description?: string;
 }) {
-    const form = useForm({ category: '', kind: 'variable' as 'fixed' | 'variable', description: '', amount: '' as number | '', method: 'transfer', spent_on: '' });
+    const form = useForm({
+        category: '',
+        kind: 'variable' as 'fixed' | 'variable',
+        description: '',
+        amount: '' as number | '',
+        method: 'transfer',
+        spent_on: '',
+    });
 
     useEffect(() => {
         if (!open) return;
@@ -79,7 +86,14 @@ export function ExpenseDialog({
             });
         } else {
             const first = categories.find((c) => c.value === 'electricity') ?? categories[0];
-            form.setData({ category: first?.value ?? '', kind: first?.kind ?? 'variable', description: '', amount: '', method: 'transfer', spent_on: date ?? todayIso() });
+            form.setData({
+                category: first?.value ?? '',
+                kind: first?.kind ?? 'variable',
+                description: '',
+                amount: '',
+                method: 'transfer',
+                spent_on: date ?? todayIso(),
+            });
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
@@ -138,12 +152,20 @@ export function ExpenseDialog({
                     <Field
                         label="Tipo"
                         error={form.errors.kind}
-                        hint={form.data.kind === 'fixed' ? 'Se repite cada mes por un monto parecido (internet, arriendo, sueldos).' : 'Cambia según el uso del club (luz, agua, insumos).'}
+                        hint={
+                            form.data.kind === 'fixed'
+                                ? 'Se repite cada mes por un monto parecido (internet, arriendo, sueldos).'
+                                : 'Cambia según el uso del club (luz, agua, insumos).'
+                        }
                     >
                         <Segmented value={form.data.kind} options={KINDS} onChange={(v) => form.setData('kind', v)} className="w-full" />
                     </Field>
                     <Field label="Descripción" error={form.errors.description}>
-                        <Input value={form.data.description} onChange={(e) => form.setData('description', e.target.value)} placeholder={PLACEHOLDERS[form.data.category] ?? 'Ej.: ampolletas cancha 2'} />
+                        <Input
+                            value={form.data.description}
+                            onChange={(e) => form.setData('description', e.target.value)}
+                            placeholder={PLACEHOLDERS[form.data.category] ?? 'Ej.: ampolletas cancha 2'}
+                        />
                     </Field>
                     <Field label="Monto" error={form.errors.amount}>
                         <MoneyInput value={form.data.amount} onChange={(v) => form.setData('amount', v)} />

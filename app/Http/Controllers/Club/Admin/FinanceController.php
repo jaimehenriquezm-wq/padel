@@ -12,6 +12,7 @@ use App\Services\ExpenseService;
 use App\Services\FinanceService;
 use App\Support\CurrentClub;
 use App\Support\Present;
+use App\Support\SafeDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -34,7 +35,7 @@ class FinanceController extends Controller
             'expenses' => Expense::with('creator')->whereBetween('spent_on', [$from->startOfDay(), $to->endOfDay()])
                 ->orderByDesc('spent_on')->orderByDesc('id')->limit(500)->get()->map(fn ($e) => Present::expense($e)),
             'sales' => Sale::with(['user', 'seller'])->whereBetween('sold_at', [$from->startOfDay(), $to->endOfDay()])
-                ->latest('sold_at')->limit(500)->get()->map(fn ($s) => Present::sale($s)),
+                ->latest('sold_at')->limit(500)->get()->map(fn ($s) => Present::sale($s) + ['voided' => $s->isVoided(), 'void_reason' => $s->void_reason]),
             'categories' => ExpenseCategory::optionsWithKind(),
             'kinds' => ExpenseKind::optionList(),
             'methods' => collect(PaymentMethod::optionList())->reject(fn ($m) => $m['value'] === 'flow')->values(),
@@ -86,8 +87,8 @@ class FinanceController extends Controller
 
     protected function range(Request $request): array
     {
-        $from = CarbonImmutable::parse($request->query('desde', today()->startOfMonth()->toDateString()));
-        $to = CarbonImmutable::parse($request->query('hasta', today()->toDateString()));
+        $from = SafeDate::parse($request->query('desde'), today()->startOfMonth()->toDateString());
+        $to = SafeDate::parse($request->query('hasta'));
         if ($from->gt($to)) {
             [$from, $to] = [$to, $from];
         }

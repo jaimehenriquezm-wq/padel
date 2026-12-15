@@ -23,7 +23,8 @@ class HomeController extends Controller
         $live = TournamentMatch::with(['category.tournament', 'court', 'team1.player1', 'team1.player2', 'team2.player1', 'team2.player2', 't1p1', 't1p2', 't2p1', 't2p2'])
             ->where('status', 'in_play')->whereHas('category.tournament', fn ($q) => $q->where('is_public', true))->limit(6)->get();
 
-        $minPrice = Rate::where('active', true)->min('price');
+        // Un club «Solo torneos» no arrienda canchas en Padelea: no se publica un «Desde $…».
+        $minPrice = $club->edition->hasBookings() ? Rate::where('active', true)->min('price') : null;
 
         return Inertia::render('club/home', [
             'courts' => Court::active()->ordered()->get()->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'summary' => $c->description()]),

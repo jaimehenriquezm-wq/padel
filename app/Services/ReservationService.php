@@ -41,6 +41,17 @@ class ReservationService
         $minutes = (int) $data['minutes'];
         $end = $start->addMinutes($minutes);
         $holder = ! empty($data['user_id']) ? User::find($data['user_id']) : null;
+        if (! empty($data['user_id']) && (! $holder || ! $holder->membershipIn($club))) {
+            throw new BusinessRuleException('El jugador titular no pertenece al club.');
+        }
+        foreach ($data['participants'] ?? [] as $p) {
+            if (! empty($p['user_id']) && ! User::find($p['user_id'])?->membershipIn($club)) {
+                throw new BusinessRuleException('Uno de los jugadores no pertenece al club.');
+            }
+        }
+        if (! empty($data['coach_id']) && ! User::find($data['coach_id'])?->membershipIn($club)) {
+            throw new BusinessRuleException('El profesor no pertenece al club.');
+        }
 
         if ($minutes < 30) {
             throw new BusinessRuleException('La duración mínima es de 30 minutos.');
@@ -66,7 +77,11 @@ class ReservationService
         $this->assertAvailable($court, $start, $end);
 
         $quote = $this->pricing->quote($court, $start, $minutes, $holder);
-        $listPrice = isset($data['price']) && $data['price'] !== null ? (int) $data['price'] : $quote['price'];
+        $manualPrice = isset($data['price']) && $data['price'] !== null;
+        if (! $manualPrice && $quote['rate'] === null && $selfService) {
+            throw new BusinessRuleException('Este horario no tiene tarifa configurada. Elige otro horario o consulta al club.');
+        }
+        $listPrice = $manualPrice ? (int) $data['price'] : $quote['price'];
         $discount = min($listPrice, max(0, (int) ($data['discount'] ?? 0)));
         if ($discount > 0 && blank($data['discount_reason'] ?? null)) {
             throw new BusinessRuleException('Todo descuento necesita un motivo.');
@@ -80,6 +95,8 @@ class ReservationService
         }
 
         return DB::transaction(function () use ($club, $court, $start, $end, $data, $holder, $type, $listPrice, $discount, $total, $coachAmount, $actor) {
+            // Bloquea la cancha y vuelve a revisar: dos reservas simultáneas no pueden tomar el mismo horario.
+            $this->lockAndAssertAvailable($court, $start, $end);
             $reservation = Reservation::create([
                 'club_id' => $club->id,
                 'court_id' => $court->id,
@@ -178,6 +195,14 @@ class ReservationService
         }
     }
 
+    /** Dentro de una transacción: bloquea la fila de la cancha y revisa la disponibilidad de nuevo. */
+    protected function lockAndAssertAvailable(Court $court, CarbonInterface $start, CarbonInterface $end, ?int $ignoreReservationId = null): void
+    {
+        $locked = Court::withoutGlobalScopes()->lockForUpdate()->findOrFail($court->id);
+        $locked->setRelation('club', $court->club);
+        $this->assertAvailable($locked, $start, $end, $ignoreReservationId);
+    }
+
     public function isAvailable(Court $court, CarbonInterface $start, CarbonInterface $end, ?int $ignoreReservationId = null): bool
     {
         try {
@@ -189,22 +214,78 @@ class ReservationService
         }
     }
 
+    /**
+     * Mueve una reserva o cambia su duración. Si cambia el horario, la cancha o la duración se vuelve a cotizar
+     * (salvo precio manual), se recalcula lo del profesor y no se acepta si el nuevo total queda bajo lo ya pagado.
+     */
     public function move(Reservation $reservation, int $courtId, mixed $startsAt, ?int $minutes = null, ?User $actor = null): Reservation
     {
         if ($reservation->isCancelled()) {
             throw new BusinessRuleException('No se puede mover una reserva cancelada.');
         }
-        $court = $this->court($reservation->club, $courtId);
+        $club = $reservation->club;
+        $court = $this->court($club, $courtId);
         $start = CarbonImmutable::parse($startsAt);
         $minutes ??= $reservation->minutes();
+        if ($minutes < 30) {
+            throw new BusinessRuleException('La duración mínima es de 30 minutos.');
+        }
         $end = $start->addMinutes($minutes);
         $this->assertAvailable($court, $start, $end, $reservation->id);
 
-        $before = ['court' => $reservation->court->name, 'starts_at' => $reservation->starts_at->format('d/m H:i')];
-        $reservation->update(['court_id' => $court->id, 'starts_at' => $start, 'ends_at' => $end]);
-        AuditLog::record('reservation.moved', $reservation, 'Reserva movida', ['antes' => $before, 'después' => ['court' => $court->name, 'starts_at' => $start->format('d/m H:i')]]);
+        $prices = $this->repriced($reservation, $court, $start, $minutes);
 
-        return $reservation->refresh();
+        return DB::transaction(function () use ($reservation, $court, $start, $end, $prices) {
+            $this->lockAndAssertAvailable($court, $start, $end, $reservation->id);
+            $paid = (int) Reservation::withoutGlobalScopes()->lockForUpdate()->findOrFail($reservation->id)->paid;
+            if ($prices['total'] < $paid) {
+                throw new BusinessRuleException(sprintf(
+                    'Con el cambio la reserva vale $%s y ya se pagaron $%s. Reembolsa la diferencia antes de moverla.',
+                    number_format($prices['total'], 0, ',', '.'), number_format($paid, 0, ',', '.')
+                ));
+            }
+
+            $before = ['court' => $reservation->court->name, 'starts_at' => $reservation->starts_at->format('d/m H:i'), 'minutes' => $reservation->minutes(), 'total' => $reservation->total];
+            $reservation->update(['court_id' => $court->id, 'starts_at' => $start, 'ends_at' => $end] + $prices);
+            AuditLog::record('reservation.moved', $reservation, 'Reserva movida', ['antes' => $before, 'después' => [
+                'court' => $court->name, 'starts_at' => $start->format('d/m H:i'), 'minutes' => $reservation->minutes(), 'total' => $reservation->total,
+            ]]);
+            $reservation->refresh()->recalculatePaid();
+
+            return $reservation->refresh();
+        });
+    }
+
+    /**
+     * Precio de la reserva en su nuevo horario. Un precio manual (distinto de la tarifa del horario original) se conserva,
+     * igual que el descuento; las reservas de torneo no se recotizan.
+     *
+     * @return array{list_price:int, discount:int, total:int, coach_amount:?int}
+     */
+    protected function repriced(Reservation $r, Court $court, CarbonImmutable $start, int $minutes): array
+    {
+        $listPrice = (int) $r->list_price;
+        $changed = $court->id !== $r->court_id || ! $start->equalTo($r->starts_at) || $minutes !== $r->minutes();
+        if ($changed && $r->type !== ReservationType::Tournament) {
+            $original = $this->pricing->quote($r->court()->first() ?? $court, CarbonImmutable::parse($r->starts_at), $r->minutes(), $r->user);
+            $manual = $original['rate'] === null || (int) $original['price'] !== $listPrice;
+            if (! $manual) {
+                $quote = $this->pricing->quote($court, $start, $minutes, $r->user);
+                if ($quote['rate'] !== null) {
+                    $listPrice = (int) $quote['price'];
+                }
+            }
+        }
+        $discount = min($listPrice, (int) $r->discount);
+        $total = $listPrice - $discount;
+
+        $coachAmount = $r->coach_amount;
+        if ($r->coach_id) {
+            $profile = CoachProfile::withoutGlobalScopes()->where('club_id', $r->club_id)->where('user_id', $r->coach_id)->first();
+            $coachAmount = $profile?->amountFor($minutes, $total) ?? 0;
+        }
+
+        return ['list_price' => $listPrice, 'discount' => $discount, 'total' => $total, 'coach_amount' => $coachAmount];
     }
 
     /** Cancela. Dentro del plazo sin cargo queda «cancelada»; fuera de plazo, «cancelada tarde» con cargo. */
@@ -212,6 +293,9 @@ class ReservationService
     {
         if ($reservation->isCancelled()) {
             return $reservation;
+        }
+        if (in_array($reservation->status, [ReservationStatus::Played, ReservationStatus::NoShow], true)) {
+            throw new BusinessRuleException('Una reserva jugada o marcada como «no se presentó» no se puede cancelar.');
         }
         $club = $reservation->club;
         $hoursBefore = now()->diffInMinutes($reservation->starts_at, false) / 60;
@@ -231,13 +315,31 @@ class ReservationService
 
     public function markPlayed(Reservation $reservation): Reservation
     {
+        $this->assertNotCancelled($reservation);
         $reservation->update(['status' => ReservationStatus::Played]);
 
         return $reservation;
     }
 
+    /** Vuelve a «confirmada» una reserva vigente (por ejemplo, una marcada como jugada por error). */
+    public function markConfirmed(Reservation $reservation): Reservation
+    {
+        $this->assertNotCancelled($reservation);
+        $reservation->update(['status' => ReservationStatus::Confirmed]);
+
+        return $reservation;
+    }
+
+    protected function assertNotCancelled(Reservation $reservation): void
+    {
+        if ($reservation->isCancelled()) {
+            throw new BusinessRuleException('Esta reserva está cancelada. Para usar ese horario, crea una reserva nueva.');
+        }
+    }
+
     public function markNoShow(Reservation $reservation, ?User $actor = null): Reservation
     {
+        $this->assertNotCancelled($reservation);
         $reservation->update(['status' => ReservationStatus::NoShow]);
         AuditLog::record('reservation.no_show', $reservation, 'No se presentó: '.$reservation->holderName());
 
@@ -261,62 +363,75 @@ class ReservationService
             throw new BusinessRuleException('Un turno fijo puede durar como máximo un año.');
         }
 
-        $series = ReservationSeries::create([
-            'club_id' => $club->id,
-            'court_id' => $court->id,
-            'user_id' => $data['user_id'] ?? null,
-            'weekday' => (int) $data['weekday'],
-            'start_time' => $data['start_time'],
-            'duration_minutes' => (int) $data['minutes'],
-            'starts_on' => $from,
-            'ends_on' => $until,
-            'price' => $data['price'] ?? null,
-            'notes' => $data['notes'] ?? null,
-            'created_by' => $actor?->id,
-        ]);
-
-        $created = 0;
-        $skipped = [];
-        $date = $from;
-        while ($date->isoWeekday() !== (int) $data['weekday']) {
-            $date = $date->addDay();
+        if (! empty($data['user_id']) && ! User::find($data['user_id'])?->membershipIn($club)) {
+            throw new BusinessRuleException('El jugador titular no pertenece al club.');
         }
-        for (; $date->lte($until); $date = $date->addWeek()) {
-            $start = $date->setTimeFromTimeString($data['start_time']);
-            try {
-                $this->create($club, [
-                    'court_id' => $court->id,
-                    'starts_at' => $start,
-                    'minutes' => (int) $data['minutes'],
-                    'user_id' => $data['user_id'] ?? null,
-                    'guest_name' => $data['guest_name'] ?? null,
-                    'type' => ReservationType::Fixed->value,
-                    'price' => $data['price'] ?? null,
-                    'series_id' => $series->id,
-                    'notes' => $data['notes'] ?? null,
-                ], $actor);
-                $created++;
-            } catch (BusinessRuleException $e) {
-                $skipped[] = $start->format('d/m/Y').': '.$e->getMessage();
+
+        // Todo o nada: si no se puede crear ninguna fecha, no queda un turno fijo vacío.
+        return DB::transaction(function () use ($club, $court, $from, $until, $data, $actor) {
+            $series = ReservationSeries::create([
+                'club_id' => $club->id,
+                'court_id' => $court->id,
+                'user_id' => $data['user_id'] ?? null,
+                'weekday' => (int) $data['weekday'],
+                'start_time' => $data['start_time'],
+                'duration_minutes' => (int) $data['minutes'],
+                'starts_on' => $from,
+                'ends_on' => $until,
+                'price' => $data['price'] ?? null,
+                'notes' => $data['notes'] ?? null,
+                'created_by' => $actor?->id,
+            ]);
+
+            $created = 0;
+            $skipped = [];
+            $date = $from;
+            while ($date->isoWeekday() !== (int) $data['weekday']) {
+                $date = $date->addDay();
             }
-        }
+            for (; $date->lte($until); $date = $date->addWeek()) {
+                $start = $date->setTimeFromTimeString($data['start_time']);
+                try {
+                    $this->create($club, [
+                        'court_id' => $court->id,
+                        'starts_at' => $start,
+                        'minutes' => (int) $data['minutes'],
+                        'user_id' => $data['user_id'] ?? null,
+                        'guest_name' => $data['guest_name'] ?? null,
+                        'type' => ReservationType::Fixed->value,
+                        'price' => $data['price'] ?? null,
+                        'series_id' => $series->id,
+                        'notes' => $data['notes'] ?? null,
+                    ], $actor);
+                    $created++;
+                } catch (BusinessRuleException $e) {
+                    $skipped[] = $start->format('d/m/Y').': '.$e->getMessage();
+                }
+            }
 
-        return ['series' => $series, 'created' => $created, 'skipped' => $skipped];
+            if ($created === 0) {
+                throw new BusinessRuleException('No se creó el turno fijo: ninguna fecha estaba disponible.'
+                    .($skipped ? ' '.$skipped[0] : ''));
+            }
+
+            return ['series' => $series, 'created' => $created, 'skipped' => $skipped];
+        });
     }
 
-    /** Cancela las reservas futuras de un turno fijo. */
+    /** Termina un turno fijo: cancela sin cargo sus reservas futuras (las pasadas no se tocan). */
     public function cancelSeries(ReservationSeries $series, ?string $reason = null): int
     {
-        $count = 0;
-        foreach ($series->reservations()->where('starts_at', '>', now())->get() as $r) {
-            if (! $r->isCancelled()) {
+        return DB::transaction(function () use ($series, $reason) {
+            $count = 0;
+            foreach ($series->reservations()->where('starts_at', '>', now())->whereIn('status', ['pending', 'confirmed'])->get() as $r) {
                 $this->cancel($r, $reason ?? 'Fin del turno fijo', waiveCharge: true);
                 $count++;
             }
-        }
-        $series->update(['ends_on' => today()]);
+            $series->update(['ends_on' => today()->max($series->starts_on)]);
+            AuditLog::record('series.cancelled', $series, "Turno fijo terminado: {$count} reservas futuras canceladas");
 
-        return $count;
+            return $count;
+        });
     }
 
     /** Marca como jugadas las reservas confirmadas o pendientes que ya terminaron. */

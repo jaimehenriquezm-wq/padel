@@ -15,7 +15,8 @@ class RankingController extends Controller
     {
         $club = $current->get();
         $levels = $ranking->levels($club);
-        $level = $request->query('categoria', $levels[0] ?? null);
+        // Sin filtro por defecto: «Todas» incluye los puntos de categorías sin nivel.
+        $level = $request->query('categoria') ?: null;
         $gender = $request->query('genero');
 
         return Inertia::render('club/ranking', [

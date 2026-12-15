@@ -5,8 +5,9 @@ namespace App\Http\Controllers\Club\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Reservation;
 use App\Services\ReportService;
+use App\Support\Csv;
 use App\Support\CurrentClub;
-use Carbon\CarbonImmutable;
+use App\Support\SafeDate;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -44,9 +45,9 @@ class ReportController extends Controller
             fwrite($out, "\xEF\xBB\xBF");
             fputcsv($out, ['Fecha', 'Inicio', 'Término', 'Cancha', 'Titular', 'Teléfono', 'Tipo', 'Estado', 'Precio lista', 'Descuento', 'Motivo descuento', 'Total', 'Pagado', 'Saldo', 'Profesor', 'Monto profesor', 'Creada por'], ';');
             foreach ($rows as $r) {
-                fputcsv($out, [$r->starts_at->format('d/m/Y'), $r->starts_at->format('H:i'), $r->ends_at->format('H:i'), $r->court?->name,
+                fputcsv($out, Csv::safe([$r->starts_at->format('d/m/Y'), $r->starts_at->format('H:i'), $r->ends_at->format('H:i'), $r->court?->name,
                     $r->holderName(), $r->holderPhone(), $r->type->getLabel(), $r->status->getLabel(), $r->list_price, $r->discount,
-                    $r->discount_reason, $r->amountDue(), $r->paid, $r->balance(), $r->coach?->name, $r->coach_amount, $r->creator?->name], ';');
+                    $r->discount_reason, $r->amountDue(), $r->paid, $r->balance(), $r->coach?->name, $r->coach_amount, $r->creator?->name]), ';');
             }
             fclose($out);
         }, 'reservas-'.$from->format('Ymd').'-'.$to->format('Ymd').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
@@ -54,8 +55,11 @@ class ReportController extends Controller
 
     protected function range(Request $request): array
     {
-        $from = CarbonImmutable::parse($request->query('desde', today()->subDays(29)->toDateString()));
-        $to = CarbonImmutable::parse($request->query('hasta', today()->toDateString()));
+        $from = SafeDate::parse($request->query('desde'), today()->subDays(29)->toDateString());
+        $to = SafeDate::parse($request->query('hasta'));
+        if ($from->gt($to)) {
+            [$from, $to] = [$to, $from];
+        }
         if ($from->diffInDays($to) > 400) {
             $from = $to->subDays(400);
         }

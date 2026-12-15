@@ -9,9 +9,11 @@ use App\Enums\PaymentMethod;
 use App\Enums\Role;
 use App\Enums\TournamentStatus;
 use App\Enums\TournamentType;
+use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Models\Court;
 use App\Models\Draw;
+use App\Models\Payment;
 use App\Models\Tournament;
 use App\Models\TournamentCategory;
 use App\Models\TournamentMatch;
@@ -28,6 +30,7 @@ use App\Services\Tournament\SchedulingService;
 use App\Services\Tournament\StandingsService;
 use App\Support\Present;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
@@ -53,7 +56,7 @@ class TournamentController extends Controller
 
     public function show(Tournament $tournament, StandingsService $standings)
     {
-        $tournament->load(['categories.registrations.player1', 'categories.registrations.player2', 'categories.groups.registrations']);
+        $tournament->load(['categories.registrations.player1', 'categories.registrations.player2', 'categories.registrations.payments', 'categories.groups.registrations']);
         $matches = TournamentMatch::with(['court', 'group', 'team1.player1', 'team1.player2', 'team2.player1', 'team2.player2', 't1p1', 't1p2', 't2p1', 't2p2'])
             ->whereIn('tournament_category_id', $tournament->categories->pluck('id'))
             ->orderBy('stage')->orderBy('round')->orderBy('position')->get();
@@ -64,7 +67,11 @@ class TournamentController extends Controller
 
             return Present::category($c) + [
                 'registrations' => $c->registrations->sortBy(fn ($r) => [$r->status->value === 'withdrawn' ? 1 : 0, $r->seed ?? 999, $r->id])
-                    ->values()->map(fn ($r) => Present::registration($r)),
+                    ->values()->map(fn ($r) => Present::registration($r) + [
+                        'payments' => $r->payments->where('status.value', 'paid')->values()->map(fn ($p) => [
+                            'id' => $p->id, 'amount' => (int) $p->amount, 'method' => $p->method?->getLabel(), 'at' => $p->created_at->format('d/m/Y H:i'),
+                        ]),
+                    ]),
                 'groups' => $groups,
                 'individual' => $c->isIndividual() && $catMatches->isNotEmpty() ? $standings->individual($c) : [],
                 'matches' => $catMatches->values()->map(fn ($m) => Present::match($m)),
@@ -84,19 +91,44 @@ class TournamentController extends Controller
             'formats' => CategoryFormat::options(),
             'genders' => CategoryGender::options(),
             'types' => TournamentType::options(),
-            'statuses' => TournamentStatus::options(),
+            // «Finalizado» no se elige a mano: se llega con «Finalizar», que asigna los puntos de ranking.
+            'statuses' => $tournament->status === TournamentStatus::Finished
+                ? TournamentStatus::options()
+                : array_diff_key(TournamentStatus::options(), [TournamentStatus::Finished->value => true]),
             'methods' => collect(PaymentMethod::cases())->reject(fn ($m) => $m === PaymentMethod::Flow)->map(fn ($m) => ['value' => $m->value, 'label' => $m->getLabel()])->values(),
             'public_url' => route('club.tournaments.show', $tournament),
             'tv_url' => route('club.tournaments.tv', $tournament),
         ]);
     }
 
-    public function update(Request $request, Tournament $tournament)
+    public function update(Request $request, Tournament $tournament, RankingService $ranking)
     {
         $data = $this->validated($request) + $request->validate(['status' => ['required', Rule::enum(TournamentStatus::class)]]);
-        $tournament->update($data);
+        $wasFinished = $tournament->status === TournamentStatus::Finished;
+        if (! $wasFinished && $data['status'] === TournamentStatus::Finished->value) {
+            throw new BusinessRuleException('Para finalizar el torneo usa el botón «Finalizar»: así se asignan los puntos de ranking.');
+        }
+        DB::transaction(function () use ($tournament, $data, $wasFinished, $ranking) {
+            $tournament->update($data);
+            if ($wasFinished && $tournament->status !== TournamentStatus::Finished) {
+                $ranking->revoke($tournament);
+            }
+        });
 
-        return back()->with('success', 'Torneo actualizado.');
+        return back()->with('success', $wasFinished && $tournament->status !== TournamentStatus::Finished
+            ? 'Torneo reabierto. Se quitaron sus puntos de ranking; se asignarán de nuevo al finalizarlo.'
+            : 'Torneo actualizado.');
+    }
+
+    /** Vuelve a calcular los puntos de ranking de un torneo finalizado (p. ej. tras corregir un resultado). */
+    public function recalculate(Tournament $tournament, RankingService $ranking)
+    {
+        if ($tournament->status !== TournamentStatus::Finished) {
+            throw new BusinessRuleException('Los puntos se calculan al finalizar el torneo.');
+        }
+        $n = $ranking->award($tournament);
+
+        return back()->with('success', $tournament->awards_ranking ? "Puntos recalculados para {$n} jugadores." : 'Este torneo no suma puntos al ranking.');
     }
 
     public function close(Tournament $tournament, RankingService $ranking)
@@ -119,7 +151,9 @@ class TournamentController extends Controller
             'to' => ['required', 'date_format:H:i'],
             'slot_minutes' => ['required', 'integer', 'min:15', 'max:180'],
             'rest_minutes' => ['nullable', 'integer', 'min:0', 'max:180'],
+            'court_ids.*' => ['integer'],
             'category_ids' => ['nullable', 'array'],
+            'category_ids.*' => ['integer'],
         ]);
         $r = $scheduler->schedule($tournament, $data['court_ids'], $data['date'], $data['from'], $data['to'], $data['slot_minutes'], (int) ($data['rest_minutes'] ?? 0), $data['category_ids'] ?? null);
 
@@ -146,9 +180,13 @@ class TournamentController extends Controller
 
     public function destroyCategory(TournamentCategory $category)
     {
-        if ($category->registrations()->exists()) {
+        if ($category->registrations()->whereIn('status', ['pending', 'confirmed', 'waitlist'])->exists()) {
             return back()->with('error', 'La categoría tiene inscritos; retíralos antes de eliminarla.');
         }
+        if ($category->registrations()->whereHas('payments', fn ($q) => $q->where('status', 'paid'))->exists()) {
+            return back()->with('error', 'Hay inscripciones retiradas con pagos vigentes: reembólsalos desde la fila de cada inscripción y vuelve a intentarlo.');
+        }
+        // Las retiradas sin pagos vigentes se eliminan junto con la categoría.
         $category->delete();
 
         return back()->with('success', 'Categoría eliminada.');
@@ -160,15 +198,26 @@ class TournamentController extends Controller
             'player1_id' => ['required', 'integer', 'exists:users,id'],
             'player2_id' => ['nullable', 'integer', 'exists:users,id', 'different:player1_id'],
             'looking_for_partner' => ['boolean'],
-            'pay_amount' => ['nullable', 'integer', 'min:0'],
-            'pay_method' => ['nullable', Rule::enum(PaymentMethod::class)],
+            'pay_amount' => ['nullable', 'integer', 'min:0', 'max:'.(int) $category->price],
+            'pay_method' => ['nullable', 'required_with:pay_amount', Rule::enum(PaymentMethod::class)],
             'notes' => ['nullable', 'string', 'max:255'],
-        ]);
-        $reg = $service->register($category, User::findOrFail($data['player1_id']), isset($data['player2_id']) ? User::find($data['player2_id']) : null,
-            (bool) ($data['looking_for_partner'] ?? false), $request->user(), staff: true, notes: $data['notes'] ?? null);
-        if (! empty($data['pay_amount']) && ! empty($data['pay_method'])) {
-            $payments->register($reg, (int) $data['pay_amount'], $data['pay_method'], $request->user());
+        ], ['pay_amount.max' => 'El pago no puede superar el valor de la inscripción.']);
+        $pay = (int) ($data['pay_amount'] ?? 0);
+        if ($pay > 0) {
+            abort_unless($request->user()->hasPermission('payments.collect'), 403);
         }
+        $player1 = $this->selectablePlayer($category, (int) $data['player1_id']);
+        $player2 = isset($data['player2_id']) ? $this->selectablePlayer($category, (int) $data['player2_id']) : null;
+
+        // Inscripción y pago van juntos: si el pago falla, no queda una inscripción a medias.
+        $reg = DB::transaction(function () use ($service, $payments, $category, $player1, $player2, $data, $pay, $request) {
+            $reg = $service->register($category, $player1, $player2, (bool) ($data['looking_for_partner'] ?? false), $request->user(), staff: true, notes: $data['notes'] ?? null);
+            if ($pay > 0) {
+                $payments->register($reg, $pay, $data['pay_method'], $request->user());
+            }
+
+            return $reg;
+        });
         // Quien se inscribe queda como jugador del club (p. ej. un jugador del club organizador en un club externo).
         $club = $category->club;
         foreach (array_filter([$reg->player1, $reg->player2]) as $p) {
@@ -220,6 +269,13 @@ class TournamentController extends Controller
         return back()->with('success', 'Siguiente ronda generada según la tabla.');
     }
 
+    public function resetKnockout(Request $request, TournamentCategory $category, DrawService $draws)
+    {
+        $draws->resetKnockout($category, $request->user());
+
+        return back()->with('success', 'Llave final borrada. Corrige los grupos y vuelve a generarla.');
+    }
+
     public function withdraw(Request $request, TournamentRegistration $registration, RegistrationService $service)
     {
         $service->withdraw($registration, $request->input('reason'));
@@ -233,6 +289,38 @@ class TournamentController extends Controller
         $payments->register($registration, $data['amount'], $data['method'], $request->user());
 
         return back()->with('success', 'Pago de inscripción registrado.');
+    }
+
+    /** Reembolsa un pago de la inscripción (sirve también en clubes «Solo torneos», sin caja). */
+    public function refundRegistration(Request $request, TournamentRegistration $registration, Payment $payment, PaymentService $payments)
+    {
+        abort_unless($payment->payable_type === $registration->getMorphClass() && (int) $payment->payable_id === $registration->id, 404);
+        if ($payment->status->value !== 'paid') {
+            throw new BusinessRuleException('Este pago ya no está vigente.');
+        }
+        $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
+        $payments->refund($payment, $data['reason'], $request->user());
+
+        return back()->with('success', 'Pago reembolsado.');
+    }
+
+    /** Asigna pareja a quien se inscribió buscando pareja. */
+    public function setPartner(Request $request, TournamentRegistration $registration, RegistrationService $service)
+    {
+        $data = $request->validate(['player2_id' => ['required', 'integer', 'exists:users,id']]);
+        $partner = $this->selectablePlayer($registration->category, (int) $data['player2_id']);
+        $reg = $service->setPartner($registration, $partner);
+        $club = $registration->category->club;
+        if (! $partner->membershipIn($club)) {
+            app(ClubSetupService::class)->addMember($club, $partner, [Role::Player->value]);
+        }
+        foreach (array_filter([$reg->player1, $reg->player2]) as $p) {
+            if ($p->email) {
+                rescue(fn () => $p->notify(new RegistrationNotification($reg)), report: true);
+            }
+        }
+
+        return back()->with('success', 'Pareja asignada: '.$reg->fullName().'.');
     }
 
     public function updateRegistration(Request $request, TournamentRegistration $registration)
@@ -255,7 +343,7 @@ class TournamentController extends Controller
         ]);
         $results->record($match, $data['sets'] ?? [], $data['status'], $data['winner'] ?? null, $data['notes'] ?? null);
 
-        return back()->with('success', 'Resultado guardado.');
+        return back()->with('success', 'Resultado guardado.'.$this->refreshRanking($match));
     }
 
     public function live(Request $request, TournamentMatch $match, MatchResultService $results)
@@ -270,7 +358,7 @@ class TournamentController extends Controller
     {
         $results->clear($match);
 
-        return back()->with('success', 'Resultado borrado.');
+        return back()->with('success', 'Resultado borrado.'.$this->refreshRanking($match));
     }
 
     public function assign(Request $request, TournamentMatch $match, SchedulingService $scheduler)
@@ -284,6 +372,31 @@ class TournamentController extends Controller
         $scheduler->assign($match, $data['court_id'], $data['scheduled_at'], $data['minutes'] ?? null);
 
         return back()->with('success', 'Partido programado.');
+    }
+
+    /** Si el torneo ya está finalizado, recalcula sus puntos de ranking tras corregir un resultado. */
+    protected function refreshRanking(TournamentMatch $match): string
+    {
+        $tournament = $match->category->tournament;
+        if ($tournament->status !== TournamentStatus::Finished || ! $tournament->awards_ranking) {
+            return '';
+        }
+        app(RankingService::class)->award($tournament);
+
+        return ' Se recalcularon los puntos de ranking.';
+    }
+
+    /** Jugador inscribible por el personal: miembro de este club o del club que organiza sus campeonatos. */
+    protected function selectablePlayer(TournamentCategory $category, int $userId): User
+    {
+        $club = $category->club;
+        $clubIds = array_filter([$club->id, $club->organizer_club_id]);
+        $user = User::whereKey($userId)->whereHas('memberships', fn ($m) => $m->withoutGlobalScopes()->whereIn('club_id', $clubIds))->first();
+        if (! $user) {
+            throw new BusinessRuleException('Ese jugador no pertenece al club. Agrégalo primero como jugador.');
+        }
+
+        return $user;
     }
 
     protected function validated(Request $request): array

@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-
 enum WallType: string
 {
     use EnumHelpers;

@@ -1,4 +1,5 @@
 import { Avatar, SwitchRow } from '@/components/club-admin/common';
+import { ConfirmAction } from '@/components/padel/confirm-action';
 import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge } from '@/components/padel/enum-badge';
 import { Field, MoneyInput, NativeSelect } from '@/components/padel/field';
@@ -325,9 +326,24 @@ export default function CoachesIndex({ from, to, coaches, groups, settlements, p
                                                         </div>
                                                     </div>
                                                 ) : (
-                                                    <Button size="sm" onClick={() => setPayOf(s)}>
-                                                        <Coins /> Pagar
-                                                    </Button>
+                                                    <div className="flex items-center justify-end gap-1">
+                                                        <ConfirmAction
+                                                            size="sm"
+                                                            variant="ghost"
+                                                            className="text-muted-foreground hover:text-destructive"
+                                                            title="¿Eliminar esta liquidación en borrador?"
+                                                            description={`${s.coach} · ${s.period}. Podrás generarla de nuevo con los montos actualizados.`}
+                                                            href={route('admin.settlements.destroy', s.id)}
+                                                            method="delete"
+                                                            confirmLabel="Eliminar"
+                                                            destructive
+                                                        >
+                                                            Eliminar
+                                                        </ConfirmAction>
+                                                        <Button size="sm" onClick={() => setPayOf(s)}>
+                                                            <Coins /> Pagar
+                                                        </Button>
+                                                    </div>
                                                 )}
                                             </td>
                                         </tr>

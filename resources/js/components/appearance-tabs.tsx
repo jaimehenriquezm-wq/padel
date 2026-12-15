@@ -13,7 +13,7 @@ export default function AppearanceToggleTab({ className = '', ...props }: HTMLAt
     ];
 
     return (
-        <div className={cn('inline-flex flex-wrap gap-1 rounded-xl bg-muted p-1', className)} {...props}>
+        <div className={cn('bg-muted inline-flex flex-wrap gap-1 rounded-xl p-1', className)} {...props}>
             {tabs.map(({ value, icon: Icon, label }) => (
                 <button
                     key={value}

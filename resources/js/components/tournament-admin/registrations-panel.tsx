@@ -6,18 +6,21 @@ import { type FoundPlayer, PlayerSearch } from '@/components/padel/player-search
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { useCan } from '@/layouts/admin-layout';
 import { clp, initials } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Option, Registration } from '@/types';
 import { router, useForm } from '@inertiajs/react';
-import { Banknote, Handshake, Loader2, LogOut, UserPlus, Users } from 'lucide-react';
+import { Banknote, Handshake, Loader2, LogOut, Undo2, UserPlus, Users } from 'lucide-react';
 import { useState } from 'react';
 import { ToggleRow } from './tournament-form-dialog';
-import { ACTIVE_REG, type CategoryData, keep } from './types';
+import { ACTIVE_REG, type AdminRegistration, type CategoryData, keep } from './types';
 
 export function RegistrationsPanel({ category, methods }: { category: CategoryData; methods: Option[] }) {
     const [adding, setAdding] = useState(false);
     const [paying, setPaying] = useState<Registration | null>(null);
+    const [refunding, setRefunding] = useState<AdminRegistration | null>(null);
+    const [pairing, setPairing] = useState<AdminRegistration | null>(null);
     const regs = category.registrations;
     const active = regs.filter((r) => ACTIVE_REG.includes(r.status.value));
     const singles = regs.filter((r) => ACTIVE_REG.includes(r.status.value) && r.looking_for_partner && !r.player2);
@@ -87,7 +90,7 @@ export function RegistrationsPanel({ category, methods }: { category: CategoryDa
             {regs.length === 0 ? (
                 <EmptyState
                     icon={Users}
-                    title={`Aún no hay ${unit} inscritas`}
+                    title={`Aún no hay ${unit} ${category.is_individual ? 'inscritos' : 'inscritas'}`}
                     description="Inscribe desde aquí o comparte la página pública del torneo para que se inscriban solos."
                 />
             ) : (
@@ -101,7 +104,14 @@ export function RegistrationsPanel({ category, methods }: { category: CategoryDa
                     </div>
                     <ul className="divide-y">
                         {regs.map((r) => (
-                            <RegistrationRow key={r.id} r={r} onPay={() => setPaying(r)} />
+                            <RegistrationRow
+                                key={r.id}
+                                r={r}
+                                canPair={!category.is_individual && !category.has_draw}
+                                onPay={() => setPaying(r)}
+                                onRefund={() => setRefunding(r)}
+                                onPair={() => setPairing(r)}
+                            />
                         ))}
                     </ul>
                 </div>
@@ -109,11 +119,26 @@ export function RegistrationsPanel({ category, methods }: { category: CategoryDa
 
             <RegisterDialog open={adding} onOpenChange={setAdding} category={category} methods={methods} />
             <PayDialog reg={paying} onClose={() => setPaying(null)} methods={methods} />
+            <RefundDialog reg={refunding} onClose={() => setRefunding(null)} />
+            <PartnerDialog reg={pairing} onClose={() => setPairing(null)} />
         </div>
     );
 }
 
-function RegistrationRow({ r, onPay }: { r: Registration; onPay: () => void }) {
+function RegistrationRow({
+    r,
+    canPair,
+    onPay,
+    onRefund,
+    onPair,
+}: {
+    r: AdminRegistration;
+    canPair: boolean;
+    onPay: () => void;
+    onRefund: () => void;
+    onPair: () => void;
+}) {
+    const can = useCan();
     const withdrawn = r.status.value === 'withdrawn';
     const [seed, setSeed] = useState(r.seed ? String(r.seed) : '');
     const saveSeed = () => {
@@ -177,9 +202,26 @@ function RegistrationRow({ r, onPay }: { r: Registration; onPay: () => void }) {
                 </div>
             </div>
             <div className="flex w-auto items-center justify-end gap-1 md:w-28">
-                {!withdrawn && r.balance > 0 && (
+                {canPair && !withdrawn && r.looking_for_partner && !r.player2 && (
+                    <Button size="sm" variant="outline" onClick={onPair} className="h-8 px-2.5" title="Asignar pareja">
+                        <Handshake /> <span className="hidden sm:inline">Pareja</span>
+                    </Button>
+                )}
+                {!withdrawn && r.balance > 0 && can('payments.collect') && (
                     <Button size="sm" variant="outline" onClick={onPay} className="h-8 px-2.5">
                         <Banknote /> <span className="hidden sm:inline">Cobrar</span>
+                    </Button>
+                )}
+                {r.payments.length > 0 && can('payments.refund') && (
+                    <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={onRefund}
+                        className="text-muted-foreground size-8"
+                        title="Reembolsar pagos"
+                        aria-label="Reembolsar pagos"
+                    >
+                        <Undo2 />
                     </Button>
                 )}
                 {!withdrawn && (
@@ -226,6 +268,7 @@ function RegisterDialog({
     });
     const { data, setData, errors, processing } = form;
     const pairs = !category.is_individual;
+    const canCollect = useCan()('payments.collect');
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -233,7 +276,7 @@ function RegisterDialog({
             ...d,
             player1_id: p1?.id ?? null,
             player2_id: pairs && !d.looking_for_partner ? (p2?.id ?? null) : null,
-            pay_amount: d.pay_amount === '' ? null : d.pay_amount,
+            pay_amount: !canCollect || d.pay_amount === '' ? null : d.pay_amount,
         }));
         form.post(route('admin.registrations.store', { category: category.id }), {
             ...keep,
@@ -278,34 +321,36 @@ function RegisterDialog({
                             )}
                         </>
                     )}
-                    <div className="bg-muted/30 rounded-2xl border p-4">
-                        <div className="mb-3 flex items-center justify-between">
-                            <span className="text-sm font-bold">Pago ahora (opcional)</span>
-                            {category.price > 0 && (
-                                <button
-                                    type="button"
-                                    className="text-primary text-xs font-semibold hover:underline"
-                                    onClick={() => setData('pay_amount', category.price)}
-                                >
-                                    Total {clp(category.price)}
-                                </button>
-                            )}
+                    {canCollect && category.price > 0 && (
+                        <div className="bg-muted/30 rounded-2xl border p-4">
+                            <div className="mb-3 flex items-center justify-between">
+                                <span className="text-sm font-bold">Pago ahora (opcional)</span>
+                                {category.price > 0 && (
+                                    <button
+                                        type="button"
+                                        className="text-primary text-xs font-semibold hover:underline"
+                                        onClick={() => setData('pay_amount', category.price)}
+                                    >
+                                        Total {clp(category.price)}
+                                    </button>
+                                )}
+                            </div>
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                <Field error={errors.pay_amount}>
+                                    <MoneyInput value={data.pay_amount} onChange={(v) => setData('pay_amount', v)} placeholder="0" />
+                                </Field>
+                                <Field error={errors.pay_method}>
+                                    <NativeSelect value={data.pay_method} onChange={(e) => setData('pay_method', e.target.value)}>
+                                        {methods.map((m) => (
+                                            <option key={m.value} value={m.value}>
+                                                {m.label}
+                                            </option>
+                                        ))}
+                                    </NativeSelect>
+                                </Field>
+                            </div>
                         </div>
-                        <div className="grid gap-3 sm:grid-cols-2">
-                            <Field error={errors.pay_amount}>
-                                <MoneyInput value={data.pay_amount} onChange={(v) => setData('pay_amount', v)} placeholder="0" />
-                            </Field>
-                            <Field error={errors.pay_method}>
-                                <NativeSelect value={data.pay_method} onChange={(e) => setData('pay_method', e.target.value)}>
-                                    {methods.map((m) => (
-                                        <option key={m.value} value={m.value}>
-                                            {m.label}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
-                            </Field>
-                        </div>
-                    </div>
+                    )}
                     <Field label="Notas" error={errors.notes}>
                         <Input value={data.notes} onChange={(e) => setData('notes', e.target.value)} placeholder="Opcional" />
                     </Field>
@@ -380,5 +425,105 @@ function PayForm({ reg, onClose, methods }: { reg: Registration; onClose: () => 
                 </DialogFooter>
             </form>
         </>
+    );
+}
+
+function RefundDialog({ reg, onClose }: { reg: AdminRegistration | null; onClose: () => void }) {
+    return (
+        <Dialog open={!!reg} onOpenChange={(v) => !v && onClose()}>
+            <DialogContent className="sm:max-w-md">
+                {reg && (
+                    <>
+                        <DialogHeader>
+                            <DialogTitle className="font-display text-xl">Reembolsar pagos</DialogTitle>
+                            <DialogDescription>
+                                {reg.name} · pagado {clp(reg.paid)}. El reembolso queda registrado y descuenta lo pagado de la inscripción.
+                            </DialogDescription>
+                        </DialogHeader>
+                        {reg.payments.length === 0 ? (
+                            <p className="text-muted-foreground text-sm">No quedan pagos vigentes.</p>
+                        ) : (
+                            <ul className="divide-y rounded-xl border">
+                                {reg.payments.map((p) => (
+                                    <li key={p.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                                        <div className="min-w-0">
+                                            <div className="tabular font-semibold">{clp(p.amount)}</div>
+                                            <div className="text-muted-foreground text-xs">
+                                                {p.method ?? 'Pago'} · {p.at}
+                                            </div>
+                                        </div>
+                                        <ConfirmAction
+                                            size="sm"
+                                            variant="outline"
+                                            title={`Reembolsar ${clp(p.amount)}`}
+                                            description="Devuelve este pago al jugador. Indica el motivo para el registro."
+                                            href={route('admin.registrations.refund', { registration: reg.id, payment: p.id })}
+                                            reasonLabel="Motivo"
+                                            reasonRequired
+                                            destructive
+                                            confirmLabel="Reembolsar"
+                                        >
+                                            <Undo2 /> Reembolsar
+                                        </ConfirmAction>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={onClose}>
+                                Cerrar
+                            </Button>
+                        </DialogFooter>
+                    </>
+                )}
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function PartnerDialog({ reg, onClose }: { reg: AdminRegistration | null; onClose: () => void }) {
+    return (
+        <Dialog open={!!reg} onOpenChange={(v) => !v && onClose()}>
+            <DialogContent className="sm:max-w-md">{reg && <PartnerForm key={reg.id} reg={reg} onClose={onClose} />}</DialogContent>
+        </Dialog>
+    );
+}
+
+function PartnerForm({ reg, onClose }: { reg: AdminRegistration; onClose: () => void }) {
+    const [partner, setPartner] = useState<FoundPlayer | null>(null);
+    const form = useForm({ player2_id: null as number | null });
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        form.transform(() => ({ player2_id: partner?.id ?? null }));
+        form.post(route('admin.registrations.partner', { registration: reg.id }), {
+            ...keep,
+            onSuccess: (page) => {
+                if ((page.props.flash as { error?: string | null })?.error) return;
+                onClose();
+            },
+        });
+    };
+    return (
+        <form onSubmit={submit} className="grid gap-4">
+            <DialogHeader>
+                <DialogTitle className="font-display text-xl">Asignar pareja</DialogTitle>
+                <DialogDescription>
+                    {reg.player1?.name ?? reg.name} se inscribió buscando pareja. Si el compañero también estaba inscrito solo, se juntan ambas
+                    inscripciones.
+                </DialogDescription>
+            </DialogHeader>
+            <Field label="Pareja" error={form.errors.player2_id}>
+                <PlayerSearch value={partner} onChange={setPartner} exclude={reg.player1 ? [reg.player1.id] : []} placeholder="Buscar compañero…" />
+            </Field>
+            <DialogFooter className="gap-2">
+                <Button type="button" variant="outline" onClick={onClose}>
+                    Cancelar
+                </Button>
+                <Button type="submit" disabled={form.processing || !partner}>
+                    {form.processing && <Loader2 className="animate-spin" />}
+                    Asignar pareja
+                </Button>
+            </DialogFooter>
+        </form>
     );
 }

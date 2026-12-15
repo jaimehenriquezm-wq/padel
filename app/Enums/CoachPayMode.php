@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-
 enum CoachPayMode: string
 {
     use EnumHelpers;

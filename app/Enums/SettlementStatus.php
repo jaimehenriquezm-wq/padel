@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-
 enum SettlementStatus: string
 {
     use EnumHelpers;

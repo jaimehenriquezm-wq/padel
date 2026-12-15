@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-
 enum PaymentMethod: string
 {
     use EnumHelpers;

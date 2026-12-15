@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Textarea } from '@/components/ui/textarea';
+import { useCan } from '@/layouts/admin-layout';
 import { addDaysIso, dateLabel, fromMinutes, toMinutes } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Court, CourtBlockData, SharedData } from '@/types';
@@ -27,16 +28,37 @@ const closeUnlessError = (close: () => void) => (page: { props: unknown }) => {
 };
 
 /** Bloquear una o varias canchas en un rango de fecha y hora. */
-export function BlockDialog({ open, onOpenChange, courts, date, from, to }: { open: boolean; onOpenChange: (v: boolean) => void; courts: Court[]; date: string; from: string; to: string }) {
+export function BlockDialog({
+    open,
+    onOpenChange,
+    courts,
+    date,
+    from,
+    to,
+}: {
+    open: boolean;
+    onOpenChange: (v: boolean) => void;
+    courts: Court[];
+    date: string;
+    from: string;
+    to: string;
+}) {
     const form = useForm({ court_ids: [] as number[], starts_at: '', ends_at: '', reason: 'maintenance', notes: '' });
     useEffect(() => {
         if (open) {
             form.clearErrors();
-            form.setData({ court_ids: courts.map((c) => c.id), starts_at: `${date}T${from}`, ends_at: `${date}T${to}`, reason: 'maintenance', notes: '' });
+            form.setData({
+                court_ids: courts.map((c) => c.id),
+                starts_at: `${date}T${from}`,
+                ends_at: `${date}T${to}`,
+                reason: 'maintenance',
+                notes: '',
+            });
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
-    const toggle = (id: number) => form.setData('court_ids', form.data.court_ids.includes(id) ? form.data.court_ids.filter((x) => x !== id) : [...form.data.court_ids, id]);
+    const toggle = (id: number) =>
+        form.setData('court_ids', form.data.court_ids.includes(id) ? form.data.court_ids.filter((x) => x !== id) : [...form.data.court_ids, id]);
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -50,7 +72,7 @@ export function BlockDialog({ open, onOpenChange, courts, date, from, to }: { op
                 <form onSubmit={submit} className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
-                            <Lock className="size-5 text-muted-foreground" /> Bloquear cancha
+                            <Lock className="text-muted-foreground size-5" /> Bloquear cancha
                         </DialogTitle>
                         <DialogDescription>Durante el bloqueo nadie puede reservar, ni en recepción ni en línea.</DialogDescription>
                     </DialogHeader>
@@ -63,7 +85,10 @@ export function BlockDialog({ open, onOpenChange, courts, date, from, to }: { op
                                         key={c.id}
                                         type="button"
                                         onClick={() => toggle(c.id)}
-                                        className={cn('flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition', on ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent')}
+                                        className={cn(
+                                            'flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition',
+                                            on ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent',
+                                        )}
                                     >
                                         <Checkbox checked={on} tabIndex={-1} className="pointer-events-none" />
                                         {c.name}
@@ -90,7 +115,12 @@ export function BlockDialog({ open, onOpenChange, courts, date, from, to }: { op
                         </NativeSelect>
                     </Field>
                     <Field label="Notas" error={form.errors.notes}>
-                        <Textarea rows={2} value={form.data.notes} onChange={(e) => form.setData('notes', e.target.value)} placeholder="Ej.: cambio de malla" />
+                        <Textarea
+                            rows={2}
+                            value={form.data.notes}
+                            onChange={(e) => form.setData('notes', e.target.value)}
+                            placeholder="Ej.: cambio de malla"
+                        />
                     </Field>
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
@@ -111,6 +141,7 @@ export function BlockDialog({ open, onOpenChange, courts, date, from, to }: { op
 export function BlockCard({ block, style, label }: { block: CourtBlockData; style: React.CSSProperties; label: string }) {
     const [confirm, setConfirm] = useState(false);
     const [busy, setBusy] = useState(false);
+    const canManage = useCan()('reservations.manage');
     const isTournament = !!block.tournament_id;
     return (
         <Popover onOpenChange={() => setConfirm(false)}>
@@ -131,12 +162,12 @@ export function BlockCard({ block, style, label }: { block: CourtBlockData; styl
             <PopoverContent className="w-72" align="start">
                 <div className="flex items-center justify-between gap-2">
                     <EnumBadge value={block.reason} />
-                    <span className="tabular text-xs text-muted-foreground">{label}</span>
+                    <span className="tabular text-muted-foreground text-xs">{label}</span>
                 </div>
                 {block.notes && <p className="mt-2 text-sm">{block.notes}</p>}
                 {isTournament ? (
-                    <p className="mt-3 text-xs text-muted-foreground">Este bloqueo es de un torneo; se cambia desde la programación del torneo.</p>
-                ) : confirm ? (
+                    <p className="text-muted-foreground mt-3 text-xs">Este bloqueo es de un torneo; se cambia desde la programación del torneo.</p>
+                ) : !canManage ? null : confirm ? (
                     <div className="mt-3 flex gap-2">
                         <Button size="sm" variant="outline" className="flex-1" onClick={() => setConfirm(false)}>
                             Volver
@@ -156,7 +187,12 @@ export function BlockCard({ block, style, label }: { block: CourtBlockData; styl
                         </Button>
                     </div>
                 ) : (
-                    <Button size="sm" variant="ghost" className="mt-3 w-full text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirm(true)}>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-destructive hover:bg-destructive/10 hover:text-destructive mt-3 w-full"
+                        onClick={() => setConfirm(true)}
+                    >
                         <Trash2 /> Eliminar bloqueo
                     </Button>
                 )}
@@ -166,7 +202,19 @@ export function BlockCard({ block, style, label }: { block: CourtBlockData; styl
 }
 
 /** Turno fijo semanal: crea una reserva por semana entre dos fechas. */
-export function SeriesDialog({ open, onOpenChange, courts, date, times }: { open: boolean; onOpenChange: (v: boolean) => void; courts: Court[]; date: string; times: string[] }) {
+export function SeriesDialog({
+    open,
+    onOpenChange,
+    courts,
+    date,
+    times,
+}: {
+    open: boolean;
+    onOpenChange: (v: boolean) => void;
+    courts: Court[];
+    date: string;
+    times: string[];
+}) {
     const [player, setPlayer] = useState<FoundPlayer | null>(null);
     const [guest, setGuest] = useState(false);
     const form = useForm({
@@ -203,7 +251,10 @@ export function SeriesDialog({ open, onOpenChange, courts, date, times }: { open
     const errors = form.errors as Record<string, string | undefined>;
     const court = courts.find((c) => c.id === d.court_id);
     const durations = court?.durations?.length ? court.durations : [60, 90, 120];
-    const weeks = d.starts_on && d.ends_on ? Math.max(Math.floor((new Date(d.ends_on).getTime() - new Date(d.starts_on).getTime()) / (7 * 86400000)) + 1, 0) : 0;
+    const weeks =
+        d.starts_on && d.ends_on
+            ? Math.max(Math.floor((new Date(d.ends_on).getTime() - new Date(d.starts_on).getTime()) / (7 * 86400000)) + 1, 0)
+            : 0;
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -223,7 +274,7 @@ export function SeriesDialog({ open, onOpenChange, courts, date, times }: { open
                 <form onSubmit={submit} className="grid gap-4">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
-                            <Repeat className="size-5 text-muted-foreground" /> Turno fijo
+                            <Repeat className="text-muted-foreground size-5" /> Turno fijo
                         </DialogTitle>
                         <DialogDescription>Reserva la misma cancha y hora todas las semanas. Las fechas que choquen se saltan.</DialogDescription>
                     </DialogHeader>
@@ -274,16 +325,22 @@ export function SeriesDialog({ open, onOpenChange, courts, date, times }: { open
                     <div className="grid gap-2">
                         <div className="flex items-center justify-between">
                             <span className="text-[13px] font-medium">Titular</span>
-                            <button type="button" onClick={() => setGuest((v) => !v)} className="text-xs font-semibold text-primary">
+                            <button type="button" onClick={() => setGuest((v) => !v)} className="text-primary text-xs font-semibold">
                                 {guest ? 'Elegir jugador del club' : 'Es un invitado'}
                             </button>
                         </div>
                         {guest ? (
-                            <Input placeholder="Nombre del titular" value={d.guest_name} onChange={(e) => form.setData('guest_name', e.target.value)} />
+                            <Input
+                                placeholder="Nombre del titular"
+                                value={d.guest_name}
+                                onChange={(e) => form.setData('guest_name', e.target.value)}
+                            />
                         ) : (
                             <PlayerSearch value={player} onChange={setPlayer} />
                         )}
-                        {(errors.user_id || form.errors.guest_name) && <p className="text-sm text-destructive">{errors.user_id || form.errors.guest_name}</p>}
+                        {(errors.user_id || form.errors.guest_name) && (
+                            <p className="text-destructive text-sm">{errors.user_id || form.errors.guest_name}</p>
+                        )}
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                         <Field label="Precio por turno" hint="Vacío: según tarifa." error={form.errors.price}>
@@ -294,8 +351,9 @@ export function SeriesDialog({ open, onOpenChange, courts, date, times }: { open
                         </Field>
                     </div>
                     {d.starts_on && (
-                        <p className="rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
-                            Todos los {WEEKDAYS[d.weekday - 1]?.toLowerCase()} a las {d.start_time} en {court?.name}, desde el {dateLabel(d.starts_on, { day: 'numeric', month: 'long' })}
+                        <p className="bg-muted text-muted-foreground rounded-xl px-3 py-2 text-xs">
+                            Todos los {WEEKDAYS[d.weekday - 1]?.toLowerCase()} a las {d.start_time} en {court?.name}, desde el{' '}
+                            {dateLabel(d.starts_on, { day: 'numeric', month: 'long' })}
                             {d.ends_on && ` hasta el ${dateLabel(d.ends_on, { day: 'numeric', month: 'long', year: 'numeric' })}`}.
                         </p>
                     )}

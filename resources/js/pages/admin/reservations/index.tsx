@@ -2,35 +2,53 @@ import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge } from '@/components/padel/enum-badge';
 import { NativeSelect } from '@/components/padel/field';
 import { PageHeader } from '@/components/padel/page-header';
+import { ReservationSheet } from '@/components/reservations/reservation-sheet';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import AdminLayout, { useCan } from '@/layouts/admin-layout';
 import { clp, dateLabel } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { Option, Paginated, Reservation } from '@/types';
+import type { Court, Option, Paginated, Reservation } from '@/types';
 import { Link, router } from '@inertiajs/react';
 import { CalendarDays, Download, GraduationCap, Search, SearchX, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-type Filters = { desde?: string; hasta?: string; estado?: string; cancha?: string; buscar?: string; con_saldo?: string | boolean; por_armar?: string | boolean };
+type Filters = {
+    desde?: string;
+    hasta?: string;
+    estado?: string;
+    cancha?: string;
+    buscar?: string;
+    con_saldo?: string | boolean;
+    por_armar?: string | boolean;
+};
 
 interface Props {
     reservations: Paginated<Reservation>;
     filters: Filters;
     courts: { id: number; name: string }[];
     statuses: Option[];
+    /** Canchas activas y medios de pago para el detalle de la reserva. */
+    sheet_courts: Court[];
+    methods: Option[];
 }
 
-const inputCls = 'h-10 rounded-md border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
+const inputCls =
+    'h-10 rounded-md border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
 
-export default function ReservationsIndex({ reservations, filters, courts, statuses }: Props) {
+export default function ReservationsIndex({ reservations, filters, courts, statuses, sheet_courts, methods }: Props) {
     const can = useCan();
+    const [selected, setSelected] = useState<number | null>(null);
     const flag = (v?: string | boolean) => v === true || v === '1' || v === 'true';
     const [f, setF] = useState<Filters>({ ...filters, con_saldo: flag(filters.con_saldo), por_armar: flag(filters.por_armar) });
     const [q, setQ] = useState(filters.buscar ?? '');
 
     const apply = (next: Filters) => {
-        const clean = Object.fromEntries(Object.entries(next).filter(([, v]) => v !== '' && v !== undefined && v !== null && v !== false).map(([k, v]) => [k, v === true ? 1 : v]));
+        const clean = Object.fromEntries(
+            Object.entries(next)
+                .filter(([, v]) => v !== '' && v !== undefined && v !== null && v !== false)
+                .map(([k, v]) => [k, v === true ? 1 : v]),
+        );
         router.get(route('admin.reservations.index'), clean, { preserveState: true, preserveScroll: true, replace: true });
     };
     const set = (k: keyof Filters, v: string | boolean) => {
@@ -79,11 +97,16 @@ export default function ReservationsIndex({ reservations, filters, courts, statu
             />
 
             {/* Filtros */}
-            <div className="mt-6 rounded-2xl border bg-card p-4 shadow-xs">
+            <div className="bg-card mt-6 rounded-2xl border p-4 shadow-xs">
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_auto]">
                     <div className="relative sm:col-span-2 lg:col-span-1">
-                        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nombre o teléfono…" className={cn(inputCls, 'w-full pl-9')} />
+                        <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                        <input
+                            value={q}
+                            onChange={(e) => setQ(e.target.value)}
+                            placeholder="Buscar por nombre o teléfono…"
+                            className={cn(inputCls, 'w-full pl-9')}
+                        />
                     </div>
                     <label className="grid gap-1">
                         <span className="sr-only">Desde</span>
@@ -113,7 +136,10 @@ export default function ReservationsIndex({ reservations, filters, courts, statu
                         <Switch checked={!!f.con_saldo} onCheckedChange={(v) => set('con_saldo', v)} className="scale-90" />
                         Con saldo
                     </label>
-                    <label className="flex h-10 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm whitespace-nowrap" title="Próximos partidos con cupos libres">
+                    <label
+                        className="flex h-10 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm whitespace-nowrap"
+                        title="Próximos partidos con cupos libres"
+                    >
                         <Switch checked={!!f.por_armar} onCheckedChange={(v) => set('por_armar', v)} className="scale-90" />
                         Faltan jugadores
                     </label>
@@ -126,7 +152,7 @@ export default function ReservationsIndex({ reservations, filters, courts, statu
                             setQ('');
                             router.get(route('admin.reservations.index'), {}, { preserveState: true, replace: true });
                         }}
-                        className="mt-3 flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                        className="text-primary mt-3 flex items-center gap-1 text-xs font-semibold hover:underline"
                     >
                         <X className="size-3.5" /> Limpiar filtros
                     </button>
@@ -134,14 +160,19 @@ export default function ReservationsIndex({ reservations, filters, courts, statu
             </div>
 
             {reservations.data.length === 0 ? (
-                <EmptyState icon={SearchX} title="No hay reservas" description={hasFilters ? 'Prueba con otros filtros.' : 'Aún no hay reservas registradas.'} className="mt-6" />
+                <EmptyState
+                    icon={SearchX}
+                    title="No hay reservas"
+                    description={hasFilters ? 'Prueba con otros filtros.' : 'Aún no hay reservas registradas.'}
+                    className="mt-6"
+                />
             ) : (
                 <>
                     {/* Tabla (escritorio) */}
-                    <div className="mt-6 hidden overflow-hidden rounded-2xl border bg-card shadow-xs md:block">
+                    <div className="bg-card mt-6 hidden overflow-hidden rounded-2xl border shadow-xs md:block">
                         <table className="tabular w-full text-sm">
                             <thead>
-                                <tr className="border-b bg-muted/40 text-left text-[11px] tracking-wider text-muted-foreground uppercase">
+                                <tr className="bg-muted/40 text-muted-foreground border-b text-left text-[11px] tracking-wider uppercase">
                                     <th className="py-3 pl-5 font-semibold">Fecha</th>
                                     <th className="py-3 font-semibold">Cancha</th>
                                     <th className="py-3 font-semibold">Titular</th>
@@ -157,25 +188,32 @@ export default function ReservationsIndex({ reservations, filters, courts, statu
                                     return (
                                         <tr
                                             key={r.id}
-                                            onClick={() => router.get(route('admin.reservations.grid'), { fecha: r.date })}
-                                            className={cn('cursor-pointer transition-colors hover:bg-muted/40', cancelled && 'text-muted-foreground')}
+                                            onClick={() => setSelected(r.id)}
+                                            className={cn('hover:bg-muted/40 cursor-pointer transition-colors', cancelled && 'text-muted-foreground')}
                                         >
                                             <td className="py-3 pl-5">
-                                                <div className="font-semibold capitalize">{dateLabel(r.date)}</div>
-                                                <div className="text-xs text-muted-foreground">
+                                                <Link
+                                                    href={route('admin.reservations.grid', { fecha: r.date })}
+                                                    onClick={(e) => e.stopPropagation()}
+                                                    className="font-semibold capitalize hover:underline"
+                                                    title="Ver el día en la grilla"
+                                                >
+                                                    {dateLabel(r.date)}
+                                                </Link>
+                                                <div className="text-muted-foreground text-xs">
                                                     {r.start}–{r.end}
                                                 </div>
                                             </td>
                                             <td className="py-3">
                                                 <div className="font-medium">{r.court}</div>
-                                                <div className="text-xs text-muted-foreground">{r.type.label}</div>
+                                                <div className="text-muted-foreground text-xs">{r.type.label}</div>
                                             </td>
                                             <td className="max-w-64 py-3">
                                                 <div className={cn('flex items-center gap-1.5 truncate font-medium', cancelled && 'line-through')}>
                                                     <span className="truncate">{r.holder}</span>
                                                     {!cancelled && <PlayersChip r={r} />}
                                                 </div>
-                                                <div className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+                                                <div className="text-muted-foreground flex items-center gap-1 truncate text-xs">
                                                     {r.coach ? (
                                                         <>
                                                             <GraduationCap className="size-3" /> {r.coach.short}
@@ -189,9 +227,13 @@ export default function ReservationsIndex({ reservations, filters, courts, statu
                                                 <EnumBadge value={r.status} />
                                             </td>
                                             <td className="py-3 text-right">{clp(r.amount_due)}</td>
-                                            <td className="py-3 text-right text-muted-foreground">{clp(r.paid)}</td>
+                                            <td className="text-muted-foreground py-3 text-right">{clp(r.paid)}</td>
                                             <td className="py-3 pr-5 text-right">
-                                                {r.balance > 0 ? <span className="font-bold text-amber-600">{clp(r.balance)}</span> : <span className="text-emerald-600">—</span>}
+                                                {r.balance > 0 ? (
+                                                    <span className="font-bold text-amber-600">{clp(r.balance)}</span>
+                                                ) : (
+                                                    <span className="text-emerald-600">—</span>
+                                                )}
                                             </td>
                                         </tr>
                                     );
@@ -199,8 +241,8 @@ export default function ReservationsIndex({ reservations, filters, courts, statu
                             </tbody>
                             {pageBalance > 0 && (
                                 <tfoot>
-                                    <tr className="border-t bg-muted/30 text-sm">
-                                        <td colSpan={6} className="py-3 pl-5 text-right text-muted-foreground">
+                                    <tr className="bg-muted/30 border-t text-sm">
+                                        <td colSpan={6} className="text-muted-foreground py-3 pl-5 text-right">
                                             Saldo en esta página
                                         </td>
                                         <td className="py-3 pr-5 text-right font-bold text-amber-600">{clp(pageBalance)}</td>
@@ -214,9 +256,15 @@ export default function ReservationsIndex({ reservations, filters, courts, statu
                     <ul className="mt-6 space-y-2 md:hidden">
                         {reservations.data.map((r) => (
                             <li key={r.id}>
-                                <Link href={route('admin.reservations.grid', { fecha: r.date })} className="flex items-center gap-3 rounded-2xl border bg-card p-3 shadow-xs">
+                                <button
+                                    type="button"
+                                    onClick={() => setSelected(r.id)}
+                                    className="bg-card flex w-full items-center gap-3 rounded-2xl border p-3 text-left shadow-xs"
+                                >
                                     <div className="tabular w-14 shrink-0 text-center">
-                                        <div className="text-[11px] font-semibold text-muted-foreground capitalize">{dateLabel(r.date, { day: 'numeric', month: 'short' })}</div>
+                                        <div className="text-muted-foreground text-[11px] font-semibold capitalize">
+                                            {dateLabel(r.date, { day: 'numeric', month: 'short' })}
+                                        </div>
                                         <div className="font-display text-lg leading-tight font-bold">{r.start}</div>
                                     </div>
                                     <div className="min-w-0 flex-1">
@@ -224,7 +272,7 @@ export default function ReservationsIndex({ reservations, filters, courts, statu
                                             <span className="truncate">{r.holder}</span>
                                             <PlayersChip r={r} />
                                         </div>
-                                        <div className="truncate text-xs text-muted-foreground">
+                                        <div className="text-muted-foreground truncate text-xs">
                                             {r.court} · {r.type.label}
                                         </div>
                                         <EnumBadge value={r.status} className="mt-1" />
@@ -233,7 +281,7 @@ export default function ReservationsIndex({ reservations, filters, courts, statu
                                         <div className="text-sm font-semibold">{clp(r.amount_due)}</div>
                                         {r.balance > 0 && <div className="text-xs font-bold text-amber-600">Debe {clp(r.balance)}</div>}
                                     </div>
-                                </Link>
+                                </button>
                             </li>
                         ))}
                     </ul>
@@ -241,12 +289,18 @@ export default function ReservationsIndex({ reservations, filters, courts, statu
                     {/* Paginación */}
                     {reservations.last_page > 1 && (
                         <div className="mt-6 flex flex-col items-center justify-between gap-3 sm:flex-row">
-                            <p className="text-sm text-muted-foreground">
+                            <p className="text-muted-foreground text-sm">
                                 Mostrando {reservations.from}–{reservations.to} de {reservations.total}
                             </p>
                             <nav className="flex flex-wrap gap-1">
                                 {reservations.links.map((l, i) => {
-                                    const label = l.label.replace('&laquo;', '‹').replace('&raquo;', '›').replace(/Previous|Anterior/i, '').replace(/Next|Siguiente/i, '').trim() || (i === 0 ? '‹' : '›');
+                                    const label =
+                                        l.label
+                                            .replace('&laquo;', '‹')
+                                            .replace('&raquo;', '›')
+                                            .replace(/Previous|Anterior/i, '')
+                                            .replace(/Next|Siguiente/i, '')
+                                            .trim() || (i === 0 ? '‹' : '›');
                                     return l.url ? (
                                         <Link
                                             key={i}
@@ -261,7 +315,10 @@ export default function ReservationsIndex({ reservations, filters, courts, statu
                                             {label}
                                         </Link>
                                     ) : (
-                                        <span key={i} className="flex h-9 min-w-9 items-center justify-center rounded-lg px-2 text-sm text-muted-foreground/50">
+                                        <span
+                                            key={i}
+                                            className="text-muted-foreground/50 flex h-9 min-w-9 items-center justify-center rounded-lg px-2 text-sm"
+                                        >
                                             {label}
                                         </span>
                                     );
@@ -271,6 +328,7 @@ export default function ReservationsIndex({ reservations, filters, courts, statu
                     )}
                 </>
             )}
+            <ReservationSheet id={selected} onClose={() => setSelected(null)} courts={sheet_courts} methods={methods} version={reservations} />
         </AdminLayout>
     );
 }

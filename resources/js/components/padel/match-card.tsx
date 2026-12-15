@@ -14,10 +14,18 @@ function TeamRow({ match, side, compact }: { match: Match; side: 1 | 2; compact?
 
     return (
         <div className={cn('flex items-center gap-2 px-3', compact ? 'h-8' : 'h-10', won && 'bg-ball/15 dark:bg-ball/10')}>
-            <div className={cn('min-w-0 flex-1 truncate text-sm', won ? 'font-bold' : 'font-medium', lost && 'text-muted-foreground', empty && 'text-muted-foreground italic')} title={team.full}>
+            <div
+                className={cn(
+                    'min-w-0 flex-1 truncate text-sm',
+                    won ? 'font-bold' : 'font-medium',
+                    lost && 'text-muted-foreground',
+                    empty && 'text-muted-foreground italic',
+                )}
+                title={team.full}
+            >
                 {bye ? 'Libre' : empty ? 'Por definir' : team.name}
             </div>
-            {won && <Trophy className="size-3.5 shrink-0 text-lime-600 dark:text-ball" />}
+            {won && <Trophy className="dark:text-ball size-3.5 shrink-0 text-lime-600" />}
             <div className="flex shrink-0 gap-1">
                 {match.score.map((set, i) => {
                     const mine = set[side - 1];
@@ -30,7 +38,9 @@ function TeamRow({ match, side, compact }: { match: Match; side: 1 | 2; compact?
                             className={cn(
                                 'tabular flex w-6 items-center justify-center rounded font-mono text-sm',
                                 compact ? 'h-6' : 'h-7',
-                                setWon ? 'bg-court font-bold text-white dark:bg-primary dark:text-primary-foreground' : 'bg-muted text-muted-foreground',
+                                setWon
+                                    ? 'bg-court dark:bg-primary dark:text-primary-foreground font-bold text-white'
+                                    : 'bg-muted text-muted-foreground',
                                 live && isLast && 'ring-2 ring-rose-500',
                             )}
                         >
@@ -65,8 +75,10 @@ export function MatchCard({
     const body = (
         <>
             {showMeta && (
-                <div className="flex items-center justify-between gap-2 border-b bg-muted/40 px-3 py-1.5 text-[11px] text-muted-foreground">
-                    <span className="truncate font-semibold tracking-wide uppercase">{label ?? match.round_label ?? match.group ?? `Ronda ${match.round}`}</span>
+                <div className="bg-muted/40 text-muted-foreground flex items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px]">
+                    <span className="truncate font-semibold tracking-wide uppercase">
+                        {label ?? match.round_label ?? match.group ?? `Ronda ${match.round}`}
+                    </span>
                     <span className="flex shrink-0 items-center gap-2">
                         {live ? (
                             <LiveBadge />
@@ -99,7 +111,7 @@ export function MatchCard({
         </>
     );
     const cls = cn(
-        'block overflow-hidden rounded-xl border bg-card text-left shadow-xs transition',
+        'bg-card block overflow-hidden rounded-xl border text-left shadow-xs transition',
         (href || onClick) && 'hover:border-primary/40 hover:shadow-md',
         live && 'border-rose-400/60 ring-1 ring-rose-400/30',
         className,

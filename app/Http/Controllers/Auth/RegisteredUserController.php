@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\HomeController;
 use App\Models\Club;
 use App\Models\User;
 use App\Services\ClubSetupService;
@@ -31,6 +32,7 @@ class RegisteredUserController extends Controller
         if ($club = Club::forAuthPage($request)) {
             app(CurrentClub::class)->set($club);
         }
+        $club ? $request->session()->put(HomeController::AUTH_CLUB, $club->slug) : $request->session()->forget(HomeController::AUTH_CLUB);
 
         return Inertia::render('auth/register', [
             'volver' => ReturnTo::safePath($request->query('volver')),
@@ -64,11 +66,19 @@ class RegisteredUserController extends Controller
             app(ClubSetupService::class)->addMember($club, $user, [Role::Player->value]);
         }
 
-        event(new Registered($user)); // envía el correo para confirmar la dirección
+        // Envía el correo para confirmar la dirección; si el correo falla, la cuenta igual queda creada.
+        $sent = rescue(function () use ($user) {
+            event(new Registered($user));
+
+            return true;
+        }, false, report: true);
 
         Auth::login($user);
+        $user->forceFill(['last_login_at' => now()])->saveQuietly();
 
         return redirect()->intended(route('dashboard', absolute: false))
-            ->with('success', 'Tu cuenta quedó creada. Te enviamos un correo para confirmar tu dirección.');
+            ->with('success', $sent
+                ? 'Tu cuenta quedó creada. Te enviamos un correo para confirmar tu dirección.'
+                : 'Tu cuenta quedó creada. No pudimos enviarte el correo de confirmación; pídelo de nuevo desde «Mi cuenta».');
     }
 }

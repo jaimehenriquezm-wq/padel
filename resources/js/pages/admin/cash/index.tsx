@@ -6,6 +6,7 @@ import { Field, MoneyInput, NativeSelect } from '@/components/padel/field';
 import { type FoundPlayer, PlayerSearch } from '@/components/padel/player-search';
 import { StatCard } from '@/components/padel/stat-card';
 import { MethodPicker } from '@/components/reservations/method-picker';
+import { NoRegisterWarning } from '@/components/reservations/reservation-sheet';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -54,7 +55,10 @@ interface Props {
         difference: number | null;
         notes: string | null;
     }[];
-    payments: Payment[];
+    /** `sale_id`: el pago es de una venta de mesón (reembolsarlo la anula); `online`: pago en línea (se reembolsa en Flow). */
+    payments: (Payment & { sale_id: number | null; sale_voided: boolean; online: boolean })[];
+    /** Cobros de hoy sin caja abierta: se sumarán a la caja cuando se abra (null si hay caja abierta). */
+    orphans: { count: number; amount: number } | null;
     expenses: { id: number; category: string; description: string; amount: number; method: string; created_by: string | null }[];
     totals: { income: number; expenses: number; by_method: Record<string, { label: string; amount: number }> };
     my_pending: Pending;
@@ -76,7 +80,7 @@ interface Props {
     methods: Option[];
     products: SaleProduct[];
     can_confirm: boolean;
-    can: { register: boolean; refund: boolean; sale: boolean; expense: boolean; handover: boolean };
+    can: { register: boolean; refund: boolean; sale: boolean; expense: boolean; handover: boolean; discount: boolean };
 }
 
 const METHOD_BAR: Record<string, string> = {
@@ -167,6 +171,7 @@ export default function CashIndex(props: Props) {
             <div className="mt-6 grid gap-4 lg:grid-cols-3">
                 <RegisterCard
                     register={register}
+                    orphans={props.orphans}
                     methods={methods}
                     canManage={can.register}
                     onOpen={() => setDialog('open')}
@@ -450,13 +455,21 @@ export default function CashIndex(props: Props) {
                                             </span>
                                             {can.refund && (
                                                 <div className="w-9 shrink-0">
-                                                    {!refunded && (
+                                                    {!refunded && !p.online && (
                                                         <ConfirmAction
                                                             variant="ghost"
                                                             size="icon"
                                                             className="text-muted-foreground hover:text-destructive size-8"
-                                                            title={`¿Reembolsar ${clp(p.amount)}?`}
-                                                            description={`${p.concept}. El pago queda anulado y el saldo vuelve a quedar pendiente.`}
+                                                            title={
+                                                                p.sale_id
+                                                                    ? `¿Reembolsar ${clp(p.amount)} y anular la venta?`
+                                                                    : `¿Reembolsar ${clp(p.amount)}?`
+                                                            }
+                                                            description={
+                                                                p.sale_id
+                                                                    ? `${p.concept}. El pago queda anulado; si la venta queda sin pagos, se anula y las unidades vuelven al stock.`
+                                                                    : `${p.concept}. El pago queda anulado y el saldo vuelve a quedar pendiente.${p.method.value === 'cash' ? (register ? ' El efectivo sale de la caja abierta.' : ' No hay caja abierta: el efectivo devuelto no quedará en ningún cierre.') : ''}`
+                                                            }
                                                             href={route('admin.payments.refund', p.id)}
                                                             reasonLabel="Motivo del reembolso"
                                                             reasonRequired
@@ -623,7 +636,14 @@ export default function CashIndex(props: Props) {
                 date={date}
                 storeRoute={route('admin.expenses.store')}
             />
-            <SaleDialog open={dialog === 'sale'} onOpenChange={(v) => setDialog(v ? 'sale' : null)} methods={methods} products={props.products} />
+            <SaleDialog
+                open={dialog === 'sale'}
+                onOpenChange={(v) => setDialog(v ? 'sale' : null)}
+                methods={methods}
+                products={props.products}
+                registerOpen={!!register}
+                canChangePrice={can.discount}
+            />
         </AdminLayout>
     );
 }
@@ -634,12 +654,14 @@ function sum(o: Record<string, number> | null | undefined) {
 
 function RegisterCard({
     register,
+    orphans,
     methods,
     canManage,
     onOpen,
     onClose,
 }: {
     register: Props['register'];
+    orphans: Props['orphans'];
     methods: Option[];
     canManage: boolean;
     onOpen: () => void;
@@ -653,6 +675,12 @@ function RegisterCard({
                         <Lock className="size-3.5" /> Caja cerrada
                     </div>
                     <p className="text-muted-foreground mt-2 text-sm">Abre la caja al comenzar el turno para cuadrar el efectivo al cierre.</p>
+                    {orphans && orphans.count > 0 && (
+                        <p className="mt-2 rounded-lg bg-amber-500/10 px-2.5 py-2 text-xs text-amber-800 dark:text-amber-300">
+                            Hoy hay {orphans.count} {orphans.count === 1 ? 'cobro' : 'cobros'} por {clp(orphans.amount)} sin caja. Se sumarán a la
+                            caja cuando la abras.
+                        </p>
+                    )}
                 </div>
                 <Button className="mt-4 w-full" onClick={onOpen} disabled={!canManage}>
                     <LockOpen /> Abrir caja
@@ -953,11 +981,16 @@ function SaleDialog({
     onOpenChange,
     methods,
     products,
+    registerOpen,
+    canChangePrice,
 }: {
     open: boolean;
     onOpenChange: (v: boolean) => void;
     methods: Option[];
     products: SaleProduct[];
+    registerOpen: boolean;
+    /** Sin permiso de descuentos, los productos del catálogo se venden a su precio de lista. */
+    canChangePrice: boolean;
 }) {
     const [player, setPlayer] = useState<FoundPlayer | null>(null);
     const [noPlayer, setNoPlayer] = useState(false);
@@ -1188,8 +1221,16 @@ function SaleDialog({
                                 </button>
                             </div>
                         </Field>
-                        <Field label="Precio unitario" error={form.errors.unit_price}>
-                            <MoneyInput value={form.data.unit_price} onChange={(v) => form.setData('unit_price', v)} />
+                        <Field
+                            label="Precio unitario"
+                            error={form.errors.unit_price}
+                            hint={selected && !canChangePrice ? 'Precio del catálogo. Para cambiarlo se necesita permiso de descuentos.' : undefined}
+                        >
+                            <MoneyInput
+                                value={form.data.unit_price}
+                                onChange={(v) => form.setData('unit_price', v)}
+                                disabled={!!selected && !canChangePrice}
+                            />
                         </Field>
                     </div>
                     <Field
@@ -1199,6 +1240,7 @@ function SaleDialog({
                     >
                         <MethodPicker methods={saleMethods} value={form.data.method} onChange={(v) => form.setData('method', v)} />
                     </Field>
+                    {form.data.method === 'cash' && !registerOpen && <NoRegisterWarning />}
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                             Volver

@@ -1,14 +1,14 @@
 import { EmptyState } from '@/components/padel/empty-state';
-import { BlockCard, BlockDialog, SeriesDialog } from '@/components/reservations/schedule-dialogs';
 import { NewReservationDialog, type SlotPick } from '@/components/reservations/new-reservation-dialog';
 import { ReservationSheet } from '@/components/reservations/reservation-sheet';
+import { BlockCard, BlockDialog, SeriesDialog } from '@/components/reservations/schedule-dialogs';
 import { Button } from '@/components/ui/button';
-import AdminLayout from '@/layouts/admin-layout';
+import AdminLayout, { useCan } from '@/layouts/admin-layout';
 import { addDaysIso, clp, fromMinutes, todayIso, toMinutes } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Court, CourtBlockData, Option, Reservation } from '@/types';
 import { Link, router } from '@inertiajs/react';
-import { CalendarOff, CalendarPlus, ChevronLeft, ChevronRight, GraduationCap, List, Lock, Plus, Repeat, UserX, Users } from 'lucide-react';
+import { CalendarOff, CalendarPlus, ChevronLeft, ChevronRight, Clock, GraduationCap, List, Lock, Plus, Repeat, Users, UserX } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 interface Props {
@@ -18,8 +18,10 @@ interface Props {
     open: string | null;
     close: string | null;
     slot_minutes: number;
-    courts: Court[];
-    reservations: Reservation[];
+    /** `off`: cancha inactiva o en mantención que igual tiene reservas este día. */
+    courts: (Court & { off?: boolean })[];
+    /** `off_hours`: reserva fuera del horario de atención del día. */
+    reservations: (Reservation & { off_hours?: boolean })[];
     blocks: CourtBlockData[];
     coaches: { id: number; name: string }[];
     summary: { count: number; billed: number; paid: number };
@@ -45,14 +47,24 @@ function useNowMinutes(active: boolean) {
 
 function tone(r: Reservation) {
     const s = r.status.value;
-    if (s === 'no_show') return { bar: 'bg-rose-500', card: 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-100' };
+    if (s === 'no_show')
+        return {
+            bar: 'bg-rose-500',
+            card: 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-100',
+        };
     if (s === 'played' && r.balance <= 0) return { bar: 'bg-slate-300 dark:bg-slate-600', card: 'border-border bg-muted/80 text-muted-foreground' };
     const bar = r.balance > 0 ? 'bg-[repeating-linear-gradient(180deg,#f59e0b_0_6px,#fbbf24_6px_12px)]' : null;
     switch (r.type.value) {
         case 'class':
-            return { bar: bar ?? 'bg-violet-500', card: 'border-violet-300/70 bg-violet-50 text-violet-950 dark:border-violet-500/40 dark:bg-violet-500/15 dark:text-violet-50' };
+            return {
+                bar: bar ?? 'bg-violet-500',
+                card: 'border-violet-300/70 bg-violet-50 text-violet-950 dark:border-violet-500/40 dark:bg-violet-500/15 dark:text-violet-50',
+            };
         case 'fixed':
-            return { bar: bar ?? 'bg-sky-500', card: 'border-sky-300/70 bg-sky-50 text-sky-950 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-50' };
+            return {
+                bar: bar ?? 'bg-sky-500',
+                card: 'border-sky-300/70 bg-sky-50 text-sky-950 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-50',
+            };
         case 'tournament':
             return { bar: bar ?? 'bg-ball', card: 'border-court bg-court text-white' };
         default:
@@ -63,6 +75,9 @@ function tone(r: Reservation) {
 export default function ReservationsGrid(props: Props) {
     const { date, date_label, is_today, open, close, slot_minutes, courts, reservations, blocks, coaches, summary, methods } = props;
     const now = useNowMinutes(is_today);
+    const can = useCan();
+    const canManage = can('reservations.manage');
+    const activeCourts = useMemo(() => courts.filter((c) => !c.off), [courts]);
     const scroller = useRef<HTMLDivElement>(null);
     const [pick, setPick] = useState<SlotPick>(null);
     const [selected, setSelected] = useState<number | null>(null);
@@ -75,6 +90,10 @@ export default function ReservationsGrid(props: Props) {
     if (open && closeMin <= openMin) closeMin += 1440;
     const height = (closeMin - openMin) * PX;
     const norm = (m: number) => (m < openMin && closeMin > 1440 ? m + 1440 : m);
+    // Minutos desde la medianoche de `date` (el día siguiente suma 1440), para ubicar reservas y bloqueos.
+    const nextDay = addDaysIso(date, 1);
+    const at = (d: string, hhmm: string) => (d < date ? -1 : d === date ? toMinutes(hhmm) : d === nextDay ? toMinutes(hhmm) + 1440 : 2 * 1440 + 1);
+    const offHours = reservations.filter((r) => r.off_hours || courts.find((c) => c.id === r.court_id)?.off);
 
     const slots = useMemo(() => {
         const out: number[] = [];
@@ -100,7 +119,8 @@ export default function ReservationsGrid(props: Props) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [date]);
 
-    const go = (fecha: string) => router.get(route('admin.reservations.grid'), { fecha }, { preserveState: true, preserveScroll: true, replace: true });
+    const go = (fecha: string) =>
+        router.get(route('admin.reservations.grid'), { fecha }, { preserveState: true, preserveScroll: true, replace: true });
     const pending = Math.max(summary.billed - summary.paid, 0);
     const isPastDay = date < todayIso();
 
@@ -109,18 +129,23 @@ export default function ReservationsGrid(props: Props) {
             {/* Encabezado */}
             <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                 <div className="min-w-0">
-                    <div className="mb-1 flex items-center gap-2 text-xs font-semibold tracking-wider text-primary uppercase">
+                    <div className="text-primary mb-1 flex items-center gap-2 text-xs font-semibold tracking-wider uppercase">
                         Grilla de reservas
-                        {is_today && <span className="rounded-full bg-ball px-2 py-0.5 text-[10px] text-ball-foreground">Hoy</span>}
+                        {is_today && <span className="bg-ball text-ball-foreground rounded-full px-2 py-0.5 text-[10px]">Hoy</span>}
                     </div>
-                    <h1 className="truncate font-display text-2xl font-bold sm:text-3xl">{date_label}</h1>
+                    <h1 className="font-display truncate text-2xl font-bold sm:text-3xl">{date_label}</h1>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex items-center rounded-xl border bg-card p-1 shadow-xs">
+                    <div className="bg-card flex items-center rounded-xl border p-1 shadow-xs">
                         <Button variant="ghost" size="icon" className="size-8" onClick={() => go(addDaysIso(date, -1))} aria-label="Día anterior">
                             <ChevronLeft />
                         </Button>
-                        <Button variant={is_today ? 'secondary' : 'ghost'} size="sm" className="h-8 px-3 font-semibold" onClick={() => go(todayIso())}>
+                        <Button
+                            variant={is_today ? 'secondary' : 'ghost'}
+                            size="sm"
+                            className="h-8 px-3 font-semibold"
+                            onClick={() => go(todayIso())}
+                        >
                             Hoy
                         </Button>
                         <Button variant="ghost" size="icon" className="size-8" onClick={() => go(addDaysIso(date, 1))} aria-label="Día siguiente">
@@ -130,7 +155,7 @@ export default function ReservationsGrid(props: Props) {
                             type="date"
                             value={date}
                             onChange={(e) => e.target.value && go(e.target.value)}
-                            className="tabular ml-1 h-8 rounded-lg border-0 bg-muted/60 px-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                            className="tabular bg-muted/60 focus-visible:ring-ring ml-1 h-8 rounded-lg border-0 px-2 text-sm font-medium focus-visible:ring-2 focus-visible:outline-none"
                             aria-label="Elegir fecha"
                         />
                     </div>
@@ -151,17 +176,55 @@ export default function ReservationsGrid(props: Props) {
                             <List /> Lista
                         </Link>
                     </Button>
-                    <Button variant="outline" size="sm" onClick={() => setSeriesOpen(true)} disabled={!open}>
-                        <Repeat /> Turno fijo
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={() => setBlockOpen(true)} disabled={!courts.length}>
-                        <Lock /> Bloquear cancha
-                    </Button>
-                    <Button size="sm" onClick={() => courts[0] && times.length && setPick({ courtId: courts[0].id, time: nextFreeTime(times, is_today ? now : -1) })} disabled={!open || !courts.length}>
-                        <CalendarPlus /> Nueva reserva
-                    </Button>
+                    {canManage && (
+                        <>
+                            <Button variant="outline" size="sm" onClick={() => setSeriesOpen(true)} disabled={!open}>
+                                <Repeat /> Turno fijo
+                            </Button>
+                            <Button variant="outline" size="sm" onClick={() => setBlockOpen(true)} disabled={!activeCourts.length}>
+                                <Lock /> Bloquear cancha
+                            </Button>
+                            <Button
+                                size="sm"
+                                onClick={() =>
+                                    activeCourts[0] &&
+                                    times.length &&
+                                    setPick({ courtId: activeCourts[0].id, time: nextFreeTime(times, is_today ? now : -1) })
+                                }
+                                disabled={!open || !activeCourts.length}
+                            >
+                                <CalendarPlus /> Nueva reserva
+                            </Button>
+                        </>
+                    )}
                 </div>
             </div>
+
+            {/* Reservas que no calzan con el horario o están en canchas fuera de servicio */}
+            {offHours.length > 0 && (
+                <div className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-500/40 dark:bg-amber-500/10">
+                    <div className="flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-300">
+                        <Clock className="size-4" />
+                        {offHours.length === 1 ? '1 reserva fuera de horario' : `${offHours.length} reservas fuera de horario`} o en canchas fuera de
+                        servicio
+                    </div>
+                    <p className="mt-0.5 text-xs text-amber-800/80 dark:text-amber-300/80">
+                        Cambió el horario del club o la cancha no está activa. Revísalas: muévelas o cancélalas.
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                        {offHours.map((r) => (
+                            <button
+                                key={r.id}
+                                type="button"
+                                onClick={() => setSelected(r.id)}
+                                className="tabular bg-background hover:bg-accent rounded-lg border border-amber-300 px-2 py-1 text-xs font-medium dark:border-amber-500/40"
+                            >
+                                {r.start}–{r.end} · {r.court} · {r.holder}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            )}
 
             {/* Grilla */}
             <div className="mt-4">
@@ -179,25 +242,48 @@ export default function ReservationsGrid(props: Props) {
                 ) : courts.length === 0 ? (
                     <EmptyState icon={CalendarOff} title="No hay canchas activas" description="Agrega o activa canchas en «Canchas y tarifas»." />
                 ) : (
-                    <div ref={scroller} className="relative max-h-[calc(100dvh-14rem)] min-h-[420px] overflow-auto rounded-2xl border bg-card shadow-xs md:max-h-[calc(100dvh-15.5rem)]">
-                        <div className="grid min-w-full" style={{ gridTemplateColumns: `3.5rem repeat(${courts.length}, minmax(9.5rem, 1fr))`, width: 'max-content', minWidth: '100%' }}>
+                    <div
+                        ref={scroller}
+                        className="bg-card relative max-h-[calc(100dvh-14rem)] min-h-[420px] overflow-auto rounded-2xl border shadow-xs md:max-h-[calc(100dvh-15.5rem)]"
+                    >
+                        <div
+                            className="grid min-w-full"
+                            style={{
+                                gridTemplateColumns: `3.5rem repeat(${courts.length}, minmax(9.5rem, 1fr))`,
+                                width: 'max-content',
+                                minWidth: '100%',
+                            }}
+                        >
                             {/* Esquina */}
-                            <div className="sticky top-0 left-0 z-40 border-r border-b bg-card" />
+                            <div className="bg-card sticky top-0 left-0 z-40 border-r border-b" />
                             {/* Cabeceras de cancha */}
                             {courts.map((c) => {
                                 const list = byCourt.get(c.id) ?? [];
                                 const mins = list.reduce((s, r) => s + r.minutes, 0);
                                 const occ = Math.round((mins / Math.max(closeMin - openMin, 1)) * 100);
                                 return (
-                                    <div key={c.id} className="sticky top-0 z-30 border-b border-l bg-card/95 px-3 py-2.5 backdrop-blur">
+                                    <div
+                                        key={c.id}
+                                        className={cn(
+                                            'bg-card/95 sticky top-0 z-30 border-b border-l px-3 py-2.5 backdrop-blur',
+                                            c.off && 'bg-muted/95',
+                                        )}
+                                    >
                                         <div className="flex items-center justify-between gap-2">
-                                            <span className="truncate font-display text-sm font-bold">{c.name}</span>
-                                            <span className="tabular shrink-0 text-[11px] font-semibold text-muted-foreground">{occ}%</span>
+                                            <span className="font-display truncate text-sm font-bold">
+                                                {c.name}
+                                                {c.off && (
+                                                    <span className="ml-1 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                                                        ({c.status.label})
+                                                    </span>
+                                                )}
+                                            </span>
+                                            <span className="tabular text-muted-foreground shrink-0 text-[11px] font-semibold">{occ}%</span>
                                         </div>
-                                        <div className="mt-1 h-1 overflow-hidden rounded-full bg-muted">
-                                            <div className="h-full rounded-full bg-ball" style={{ width: `${Math.min(occ, 100)}%` }} />
+                                        <div className="bg-muted mt-1 h-1 overflow-hidden rounded-full">
+                                            <div className="bg-ball h-full rounded-full" style={{ width: `${Math.min(occ, 100)}%` }} />
                                         </div>
-                                        <div className="mt-1 truncate text-[11px] text-muted-foreground">
+                                        <div className="text-muted-foreground mt-1 truncate text-[11px]">
                                             {list.length} {list.length === 1 ? 'reserva' : 'reservas'} · {c.indoor ? 'Techada' : 'Exterior'}
                                         </div>
                                     </div>
@@ -205,18 +291,24 @@ export default function ReservationsGrid(props: Props) {
                             })}
 
                             {/* Columna de horas */}
-                            <div className="sticky left-0 z-20 border-r bg-card" style={{ height }}>
+                            <div className="bg-card sticky left-0 z-20 border-r" style={{ height }}>
                                 {slots.map((t) => (
                                     <div
                                         key={t}
-                                        className={cn('tabular absolute right-1.5 left-0 pt-0.5 text-right', t % 60 === 0 ? 'text-xs font-semibold text-foreground' : 'text-[10px] text-muted-foreground/70')}
+                                        className={cn(
+                                            'tabular absolute right-1.5 left-0 pt-0.5 text-right',
+                                            t % 60 === 0 ? 'text-foreground text-xs font-semibold' : 'text-muted-foreground/70 text-[10px]',
+                                        )}
                                         style={{ top: (t - openMin) * PX }}
                                     >
                                         {fromMinutes(t % 1440)}
                                     </div>
                                 ))}
                                 {nowTop !== null && (
-                                    <div className="absolute right-0 z-10 -translate-y-1/2 rounded-l-md bg-rose-500 px-1 text-[10px] font-bold text-white tabular" style={{ top: nowTop }}>
+                                    <div
+                                        className="tabular absolute right-0 z-10 -translate-y-1/2 rounded-l-md bg-rose-500 px-1 text-[10px] font-bold text-white"
+                                        style={{ top: nowTop }}
+                                    >
                                         {fromMinutes(now)}
                                     </div>
                                 )}
@@ -228,15 +320,21 @@ export default function ReservationsGrid(props: Props) {
                                     {slots.map((t) => {
                                         const past = isPastDay || (is_today && t + slot <= norm(now));
                                         const end = t + slot;
+                                        const bookable = canManage && !c.off;
                                         return (
                                             <button
                                                 key={t}
                                                 type="button"
-                                                onClick={() => setPick({ courtId: c.id, time: fromMinutes(t % 1440) })}
+                                                disabled={!bookable}
+                                                onClick={() =>
+                                                    setPick({ courtId: c.id, time: fromMinutes(t % 1440), date: t >= 1440 ? nextDay : date })
+                                                }
                                                 className={cn(
-                                                    'group absolute inset-x-0 flex items-start justify-center border-b pt-1 text-[11px] font-semibold text-primary/0 transition-colors hover:bg-primary/[0.06] hover:text-primary focus-visible:bg-primary/10 focus-visible:outline-none',
-                                                    end % 60 === 0 ? 'border-border' : 'border-dashed border-border/50',
+                                                    'group text-primary/0 hover:bg-primary/[0.06] hover:text-primary focus-visible:bg-primary/10 absolute inset-x-0 flex items-start justify-center border-b pt-1 text-[11px] font-semibold transition-colors focus-visible:outline-none',
+                                                    end % 60 === 0 ? 'border-border' : 'border-border/50 border-dashed',
                                                     past && 'bg-muted/40',
+                                                    !bookable && 'cursor-default hover:bg-transparent',
+                                                    c.off && 'bg-[repeating-linear-gradient(135deg,var(--muted)_0_2px,transparent_2px_8px)]',
                                                 )}
                                                 style={{ top: (t - openMin) * PX, height: slot * PX }}
                                                 aria-label={`Reservar ${c.name} a las ${fromMinutes(t % 1440)}`}
@@ -252,8 +350,8 @@ export default function ReservationsGrid(props: Props) {
                                     {blocks
                                         .filter((b) => b.court_id === c.id)
                                         .map((b) => {
-                                            const s = b.starts_at.slice(0, 10) < date ? openMin : norm(toMinutes(b.start));
-                                            const e = b.ends_at.slice(0, 10) > date ? closeMin : norm(toMinutes(b.end)) || closeMin;
+                                            const s = at(b.starts_at.slice(0, 10), b.start);
+                                            const e = at(b.ends_at.slice(0, 10), b.end);
                                             const top = Math.max(s, openMin);
                                             const bottom = Math.min(e, closeMin);
                                             if (bottom <= top) return null;
@@ -268,16 +366,31 @@ export default function ReservationsGrid(props: Props) {
                                         })}
 
                                     {(byCourt.get(c.id) ?? []).map((r) => {
-                                        const s = norm(toMinutes(r.start));
+                                        const s = at(r.date, r.start);
                                         const e = s + r.minutes;
                                         const top = Math.max(s, openMin);
                                         const h = (Math.min(e, closeMin) - top) * PX;
                                         if (h <= 0) return null;
                                         const live = is_today && norm(now) >= s && norm(now) < e;
-                                        return <ReservationCard key={r.id} r={r} top={(top - openMin) * PX} height={h} live={live} active={selected === r.id} onClick={() => setSelected(r.id)} />;
+                                        return (
+                                            <ReservationCard
+                                                key={r.id}
+                                                r={r}
+                                                top={(top - openMin) * PX}
+                                                height={h}
+                                                live={live}
+                                                active={selected === r.id}
+                                                onClick={() => setSelected(r.id)}
+                                            />
+                                        );
                                     })}
 
-                                    {nowTop !== null && <div className="pointer-events-none absolute inset-x-0 z-20 h-0.5 bg-rose-500 shadow-[0_0_0_2px_rgb(244_63_94/0.15)]" style={{ top: nowTop }} />}
+                                    {nowTop !== null && (
+                                        <div
+                                            className="pointer-events-none absolute inset-x-0 z-20 h-0.5 bg-rose-500 shadow-[0_0_0_2px_rgb(244_63_94/0.15)]"
+                                            style={{ top: nowTop }}
+                                        />
+                                    )}
                                 </div>
                             ))}
                         </div>
@@ -285,12 +398,34 @@ export default function ReservationsGrid(props: Props) {
                 )}
             </div>
 
-            {open && courts.length > 0 && <Legend />}
+            {open && courts.length > 0 && <Legend canManage={canManage} />}
 
-            <NewReservationDialog pick={pick} onClose={() => setPick(null)} date={date} courts={courts} coaches={coaches} methods={methods} times={times} />
-            <ReservationSheet id={selected} onClose={() => setSelected(null)} courts={courts} methods={methods} times={times} version={reservations} />
-            <BlockDialog open={blockOpen} onOpenChange={setBlockOpen} courts={courts} date={date} from={open ?? '08:00'} to={fromMinutes(Math.min(closeMin, 1439) % 1440 || 1439)} />
-            <SeriesDialog open={seriesOpen} onOpenChange={setSeriesOpen} courts={courts} date={date} times={times} />
+            <NewReservationDialog
+                pick={pick}
+                onClose={() => setPick(null)}
+                date={date}
+                courts={activeCourts}
+                coaches={coaches}
+                methods={methods}
+                times={times}
+            />
+            <ReservationSheet
+                id={selected}
+                onClose={() => setSelected(null)}
+                courts={activeCourts}
+                methods={methods}
+                times={times}
+                version={reservations}
+            />
+            <BlockDialog
+                open={blockOpen}
+                onOpenChange={setBlockOpen}
+                courts={activeCourts}
+                date={date}
+                from={open ?? '08:00'}
+                to={fromMinutes(Math.min(closeMin, 1439) % 1440 || 1439)}
+            />
+            <SeriesDialog open={seriesOpen} onOpenChange={setSeriesOpen} courts={activeCourts} date={date} times={times} />
         </AdminLayout>
     );
 }
@@ -304,17 +439,39 @@ function Chip({ label, value, accent }: { label: string; value: string; accent?:
     return (
         <div
             className={cn(
-                'flex shrink-0 items-baseline gap-2 rounded-xl border bg-card px-3 py-2 shadow-xs',
+                'bg-card flex shrink-0 items-baseline gap-2 rounded-xl border px-3 py-2 shadow-xs',
                 accent === 'warning' && 'border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10',
             )}
         >
-            <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{label}</span>
-            <span className={cn('tabular font-display text-base font-bold', accent === 'success' && 'text-emerald-600', accent === 'warning' && 'text-amber-700 dark:text-amber-300')}>{value}</span>
+            <span className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">{label}</span>
+            <span
+                className={cn(
+                    'tabular font-display text-base font-bold',
+                    accent === 'success' && 'text-emerald-600',
+                    accent === 'warning' && 'text-amber-700 dark:text-amber-300',
+                )}
+            >
+                {value}
+            </span>
         </div>
     );
 }
 
-function ReservationCard({ r, top, height, live, active, onClick }: { r: Reservation; top: number; height: number; live: boolean; active: boolean; onClick: () => void }) {
+function ReservationCard({
+    r,
+    top,
+    height,
+    live,
+    active,
+    onClick,
+}: {
+    r: Reservation;
+    top: number;
+    height: number;
+    live: boolean;
+    active: boolean;
+    onClick: () => void;
+}) {
     const t = tone(r);
     const roomy = height >= 76;
     const tight = height < 44;
@@ -324,9 +481,9 @@ function ReservationCard({ r, top, height, live, active, onClick }: { r: Reserva
             onClick={onClick}
             style={{ top: top + 2, height: height - 4 }}
             className={cn(
-                'absolute inset-x-1 z-10 flex overflow-hidden rounded-lg border text-left shadow-xs transition hover:z-20 hover:-translate-y-px hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                'focus-visible:ring-ring absolute inset-x-1 z-10 flex overflow-hidden rounded-lg border text-left shadow-xs transition hover:z-20 hover:-translate-y-px hover:shadow-md focus-visible:ring-2 focus-visible:outline-none',
                 t.card,
-                active && 'z-20 ring-2 ring-primary',
+                active && 'ring-primary z-20 ring-2',
                 live && 'ring-2 ring-rose-400/70',
             )}
         >
@@ -364,16 +521,20 @@ function ReservationCard({ r, top, height, live, active, onClick }: { r: Reserva
                 {roomy && r.status.value === 'no_show' && <span className="mt-auto text-[11px] font-semibold">No se presentó</span>}
                 {!tight && r.balance > 0 && r.status.value !== 'no_show' && (
                     <span className="mt-auto pt-0.5">
-                        <span className="tabular inline-flex rounded-md bg-amber-400 px-1.5 py-px text-[10px] font-bold text-amber-950">Debe {clp(r.balance)}</span>
+                        <span className="tabular inline-flex rounded-md bg-amber-400 px-1.5 py-px text-[10px] font-bold text-amber-950">
+                            Debe {clp(r.balance)}
+                        </span>
                     </span>
                 )}
-                {roomy && r.balance <= 0 && r.paid > 0 && r.status.value !== 'no_show' && <span className="mt-auto text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">Pagada</span>}
+                {roomy && r.balance <= 0 && r.paid > 0 && r.status.value !== 'no_show' && (
+                    <span className="mt-auto text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">Pagada</span>
+                )}
             </span>
         </button>
     );
 }
 
-function Legend() {
+function Legend({ canManage }: { canManage: boolean }) {
     const items: [string, string][] = [
         ['bg-primary', 'Arriendo'],
         ['bg-violet-500', 'Clase'],
@@ -383,7 +544,7 @@ function Legend() {
         ['bg-rose-500', 'No se presentó'],
     ];
     return (
-        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+        <div className="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
             {items.map(([c, l]) => (
                 <span key={l} className="flex items-center gap-1.5">
                     <span className={cn('size-2.5 rounded-sm', c)} />
@@ -394,7 +555,7 @@ function Legend() {
                 <span className="size-2.5 rounded-sm border border-slate-300 bg-[repeating-linear-gradient(135deg,var(--muted)_0_2px,transparent_2px_4px)]" />
                 Bloqueo
             </span>
-            <span className="ml-auto hidden sm:inline">Toca un espacio libre para reservar.</span>
+            {canManage && <span className="ml-auto hidden sm:inline">Toca un espacio libre para reservar.</span>}
         </div>
     );
 }

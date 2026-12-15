@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-
 enum CategoryGender: string
 {
     use EnumHelpers;

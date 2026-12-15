@@ -8,7 +8,7 @@ import { LogOut } from 'lucide-react';
 export default function PlatformLayout({ title, children }: { title: string; children: React.ReactNode }) {
     const { auth } = usePage<SharedData>().props;
     return (
-        <div className="min-h-screen bg-background">
+        <div className="bg-background min-h-screen">
             <Head title={title} />
             <header className="bg-court-pattern text-white">
                 <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4">

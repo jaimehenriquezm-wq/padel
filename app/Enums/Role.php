@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-
 enum Role: string
 {
     use EnumHelpers;
@@ -18,7 +17,7 @@ enum Role: string
     {
         return match ($this) {
             self::Owner => 'Dueño',
-            self::Admin => 'Administrador / encargado',
+            self::Admin => 'Encargado',
             self::Reception => 'Recepción',
             self::Organizer => 'Organizador de torneos',
             self::Coach => 'Profesor',

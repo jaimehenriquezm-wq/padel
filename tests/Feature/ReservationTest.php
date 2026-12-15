@@ -8,12 +8,15 @@ use App\Enums\SanctionReason;
 use App\Enums\SanctionType;
 use App\Exceptions\BusinessRuleException;
 use App\Models\CourtBlock;
+use App\Models\Reservation;
 use App\Services\CashRegisterService;
+use App\Services\ClubSetupService;
 use App\Services\HandoverService;
 use App\Services\PaymentService;
 use App\Services\PricingService;
 use App\Services\ReservationService;
 use App\Services\SanctionService;
+use App\Support\CurrentClub;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\BuildsClub;
@@ -171,11 +174,11 @@ class ReservationTest extends TestCase
     public function test_tenant_scope_isolates_clubs(): void
     {
         $this->reserve();
-        $other = app(\App\Services\ClubSetupService::class)->create(['name' => 'Otro Club']);
-        app(\App\Support\CurrentClub::class)->set($other);
-        $this->assertSame(0, \App\Models\Reservation::count());
-        app(\App\Support\CurrentClub::class)->set($this->club);
-        $this->assertSame(1, \App\Models\Reservation::count());
-        app(\App\Support\CurrentClub::class)->set(null);
+        $other = app(ClubSetupService::class)->create(['name' => 'Otro Club']);
+        app(CurrentClub::class)->set($other);
+        $this->assertSame(0, Reservation::count());
+        app(CurrentClub::class)->set($this->club);
+        $this->assertSame(1, Reservation::count());
+        app(CurrentClub::class)->set(null);
     }
 }

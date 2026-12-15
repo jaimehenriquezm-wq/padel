@@ -7,7 +7,9 @@ use App\Http\Controllers\Controller;
 use App\Models\StaffShift;
 use App\Services\ProfileService;
 use App\Services\ShiftService;
+use App\Support\Csv;
 use App\Support\CurrentClub;
+use App\Support\SafeDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -21,7 +23,7 @@ class ShiftController extends Controller
     public function index(Request $request)
     {
         $club = $this->current->get();
-        $monday = CarbonImmutable::parse($request->query('semana', today()->toDateString()))->startOfWeek();
+        $monday = SafeDate::parse($request->query('semana'))->startOfWeek();
         $all = $this->shifts->shifts($club, $monday, $monday->endOfWeek());
 
         $days = [];
@@ -114,8 +116,8 @@ class ShiftController extends Controller
             fputcsv($out, ['Fecha', 'Día', 'Inicio', 'Término', 'Horas', 'Turno', 'Persona', 'Asistió'], ';');
             foreach ($shifts as $s) {
                 foreach ($s->users as $u) {
-                    fputcsv($out, [$s->date->format('d/m/Y'), ucfirst($s->date->translatedFormat('l')), $s->starts_at, $s->ends_at,
-                        str_replace('.', ',', (string) round($s->minutes() / 60, 2)), $s->label, $u->name, $u->pivot->attended ? 'Sí' : 'No'], ';');
+                    fputcsv($out, Csv::safe([$s->date->format('d/m/Y'), ucfirst($s->date->translatedFormat('l')), $s->starts_at, $s->ends_at,
+                        str_replace('.', ',', (string) round($s->minutes() / 60, 2)), $s->label, $u->name, $u->pivot->attended ? 'Sí' : 'No']), ';');
                 }
             }
             fclose($out);
@@ -146,8 +148,8 @@ class ShiftController extends Controller
 
     protected function range(Request $request): array
     {
-        $from = CarbonImmutable::parse($request->query('desde', today()->startOfMonth()->toDateString()));
-        $to = CarbonImmutable::parse($request->query('hasta', today()->toDateString()));
+        $from = SafeDate::parse($request->query('desde'), today()->startOfMonth()->toDateString());
+        $to = SafeDate::parse($request->query('hasta'));
         if ($from->gt($to)) {
             [$from, $to] = [$to, $from];
         }

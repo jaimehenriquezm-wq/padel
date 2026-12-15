@@ -16,7 +16,17 @@ export function toneClass(color: string | undefined) {
 }
 
 /** Píldora de estado: recibe un enum serializado ({value,label,color}) o un tono y texto. */
-export function EnumBadge({ value, tone, children, className }: { value?: EnumValue | null; tone?: string; children?: React.ReactNode; className?: string }) {
+export function EnumBadge({
+    value,
+    tone,
+    children,
+    className,
+}: {
+    value?: EnumValue | null;
+    tone?: string;
+    children?: React.ReactNode;
+    className?: string;
+}) {
     if (!value && !children) return null;
     return (
         <span
@@ -33,7 +43,12 @@ export function EnumBadge({ value, tone, children, className }: { value?: EnumVa
 
 export function LiveBadge({ className, label = 'En vivo' }: { className?: string; label?: string }) {
     return (
-        <span className={cn('inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white uppercase', className)}>
+        <span
+            className={cn(
+                'inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white uppercase',
+                className,
+            )}
+        >
             <span className="live-dot relative inline-block size-1.5 rounded-full bg-white" />
             {label}
         </span>

@@ -101,7 +101,7 @@ class PartnerClubTest extends TestCase
         $this->actingAs($this->owner)->get("$base/admin/reservas")->assertForbidden();
         $this->actingAs($this->owner)->get("$base/admin/caja")->assertForbidden();
         $this->actingAs($this->owner)->get("$base/admin/productos")->assertForbidden();
-        $this->get("$base/reservar")->assertNotFound();
+        $this->get("$base/reservar")->assertRedirect(route('club.home', ['club' => $partner->slug]))->assertSessionHas('error', 'Este club no ofrece reservas en línea.');
         $this->get($base)->assertOk();
 
         // El club completo sigue con todo.

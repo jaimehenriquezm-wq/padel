@@ -127,7 +127,7 @@ enum Permission: string
     {
         return match ($this) {
             self::ReservationsManage, self::ReservationsCancel, self::ReservationsDiscount => [self::ReservationsView],
-            self::CashRegister, self::CashHandover, self::CashConfirmHandovers => [self::CashView],
+            self::CashRegister, self::CashHandover, self::CashConfirmHandovers, self::SalesCreate, self::ExpensesCreate => [self::CashView],
             self::MembersManage, self::MembersProfiles => [self::MembersView],
             self::ShiftsManage, self::ShiftsReport => [self::ShiftsView],
             self::TournamentsManage => [self::TournamentsView],

@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-
 enum TournamentType: string
 {
     use EnumHelpers;

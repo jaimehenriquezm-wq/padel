@@ -9,6 +9,7 @@ enum StockMovementType: string
     case Sale = 'sale';
     case Restock = 'restock';
     case Adjustment = 'adjustment';
+    case Void = 'void';
 
     public function getLabel(): string
     {
@@ -16,6 +17,7 @@ enum StockMovementType: string
             self::Sale => 'Venta',
             self::Restock => 'Ingreso de mercadería',
             self::Adjustment => 'Ajuste de inventario',
+            self::Void => 'Venta anulada',
         };
     }
 
@@ -25,6 +27,7 @@ enum StockMovementType: string
             self::Sale => 'gray',
             self::Restock => 'success',
             self::Adjustment => 'warning',
+            self::Void => 'info',
         };
     }
 }

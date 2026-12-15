@@ -16,10 +16,15 @@ class ExpenseService
 {
     public function __construct(protected PaymentService $payments) {}
 
-    /** @param array{category:string, kind?:?string, description:string, amount:int, method:string, spent_on?:?string} $data */
-    public function create(Club $club, array $data, User $by): Expense
+    /**
+     * @param  array{category:string, kind?:?string, description:string, amount:int, method:string, spent_on?:?string}  $data
+     * @param  bool  $fromCash  true cuando se registra desde la Caja: solo entonces un gasto en efectivo de hoy sale de la caja abierta.
+     */
+    public function create(Club $club, array $data, User $by, bool $fromCash = false): Expense
     {
         $category = ExpenseCategory::from($data['category']);
+        $spentOn = CarbonImmutable::parse($data['spent_on'] ?? today()->toDateString());
+        $linkRegister = $fromCash && $data['method'] === PaymentMethod::Cash->value && $spentOn->isToday();
 
         return Expense::create([
             'club_id' => $club->id,
@@ -28,9 +33,9 @@ class ExpenseService
             'description' => $data['description'],
             'amount' => $data['amount'],
             'method' => $data['method'],
-            'spent_on' => $data['spent_on'] ?? today()->toDateString(),
-            // Pagado con efectivo de la caja abierta: se descuenta de lo que hay que rendir.
-            'cash_register_id' => $data['method'] === 'cash' ? $this->payments->openRegister($club->id)?->id : null,
+            'spent_on' => $spentOn->toDateString(),
+            // Pagado hoy con efectivo de la caja abierta: se descuenta de su esperado al cerrar.
+            'cash_register_id' => $linkRegister ? $this->payments->openRegister($club->id)?->id : null,
             'created_by' => $by->id,
         ]);
     }
@@ -38,7 +43,12 @@ class ExpenseService
     public function update(Expense $expense, array $data): Expense
     {
         $before = $expense->only(['category', 'kind', 'description', 'amount', 'spent_on']);
-        $expense->update($data);
+        $expense->fill($data);
+        // Si deja de ser en efectivo o cambia de día, ya no sale de la caja donde se anotó.
+        if ($expense->cash_register_id && ($expense->method !== PaymentMethod::Cash || ! $expense->spent_on->isSameDay($before['spent_on']))) {
+            $expense->cash_register_id = null;
+        }
+        $expense->save();
         if ((int) $before['amount'] !== (int) $expense->amount) {
             AuditLog::record('expense.updated', $expense, "Gasto «{$expense->description}» cambió de $".number_format($before['amount'], 0, ',', '.').' a $'.number_format($expense->amount, 0, ',', '.'));
         }

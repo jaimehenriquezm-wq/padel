@@ -118,7 +118,11 @@ class ClubController extends Controller
             rescue(fn () => app(InvitationService::class)->invite($club, $user), report: true);
         }
 
-        return back()->with('success', "{$user->name} agregado como ".Role::from($data['role'])->getLabel().'.');
+        $label = mb_strtolower(Role::from($data['role'])->getLabel());
+        // Una cuenta que ya existía conserva su clave: la escrita en el formulario no se aplica.
+        $kept = ! $user->wasRecentlyCreated && ! empty($data['password']) ? ' La cuenta ya existía; se mantuvo su contraseña.' : '';
+
+        return back()->with('success', "{$user->name} agregado como {$label}.{$kept}");
     }
 
     protected function validated(Request $request, ?Club $club = null): array

@@ -61,6 +61,7 @@ $clubRoutes = function () {
         Route::get('mi-cuenta', [AccountController::class, 'show'])->name('club.account');
         Route::post('mi-cuenta/reservas/{reservation}/cancelar', [AccountController::class, 'cancel'])->name('club.account.cancel');
         Route::post('torneos/{tournament}/inscribirme', [Public\TournamentController::class, 'register'])->name('club.tournaments.register');
+        Route::post('torneos/{tournament}/inscripciones/{registration}/cancelar', [Public\TournamentController::class, 'cancel'])->name('club.tournaments.cancel');
     });
 
     // ── Gestión interna ────────────────────────────────────────────────
@@ -94,6 +95,7 @@ $clubRoutes = function () {
         Route::post('caja/{register}/cerrar', [Admin\CashController::class, 'close'])->name('cash.close')->middleware($can('cash.register'));
         Route::post('ventas', [Admin\CashController::class, 'sale'])->name('sales.store')->middleware($can('sales.create'));
         Route::post('ventas/{sale}/pagos', [Admin\CashController::class, 'paySale'])->name('sales.pay')->middleware($can('payments.collect'));
+        Route::post('ventas/{sale}/anular', [Admin\CashController::class, 'voidSale'])->name('sales.void')->middleware($can('payments.refund'));
         Route::post('gastos', [Admin\CashController::class, 'expense'])->name('expenses.store')->middleware($can('expenses.create'));
         Route::post('rendiciones', [Admin\CashController::class, 'handover'])->name('handovers.store')->middleware($can('cash.handover'));
         Route::post('rendiciones/{handover}/confirmar', [Admin\CashController::class, 'confirmHandover'])->name('handovers.confirm')->middleware($can('cash.confirm_handovers'));
@@ -116,7 +118,7 @@ $clubRoutes = function () {
         Route::post('jugadores', [Admin\MemberController::class, 'store'])->name('members.store')->middleware($can('members.manage'));
         Route::get('jugadores/{user}', [Admin\MemberController::class, 'show'])->name('members.show')->middleware($can('members.view'));
         Route::put('jugadores/{user}', [Admin\MemberController::class, 'update'])->name('members.update')->middleware($can('members.manage', 'members.profiles'));
-        Route::post('jugadores/{user}/invitar', [Admin\MemberController::class, 'invite'])->name('members.invite')->middleware($can('members.manage'));
+        Route::post('jugadores/{user}/invitar', [Admin\MemberController::class, 'invite'])->name('members.invite')->middleware([$can('members.manage'), 'throttle:6,1']);
 
         // Turnos del personal
         Route::get('turnos', [Admin\ShiftController::class, 'index'])->name('shifts.index')->middleware($can('shifts.view'));
@@ -134,10 +136,12 @@ $clubRoutes = function () {
         Route::get('torneos', [Admin\TournamentController::class, 'index'])->name('tournaments.index')->middleware($can('tournaments.view'));
         Route::get('torneos/{tournament}', [Admin\TournamentController::class, 'show'])->name('tournaments.show')->middleware($can('tournaments.view'));
         Route::post('inscripciones/{registration}/pagos', [Admin\TournamentController::class, 'payRegistration'])->name('registrations.pay')->middleware($can('payments.collect'));
+        Route::post('inscripciones/{registration}/pagos/{payment}/reembolso', [Admin\TournamentController::class, 'refundRegistration'])->name('registrations.refund')->middleware($can('payments.refund'));
         Route::middleware($can('tournaments.manage'))->group(function () {
             Route::post('torneos', [Admin\TournamentController::class, 'store'])->name('tournaments.store');
             Route::put('torneos/{tournament}', [Admin\TournamentController::class, 'update'])->name('tournaments.update');
             Route::post('torneos/{tournament}/cerrar', [Admin\TournamentController::class, 'close'])->name('tournaments.close');
+            Route::post('torneos/{tournament}/recalcular', [Admin\TournamentController::class, 'recalculate'])->name('tournaments.recalculate');
             Route::post('torneos/{tournament}/programar', [Admin\TournamentController::class, 'schedule'])->name('tournaments.schedule');
             Route::post('torneos/{tournament}/categorias', [Admin\TournamentController::class, 'storeCategory'])->name('categories.store');
             Route::put('categorias/{category}', [Admin\TournamentController::class, 'updateCategory'])->name('categories.update');
@@ -147,9 +151,11 @@ $clubRoutes = function () {
             Route::post('categorias/{category}/sorteo', [Admin\TournamentController::class, 'draw'])->name('categories.draw');
             Route::post('categorias/{category}/sorteo/borrar', [Admin\TournamentController::class, 'resetDraw'])->name('categories.reset');
             Route::post('categorias/{category}/llave', [Admin\TournamentController::class, 'knockout'])->name('categories.knockout');
+            Route::post('categorias/{category}/llave/borrar', [Admin\TournamentController::class, 'resetKnockout'])->name('categories.knockout.reset');
             Route::post('categorias/{category}/ronda', [Admin\TournamentController::class, 'nextRound'])->name('categories.round');
             Route::post('inscripciones/{registration}/retirar', [Admin\TournamentController::class, 'withdraw'])->name('registrations.withdraw');
             Route::put('inscripciones/{registration}', [Admin\TournamentController::class, 'updateRegistration'])->name('registrations.update');
+            Route::post('inscripciones/{registration}/pareja', [Admin\TournamentController::class, 'setPartner'])->name('registrations.partner');
             Route::post('partidos/{match}/resultado', [Admin\TournamentController::class, 'result'])->name('matches.result');
             Route::post('partidos/{match}/en-vivo', [Admin\TournamentController::class, 'live'])->name('matches.live');
             Route::post('partidos/{match}/borrar-resultado', [Admin\TournamentController::class, 'clearResult'])->name('matches.clear');
@@ -163,6 +169,7 @@ $clubRoutes = function () {
             Route::post('grupos', [Admin\CoachController::class, 'storeGroup'])->name('groups.store');
             Route::post('liquidaciones', [Admin\CoachController::class, 'generate'])->name('settlements.store');
             Route::post('liquidaciones/{settlement}/pagar', [Admin\CoachController::class, 'pay'])->name('settlements.pay');
+            Route::delete('liquidaciones/{settlement}', [Admin\CoachController::class, 'destroySettlement'])->name('settlements.destroy');
         });
         Route::middleware($can('sanctions.manage'))->group(function () {
             Route::get('sanciones', [Admin\SanctionController::class, 'index'])->name('sanctions.index');

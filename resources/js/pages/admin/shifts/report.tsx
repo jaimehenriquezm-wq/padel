@@ -8,7 +8,7 @@ import AdminLayout from '@/layouts/admin-layout';
 import { dateLabel, num } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
-import { ArrowLeft, CalendarCheck, Clock, Download, UserX, Users } from 'lucide-react';
+import { ArrowLeft, CalendarCheck, Clock, Download, Users, UserX } from 'lucide-react';
 import { Fragment, useState } from 'react';
 
 type Row = { user: { id: number; name: string }; days: number; dates: string[]; shifts: number; hours: number; absences: number };
@@ -55,12 +55,17 @@ export default function ShiftReport({ from, to, rows }: { from: string; to: stri
                     <StatCard label="Inasistencias" value={num(totalAbsences)} icon={UserX} tone={totalAbsences ? 'danger' : 'muted'} />
                 </div>
 
-                <div className="mt-6 rounded-2xl border bg-card">
+                <div className="bg-card mt-6 rounded-2xl border">
                     {rows.length === 0 ? (
-                        <EmptyState icon={CalendarCheck} title="Sin turnos en el período" description="Asigna turnos en la agenda para ver aquí los días trabajados." className="m-5" />
+                        <EmptyState
+                            icon={CalendarCheck}
+                            title="Sin turnos en el período"
+                            description="Asigna turnos en la agenda para ver aquí los días trabajados."
+                            className="m-5"
+                        />
                     ) : (
                         <table className="w-full text-sm">
-                            <thead className="text-left text-xs text-muted-foreground uppercase">
+                            <thead className="text-muted-foreground text-left text-xs uppercase">
                                 <tr className="border-b">
                                     <th className="py-2.5 pl-5 font-semibold">Persona</th>
                                     <th className="py-2.5 text-right font-semibold">Días</th>
@@ -72,24 +77,34 @@ export default function ShiftReport({ from, to, rows }: { from: string; to: stri
                             <tbody className="divide-y">
                                 {rows.map((r) => (
                                     <Fragment key={r.user.id}>
-                                        <tr className="cursor-pointer hover:bg-muted/40" onClick={() => setOpen(open === r.user.id ? null : r.user.id)}>
+                                        <tr
+                                            className="hover:bg-muted/40 cursor-pointer"
+                                            onClick={() => setOpen(open === r.user.id ? null : r.user.id)}
+                                        >
                                             <td className="py-3 pl-5">
                                                 <div className="flex items-center gap-2.5">
                                                     <Avatar id={r.user.id} name={r.user.name} className="size-7 text-[10px]" />
                                                     <span className="font-medium">{r.user.name}</span>
                                                 </div>
                                             </td>
-                                            <td className="tabular py-3 text-right font-display text-lg font-bold">{r.days}</td>
-                                            <td className="tabular hidden py-3 text-right text-muted-foreground sm:table-cell">{r.shifts}</td>
+                                            <td className="tabular font-display py-3 text-right text-lg font-bold">{r.days}</td>
+                                            <td className="tabular text-muted-foreground hidden py-3 text-right sm:table-cell">{r.shifts}</td>
                                             <td className="tabular py-3 text-right">{r.hours.toLocaleString('es-CL')}</td>
-                                            <td className={cn('tabular py-3 pr-5 text-right', r.absences ? 'font-semibold text-rose-600' : 'text-muted-foreground')}>{r.absences}</td>
+                                            <td
+                                                className={cn(
+                                                    'tabular py-3 pr-5 text-right',
+                                                    r.absences ? 'font-semibold text-rose-600' : 'text-muted-foreground',
+                                                )}
+                                            >
+                                                {r.absences}
+                                            </td>
                                         </tr>
                                         {open === r.user.id && (
                                             <tr className="bg-muted/30">
                                                 <td colSpan={5} className="px-5 py-3">
                                                     <div className="flex flex-wrap gap-1.5">
                                                         {r.dates.map((d) => (
-                                                            <span key={d} className="rounded-full border bg-background px-2 py-0.5 text-xs">
+                                                            <span key={d} className="bg-background rounded-full border px-2 py-0.5 text-xs">
                                                                 {dateLabel(d)}
                                                             </span>
                                                         ))}

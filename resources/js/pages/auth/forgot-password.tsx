@@ -8,7 +8,10 @@ import { ArrowLeft, LoaderCircle, MailCheck } from 'lucide-react';
 import { FormEventHandler } from 'react';
 
 export default function ForgotPassword({ status }: { status?: string }) {
-    const { data, setData, post, processing, errors } = useForm({ email: '' });
+    // Correo y contexto (?club, ?volver) llegan en la URL desde «¿Olvidaste tu contraseña?» o «Pedir un enlace nuevo».
+    const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+    const back = Object.fromEntries(['volver', 'club'].flatMap((k) => (query.get(k) ? [[k, query.get(k) as string]] : [])));
+    const { data, setData, post, processing, errors } = useForm({ email: query.get('email') ?? '' });
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
@@ -43,7 +46,10 @@ export default function ForgotPassword({ status }: { status?: string }) {
                 </Button>
             </form>
 
-            <TextLink href={route('login')} className="mt-8 flex items-center justify-center gap-1.5 text-sm text-muted-foreground no-underline hover:text-foreground">
+            <TextLink
+                href={route('login', back)}
+                className="text-muted-foreground hover:text-foreground mt-8 flex items-center justify-center gap-1.5 text-sm no-underline"
+            >
                 <ArrowLeft className="size-4" /> Volver a ingresar
             </TextLink>
         </AuthLayout>

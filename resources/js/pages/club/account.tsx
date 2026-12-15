@@ -166,7 +166,30 @@ export default function Account({ member, upcoming, past, registrations, ranking
                                     <EmptyState
                                         icon={CalendarCheck}
                                         title="No tienes reservas próximas"
-                                        description="Reserva tu cancha en pocos pasos."
+                                        description={
+                                            club?.online_booking
+                                                ? 'Reserva tu cancha en pocos pasos.'
+                                                : `Para reservar, comunícate con el club${club?.phone ? ` al ${club.phone}` : club?.whatsapp ? ` por WhatsApp al ${club.whatsapp}` : ''}.`
+                                        }
+                                        action={
+                                            club?.online_booking ? (
+                                                <Button asChild className="bg-club hover:bg-club/90 rounded-full text-white">
+                                                    <Link href={route('club.booking')}>
+                                                        <CalendarPlus /> Reservar cancha
+                                                    </Link>
+                                                </Button>
+                                            ) : club?.whatsapp_url ? (
+                                                <Button asChild variant="outline" className="rounded-full">
+                                                    <a href={club.whatsapp_url} target="_blank" rel="noreferrer">
+                                                        Escribir por WhatsApp
+                                                    </a>
+                                                </Button>
+                                            ) : club?.phone ? (
+                                                <Button asChild variant="outline" className="rounded-full">
+                                                    <a href={`tel:${club.phone}`}>Llamar al club</a>
+                                                </Button>
+                                            ) : undefined
+                                        }
                                     />
                                 ) : (
                                     <div className="space-y-3">

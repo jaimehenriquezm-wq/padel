@@ -8,6 +8,7 @@ use App\Exceptions\BusinessRuleException;
 use App\Models\AuditLog;
 use App\Models\Draw;
 use App\Models\TournamentCategory;
+use App\Models\TournamentMatch;
 use App\Models\TournamentRegistration;
 use App\Models\User;
 use App\Services\RankingService;
@@ -74,13 +75,81 @@ class RegistrationService
         $registration->update(['status' => RegistrationStatus::Withdrawn, 'notes' => trim(($registration->notes ? $registration->notes.' · ' : '').'Retiro: '.$reason)]);
         AuditLog::record('registration.withdrawn', $registration, 'Retiro de '.$registration->fullName().($reason ? ": {$reason}" : ''));
 
-        if ($wasActive) {
+        // Con el cuadro ya sorteado no sube nadie: la lista de espera no está en la llave.
+        $drawn = TournamentMatch::withoutGlobalScopes()->where('tournament_category_id', $registration->tournament_category_id)->exists();
+        if ($wasActive && ! $drawn) {
             $next = TournamentRegistration::withoutGlobalScopes()->where('tournament_category_id', $registration->tournament_category_id)
                 ->where('status', RegistrationStatus::Waitlist->value)->orderBy('id')->first();
             $next?->update(['status' => $next->price > 0 ? RegistrationStatus::Pending : RegistrationStatus::Confirmed]);
         }
 
         return $registration;
+    }
+
+    /** El jugador cancela su propia inscripción: sólo antes del sorteo y sin pagos registrados. */
+    public function cancelBySelf(TournamentRegistration $registration, User $player): TournamentRegistration
+    {
+        if (! in_array($player->id, $registration->playerIds(), true)) {
+            throw new BusinessRuleException('Esta inscripción no es tuya.');
+        }
+        if (! $registration->isActive() && $registration->status !== RegistrationStatus::Waitlist) {
+            throw new BusinessRuleException('Esta inscripción ya no está vigente.');
+        }
+        if (TournamentMatch::withoutGlobalScopes()->where('tournament_category_id', $registration->tournament_category_id)->exists()) {
+            throw new BusinessRuleException('El cuadro de esta categoría ya fue sorteado: para retirarte habla con el club.');
+        }
+        if ((int) $registration->paid > 0 || $registration->payments()->where('status', 'paid')->exists()) {
+            throw new BusinessRuleException('Tu inscripción tiene pagos registrados: para cancelarla habla con el club.');
+        }
+
+        return $this->withdraw($registration, 'Cancelada por '.$player->name);
+    }
+
+    /**
+     * Asigna pareja a una inscripción de alguien que buscaba pareja.
+     * Si el compañero también estaba inscrito solo, buscando pareja, se juntan ambas inscripciones.
+     */
+    public function setPartner(TournamentRegistration $registration, User $partner): TournamentRegistration
+    {
+        $category = $registration->category;
+        if ($category->isIndividual()) {
+            throw new BusinessRuleException('En esta categoría se juega de forma individual.');
+        }
+        if ($registration->player2_id) {
+            throw new BusinessRuleException('Esta inscripción ya tiene pareja.');
+        }
+        if (! $registration->isActive() && $registration->status !== RegistrationStatus::Waitlist) {
+            throw new BusinessRuleException('Esta inscripción ya no está vigente.');
+        }
+        if ($category->matches()->exists()) {
+            throw new BusinessRuleException('El cuadro de esta categoría ya fue sorteado.');
+        }
+        if ($partner->id === $registration->player1_id) {
+            throw new BusinessRuleException('Los dos integrantes de la pareja deben ser distintos.');
+        }
+        $this->sanctions->assertCanCompete($partner, $category->club_id);
+        $this->assertGender($category, $partner);
+
+        $other = TournamentRegistration::withoutGlobalScopes()->where('tournament_category_id', $category->id)
+            ->where('id', '!=', $registration->id)->whereIn('status', ['pending', 'confirmed', 'waitlist'])
+            ->where(fn ($q) => $q->where('player1_id', $partner->id)->orWhere('player2_id', $partner->id))->first();
+        if ($other && ! ($other->looking_for_partner && ! $other->player2_id)) {
+            throw new BusinessRuleException("{$partner->name} ya está inscrito en esta categoría.");
+        }
+
+        DB::transaction(function () use ($registration, $partner, $other) {
+            $data = ['player2_id' => $partner->id, 'looking_for_partner' => false];
+            if ($other) {
+                // Se suman pagos y valores, como al armar parejas automáticamente.
+                $data += ['paid' => $registration->paid + $other->paid, 'price' => $registration->price + $other->price];
+                $other->payments()->update(['payable_id' => $registration->id]);
+                $other->delete();
+            }
+            $registration->update($data);
+        });
+        AuditLog::record('registration.partner', $registration, 'Pareja asignada: '.$registration->fresh()->fullName());
+
+        return $registration->refresh();
     }
 
     /**

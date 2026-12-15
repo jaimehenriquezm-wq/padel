@@ -6,7 +6,7 @@ import { EnumBadge } from '@/components/padel/enum-badge';
 import { PageHeader } from '@/components/padel/page-header';
 import { StatCard } from '@/components/padel/stat-card';
 import { Button } from '@/components/ui/button';
-import AdminLayout from '@/layouts/admin-layout';
+import AdminLayout, { useCan } from '@/layouts/admin-layout';
 import { num } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Paginated, UserBrief } from '@/types';
@@ -36,6 +36,7 @@ interface Props {
 export default function MembersIndex({ members, filters, roles, can_manage_roles, assignable, counts }: Props) {
     const [search, setSearch] = useState(filters.buscar ?? '');
     const [creating, setCreating] = useState(false);
+    const can = useCan();
     const first = useRef(true);
 
     const apply = (patch: Record<string, string | undefined>) => {
@@ -63,9 +64,11 @@ export default function MembersIndex({ members, filters, roles, can_manage_roles
                 title="Jugadores"
                 description="Jugadores, socios, profesores y personal del club."
                 actions={
-                    <Button onClick={() => setCreating(true)}>
-                        <UserPlus /> Nuevo jugador
-                    </Button>
+                    can('members.manage') && (
+                        <Button onClick={() => setCreating(true)}>
+                            <UserPlus /> Nuevo jugador
+                        </Button>
+                    )
                 }
             />
 

@@ -132,6 +132,20 @@ class RankingService
     /** Ronda alcanzada por cada jugador de la categoría. @return array<int, StageReached> */
     public function stagesReached(TournamentCategory $category): array
     {
+        $all = TournamentMatch::withoutGlobalScopes()->where('tournament_category_id', $category->id)->get();
+        // Una categoría que nunca se sorteó no reparte puntos, y sólo cuenta quien aparece en el cuadro
+        // (p. ej. no la lista de espera que subió después del sorteo).
+        if ($all->isEmpty()) {
+            return [];
+        }
+        $inDraw = array_flip($all->flatMap(fn (TournamentMatch $m) => $m->allPlayerIds())->unique()->all());
+
+        return array_intersect_key($this->stagesFromMatches($category), $inDraw);
+    }
+
+    /** @return array<int, StageReached> */
+    protected function stagesFromMatches(TournamentCategory $category): array
+    {
         $out = [];
         $regs = $category->activeRegistrations()->get();
         foreach ($regs as $r) {
@@ -223,6 +237,18 @@ class RankingService
         }
 
         return $out;
+    }
+
+    /** Quita los puntos de un torneo que se reabre (deja de estar finalizado). */
+    public function revoke(Tournament $tournament): void
+    {
+        $n = RankingPoint::withoutGlobalScopes()->where('tournament_id', $tournament->id)->delete();
+        foreach ($tournament->categories()->withoutGlobalScopes()->where('tournament_id', $tournament->id)->get() as $category) {
+            $category->update(['status' => $category->matches()->withoutGlobalScopes()->exists() ? 'drawn' : 'registration']);
+        }
+        if ($n) {
+            AuditLog::record('ranking.revoked', $tournament, "Puntos de ranking quitados al reabrir el torneo ({$n})");
+        }
     }
 
     public function closeTournament(Tournament $tournament): int

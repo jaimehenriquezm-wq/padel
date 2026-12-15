@@ -81,6 +81,9 @@ class MatchResultService
 
     public function start(TournamentMatch $match): TournamentMatch
     {
+        if ($match->isDone()) {
+            throw new BusinessRuleException('El partido ya terminó.');
+        }
         $match->update(['status' => MatchStatus::InPlay, 'started_at' => now()]);
 
         return $match;
@@ -89,6 +92,13 @@ class MatchResultService
     /** Marcador parcial en vivo (sin cerrar el partido). */
     public function live(TournamentMatch $match, array $sets): TournamentMatch
     {
+        if ($match->isDone()) {
+            throw new BusinessRuleException('El partido ya terminó: corrige el resultado final en vez del marcador en vivo.');
+        }
+        if (! $match->playerIds(1) || ! $match->playerIds(2)) {
+            throw new BusinessRuleException('Faltan equipos en este partido.');
+        }
+        $this->assertEditable($match);
         $sets = array_map(fn ($s) => [(int) ($s[0] ?? 0), (int) ($s[1] ?? 0)], $sets);
         $match->update([
             'score' => $sets,

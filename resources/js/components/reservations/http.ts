@@ -1,3 +1,4 @@
+import { addDaysIso, toMinutes } from '@/lib/format';
 import type { SharedData } from '@/types';
 import type { Page } from '@inertiajs/core';
 import { router } from '@inertiajs/react';
@@ -18,7 +19,12 @@ export async function postJson<T>(url: string, data: unknown): Promise<T> {
     const res = await fetch(url, {
         method: 'POST',
         credentials: 'same-origin',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-XSRF-TOKEN': xsrfToken() },
+        headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-XSRF-TOKEN': xsrfToken(),
+        },
         body: JSON.stringify(data),
     });
     const body = await res.json().catch(() => null);
@@ -62,4 +68,15 @@ export const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', '
 export function isoWeekday(iso: string) {
     const d = new Date(iso + 'T12:00:00').getDay();
     return ((d + 6) % 7) + 1;
+}
+
+/**
+ * Fecha real de un horario de la grilla. En clubes que cierran después de medianoche, los horarios que vienen
+ * después del 23:30 en la lista (00:00, 00:30…) son del día siguiente.
+ */
+export function dateForTime(date: string, times: string[], time: string, fallback?: string) {
+    const idx = times.indexOf(time);
+    if (idx < 0) return fallback ?? date;
+    const wrap = times.findIndex((t, i) => i > 0 && toMinutes(t) < toMinutes(times[i - 1]));
+    return wrap >= 0 && idx >= wrap ? addDaysIso(date, 1) : date;
 }

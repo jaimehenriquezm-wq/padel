@@ -26,7 +26,8 @@ interface Props {
 
 export default function MatchShow({ tournament, category, match, head_to_head }: Props) {
     const live = match.status.value === 'in_play';
-    useAutoRefresh(['match'], 15000, live);
+    // También se refresca un partido por jugarse con ambos equipos definidos, para verlo empezar.
+    useAutoRefresh(['match'], 15000, live || (!match.done && match.ready));
     const points = category.is_points || match.stage === 'americano';
     const sets = match.score.filter((s) => s[0] !== null || s[1] !== null);
     const setsWon = (side: 1 | 2) =>

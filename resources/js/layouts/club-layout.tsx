@@ -44,13 +44,14 @@ export default function ClubLayout({
     const [open, setOpen] = useState(false);
     if (!club) return null;
     const current = pathOf(page.url);
-    // «Reservar» solo si el club ofrece reservas en Padelea (un club «Solo torneos» no las tiene).
-    const items = club.edition === 'tournaments' ? nav.filter((n) => n.route !== 'club.booking') : nav;
+    // «Reservar» solo si el club recibe reservas en línea (un club «Solo torneos» o con la reserva en línea apagada no las tiene).
+    const items = club.online_booking ? nav : nav.filter((n) => n.route !== 'club.booking');
     const isActive = (r: string) => {
         const p = pathOf(route(r));
         return r === 'club.home' ? current === p : current.startsWith(p);
     };
-    const isStaff = auth.roles.some((r) => ['dueno', 'admin', 'recepcion', 'organizador', 'superadmin'].includes(r));
+    // El panel se muestra a quien tenga algún permiso en el club (perfiles configurables, no roles fijos).
+    const isStaff = auth.permissions.length > 0;
 
     return (
         <div className="bg-background flex min-h-screen flex-col" style={{ '--club': club.color ?? undefined } as React.CSSProperties}>
@@ -225,7 +226,7 @@ function ClubFooter() {
                     <span>
                         © {new Date().getFullYear()} {club.name}
                     </span>
-                    <a href="/" className="flex items-center gap-1.5 opacity-80 hover:opacity-100">
+                    <a href={route('home')} className="flex items-center gap-1.5 opacity-80 hover:opacity-100">
                         Con tecnología de <PadeleaMark light className="text-sm [&_svg]:size-4" />
                     </a>
                 </div>

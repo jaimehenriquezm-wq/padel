@@ -147,3 +147,11 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [ ] Pago en línea al reservar (reserva retenida unos minutos)
 - [ ] Inscripción en línea con pago
 - [ ] Webhook de confirmación, conciliación y reembolsos
+
+## Revisión completa antes de producción (15/12/2026)
+- [x] Recorrido de todas las rutas con 8 perfiles (sin errores 500; todo ítem del menú abre)
+- [x] Páginas de error en español (403, 404, 419, 429, 500) con «Ir al inicio» y «Volver»; sesión expirada recarga sola
+- [x] Reservas y caja: cobrar cargo por cancelación tardía, terminar turno fijo, anular ventas (stock vuelve), recotizar al mover, reservas y cobros atómicos (sin dobles reservas ni sobrecobros), caja cuadra con reembolsos y cobros sin caja, horarios después de medianoche, botones según permisos
+- [x] Torneos: consolación siempre termina, programación respeta el orden de rondas, marcador en vivo no reabre partidos, borrar llave final, emparejar a mano, cancelar inscripción propia, reembolsos de inscripciones, recalcular puntos, inscripción por categoría
+- [x] Cuentas: el personal no cambia correo de cuentas ajenas ni desactiva al último dueño, «Eliminar mi cuenta» anonimiza o se bloquea, ingreso al club correcto (también en subdominio), clubes suspendidos con mensaje, correos fallidos no rompen el registro, auditoría de altas y cambios
+- [x] Sitio público: horarios sin tarifa no se reservan, textos según modalidad, pantallas de acceso con salida, sin textos en inglés; jugador desactivado no reserva ni se inscribe

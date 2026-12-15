@@ -21,7 +21,9 @@ class ResolveClub
         abort_unless($club, 404, 'Club no encontrado');
 
         if (! $club->isOperational() && ! $request->user()?->is_superadmin) {
-            abort(403, 'Este club está suspendido. Contacta a Padelea.');
+            // Al personal se le explica qué pasa; al público, un aviso neutro.
+            $staff = (bool) array_diff($request->user()?->membershipIn($club)?->roles ?? [], ['jugador', 'profesor']);
+            abort(403, $staff ? 'El club está suspendido; contacta a Padelea para reactivarlo.' : 'Este club no está disponible por ahora.');
         }
 
         $this->current->set($club);

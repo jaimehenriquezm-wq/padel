@@ -25,7 +25,14 @@ export function useSeries() {
 }
 
 export const tooltipStyle = {
-    contentStyle: { borderRadius: 12, border: '1px solid var(--border)', background: 'var(--popover)', color: 'var(--popover-foreground)', fontSize: 12, boxShadow: '0 8px 24px rgb(0 0 0 / 0.08)' },
+    contentStyle: {
+        borderRadius: 12,
+        border: '1px solid var(--border)',
+        background: 'var(--popover)',
+        color: 'var(--popover-foreground)',
+        fontSize: 12,
+        boxShadow: '0 8px 24px rgb(0 0 0 / 0.08)',
+    },
     labelStyle: { fontWeight: 700, marginBottom: 4 },
     cursor: { fill: 'var(--muted)', opacity: 0.6 },
 };
@@ -35,7 +42,8 @@ export const axis = { tickLine: false, axisLine: false, fontSize: 11, stroke: 'v
 export function bucketize<T extends { date: string }>(rows: T[], keys: string[], labelOf: (r: T) => string): Record<string, string | number>[] {
     const n = rows.length;
     const mode = n <= 45 ? 'day' : n <= 180 ? 'week' : 'month';
-    if (mode === 'day') return rows.map((r) => ({ label: labelOf(r), ...Object.fromEntries(keys.map((k) => [k, Number((r as Record<string, unknown>)[k] ?? 0)])) }));
+    if (mode === 'day')
+        return rows.map((r) => ({ label: labelOf(r), ...Object.fromEntries(keys.map((k) => [k, Number((r as Record<string, unknown>)[k] ?? 0)])) }));
     const out = new Map<string, Record<string, string | number>>();
     rows.forEach((r) => {
         const d = new Date(r.date + 'T12:00:00');
@@ -55,4 +63,3 @@ export function bucketize<T extends { date: string }>(rows: T[], keys: string[],
     });
     return Array.from(out.values());
 }
-

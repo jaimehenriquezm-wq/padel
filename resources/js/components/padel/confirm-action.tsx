@@ -68,7 +68,11 @@ export function ConfirmAction({
                     <Button variant="outline" onClick={() => setOpen(false)}>
                         Volver
                     </Button>
-                    <Button variant={destructive ? 'destructive' : 'default'} onClick={submit} disabled={busy || (reasonRequired && reason.trim() === '')}>
+                    <Button
+                        variant={destructive ? 'destructive' : 'default'}
+                        onClick={submit}
+                        disabled={busy || (reasonRequired && reason.trim() === '')}
+                    >
                         {confirmLabel}
                     </Button>
                 </DialogFooter>

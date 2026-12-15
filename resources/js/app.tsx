@@ -47,10 +47,24 @@ createInertiaApp({
 
 // Durante un despliegue el servidor responde 503 con la página «Estamos actualizando». En vez de mostrarla
 // dentro de la ventana de error de Inertia, se abre completa: se recarga sola y vuelve a la página pedida.
+/**
+ * Respuestas que no son de Inertia (errores 403, 404, 419, 500 y mantenimiento): en vez del recuadro flotante
+ * por defecto se muestra la página de error completa, en español y con su botón para volver.
+ */
 router.on('invalid', (event) => {
-    if (event.detail.response.status === 503) {
+    const { status, data } = event.detail.response;
+    if (status === 503) {
         event.preventDefault();
         window.location.href = event.detail.response.request?.responseURL || window.location.href;
+    } else if (status === 419) {
+        // Sesión expirada: recargar trae un token nuevo y la persona sigue donde estaba.
+        event.preventDefault();
+        window.location.reload();
+    } else if (status >= 400 && typeof data === 'string' && data.includes('<html')) {
+        event.preventDefault();
+        document.open();
+        document.write(data);
+        document.close();
     }
 });
 

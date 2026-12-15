@@ -33,7 +33,7 @@ export default function DeleteUser() {
                 </span>
                 <div className="min-w-0 flex-1">
                     <h2 className="text-lg font-bold">Eliminar cuenta</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">Se borrarán tus datos de acceso. Esta acción no se puede deshacer.</p>
+                    <p className="text-muted-foreground mt-1 text-sm">Se borrarán tus datos de acceso. Esta acción no se puede deshacer.</p>
                     <Dialog>
                         <DialogTrigger asChild>
                             <Button variant="destructive" className="mt-4">

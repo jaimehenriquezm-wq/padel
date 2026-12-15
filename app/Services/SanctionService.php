@@ -68,7 +68,11 @@ class SanctionService
         $registrations = in_array($sanction->scope, [SanctionScope::All, SanctionScope::Tournaments], true)
             ? TournamentRegistration::withoutGlobalScopes()->where('club_id', $sanction->club_id)
                 ->where(fn ($q) => $q->where('player1_id', $sanction->user_id)->orWhere('player2_id', $sanction->user_id))
-                ->whereIn('status', ['pending', 'confirmed', 'waitlist'])->get()
+                ->whereIn('status', ['pending', 'confirmed', 'waitlist'])
+                // Sólo categorías aún sin sortear de torneos que no han terminado: no se tocan cuadros en juego ni torneos cerrados.
+                ->whereHas('category', fn ($c) => $c->withoutGlobalScopes()->whereDoesntHave('matches', fn ($m) => $m->withoutGlobalScopes())
+                    ->whereHas('tournament', fn ($t) => $t->withoutGlobalScopes()->whereIn('status', ['draft', 'registration', 'in_progress'])))
+                ->get()
             : new Collection;
 
         return ['reservations' => $reservations, 'registrations' => $registrations];

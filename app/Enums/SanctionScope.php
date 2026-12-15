@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-
 enum SanctionScope: string
 {
     use EnumHelpers;

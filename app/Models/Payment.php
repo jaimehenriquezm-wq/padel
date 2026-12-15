@@ -21,6 +21,7 @@ class Payment extends Model
     {
         return [
             'paid_at' => 'datetime',
+            'refunded_at' => 'datetime',
             'method' => PaymentMethod::class,
             'status' => PaymentStatus::class,
             'gateway_payload' => 'array',

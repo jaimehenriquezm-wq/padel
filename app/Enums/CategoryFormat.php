@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-
 enum CategoryFormat: string
 {
     use EnumHelpers;

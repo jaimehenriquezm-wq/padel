@@ -24,14 +24,18 @@ class BookingController extends Controller
 {
     public function index(Request $request, CurrentClub $current, ClubSchedule $schedule, PricingService $pricing)
     {
-        abort_unless($current->get()->edition->hasBookings(), 404);
         $club = $current->get();
+        if (! $club->edition->hasBookings()) {
+            return redirect()->route('club.home')->with('error', 'Este club no ofrece reservas en línea.');
+        }
         $user = $request->user();
         $isMember = $user?->membershipIn($club)?->isActiveMember();
         $maxDays = (int) $club->setting($isMember ? 'member_max_advance_days' : 'max_advance_days');
 
-        $date = CarbonImmutable::parse($request->query('fecha', today()->toDateString()));
-        if ($date->lt(today())) {
+        // Fecha inválida o pasada (?fecha=abc, 2026-13-45): se muestra hoy.
+        $fecha = (string) $request->query('fecha');
+        $date = rescue(fn () => CarbonImmutable::createFromFormat('!Y-m-d', $fecha), null, report: false);
+        if (! $date || $date->format('Y-m-d') !== $fecha || $date->lt(today())) {
             $date = CarbonImmutable::today();
         }
         $minutes = (int) $request->query('duracion', 90);
@@ -56,7 +60,10 @@ class BookingController extends Controller
                     }
                     $busy = ($reservations[$court->id] ?? collect())->contains(fn ($r) => $r->starts_at->lt($end) && $r->ends_at->gt($t))
                         || ($blocks[$court->id] ?? collect())->contains(fn ($b) => $b->starts_at->lt($end) && $b->ends_at->gt($t));
-                    $times[] = ['time' => $t->format('H:i'), 'available' => ! $busy, 'price' => $busy ? null : $pricing->price($court, $t, $minutes, $user)];
+                    // Sin tarifa para ese horario no se puede reservar en línea (quedaría a $0).
+                    $quote = $busy ? null : $pricing->quote($court, $t, $minutes, $user);
+                    $priced = $quote && $quote['rate'] !== null;
+                    $times[] = ['time' => $t->format('H:i'), 'available' => $priced, 'price' => $priced ? $quote['price'] : null];
                 }
                 $slots[] = ['court' => ['id' => $court->id, 'name' => $court->name, 'summary' => $court->description()], 'times' => $times];
             }
@@ -94,6 +101,9 @@ class BookingController extends Controller
         }
         if (! $club->bookingOpen()) {
             throw new BusinessRuleException('Este club no tiene habilitada la reserva en línea.');
+        }
+        if ($request->user()->isBlockedIn($club)) {
+            throw new BusinessRuleException('Tu cuenta está desactivada en este club. Habla con recepción para reactivarla.');
         }
         $data = $request->validate([
             'court_id' => ['required', 'integer'],

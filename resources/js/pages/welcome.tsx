@@ -1,4 +1,5 @@
 import { ClubLogo, PadeleaMark } from '@/components/padel/club-logo';
+import { FlashToaster } from '@/components/padel/flash-toaster';
 import { Button } from '@/components/ui/button';
 import type { SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/react';
@@ -9,12 +10,14 @@ import {
     ChevronRight,
     GraduationCap,
     LayoutDashboard,
+    LogOut,
     type LucideIcon,
     MapPin,
     Medal,
     Smartphone,
     Star,
     Trophy,
+    UserRound,
     Wallet,
 } from 'lucide-react';
 
@@ -59,7 +62,7 @@ const features: { icon: LucideIcon; title: string; text: string; tone: string }[
     },
 ];
 
-export default function Welcome({ clubs, founding }: { clubs: ClubCard[]; founding: ClubCard | null }) {
+export default function Welcome({ clubs, founding, has_panel }: { clubs: ClubCard[]; founding: ClubCard | null; has_panel: boolean }) {
     const { auth } = usePage<SharedData>().props;
 
     return (
@@ -73,12 +76,27 @@ export default function Welcome({ clubs, founding }: { clubs: ClubCard[]; foundi
                         <PadeleaMark light className="text-xl" />
                     </Link>
                     <nav className="ml-auto flex items-center gap-2">
-                        {auth.user ? (
+                        {auth.user && has_panel ? (
+                            // Enlace normal (no Inertia): el panel puede estar en otro subdominio.
                             <Button asChild className="bg-ball text-ball-foreground hover:bg-ball/90 rounded-full font-semibold">
-                                <Link href={route('dashboard')}>
+                                <a href={route('dashboard')}>
                                     <LayoutDashboard /> Ir a mi panel
-                                </Link>
+                                </a>
                             </Button>
+                        ) : auth.user ? (
+                            // Sin club todavía: su cuenta y salir (el panel no tendría adónde llevarlo).
+                            <>
+                                <Button asChild variant="ghost" className="rounded-full text-white hover:bg-white/10 hover:text-white">
+                                    <Link href={route('profile.edit')}>
+                                        <UserRound /> Mis datos
+                                    </Link>
+                                </Button>
+                                <Button asChild variant="ghost" className="rounded-full text-white hover:bg-white/10 hover:text-white">
+                                    <Link href={route('logout')} method="post" as="button">
+                                        <LogOut /> Cerrar sesión
+                                    </Link>
+                                </Button>
+                            </>
                         ) : (
                             <>
                                 <Button asChild variant="ghost" className="rounded-full text-white hover:bg-white/10 hover:text-white">
@@ -105,12 +123,24 @@ export default function Welcome({ clubs, founding }: { clubs: ClubCard[]; foundi
                             cada día.
                         </p>
                         <div className="mt-8 flex flex-wrap gap-3">
-                            {auth.user ? (
+                            {auth.user && has_panel ? (
                                 <Button asChild size="lg" className="bg-ball text-ball-foreground hover:bg-ball/90 h-12 rounded-full px-6 font-bold">
-                                    <Link href={route('dashboard')}>
+                                    <a href={route('dashboard')}>
                                         Ir a mi panel <ArrowRight />
-                                    </Link>
+                                    </a>
                                 </Button>
+                            ) : auth.user ? (
+                                clubs.length > 0 && (
+                                    <Button
+                                        asChild
+                                        size="lg"
+                                        className="bg-ball text-ball-foreground hover:bg-ball/90 h-12 rounded-full px-6 font-bold"
+                                    >
+                                        <a href="#clubes">
+                                            Elige tu club <ArrowRight />
+                                        </a>
+                                    </Button>
+                                )
                             ) : (
                                 <Button asChild size="lg" className="bg-ball text-ball-foreground hover:bg-ball/90 h-12 rounded-full px-6 font-bold">
                                     <Link href={route('login')}>
@@ -118,7 +148,7 @@ export default function Welcome({ clubs, founding }: { clubs: ClubCard[]; foundi
                                     </Link>
                                 </Button>
                             )}
-                            {clubs.length > 0 && (
+                            {clubs.length > 0 && !(auth.user && !has_panel) && (
                                 <Button
                                     asChild
                                     size="lg"
@@ -226,6 +256,7 @@ export default function Welcome({ clubs, founding }: { clubs: ClubCard[]; foundi
                     <span>© {new Date().getFullYear()} Padelea · Gestión de clubes de pádel</span>
                 </div>
             </footer>
+            <FlashToaster />
         </div>
     );
 }
