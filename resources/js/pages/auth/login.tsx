@@ -15,7 +15,7 @@ type LoginForm = {
     remember: boolean;
 };
 
-export default function Login({ status, canResetPassword, volver, club }: { status?: string; canResetPassword: boolean; volver?: string | null; club?: string | null }) {
+export default function Login({ status, canResetPassword, volver, club }: { status?: string; canResetPassword: boolean; volver?: string | null; club?: { slug: string } | null }) {
     const { data, setData, post, processing, errors, reset } = useForm<LoginForm>({
         email: '',
         password: '',
@@ -89,7 +89,7 @@ export default function Login({ status, canResetPassword, volver, club }: { stat
 
             <p className="mt-8 text-center text-sm text-muted-foreground">
                 ¿Aún no tienes cuenta?{' '}
-                <TextLink href={route('register', { ...(volver ? { volver } : {}), ...(club ? { club } : {}) })} tabIndex={6} className="font-semibold">
+                <TextLink href={route('register', { ...(volver ? { volver } : {}), ...(club ? { club: club.slug } : {}) })} tabIndex={6} className="font-semibold">
                     Crea una gratis
                 </TextLink>
             </p>

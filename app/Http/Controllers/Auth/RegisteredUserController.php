@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Club;
 use App\Models\User;
 use App\Services\ClubSetupService;
+use App\Support\CurrentClub;
 use App\Support\ReturnTo;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
@@ -26,11 +27,13 @@ class RegisteredUserController extends Controller
     public function create(Request $request): Response
     {
         ReturnTo::remember($request);
-        $club = $request->query('club') ? Club::where('slug', $request->query('club'))->first() : null;
+        // El club (marca, enlaces) llega a la página como la prop compartida «club».
+        if ($club = Club::forAuthPage($request)) {
+            app(CurrentClub::class)->set($club);
+        }
 
         return Inertia::render('auth/register', [
             'volver' => ReturnTo::safePath($request->query('volver')),
-            'club' => $club ? ['slug' => $club->slug, 'name' => $club->name] : null,
         ]);
     }
 

@@ -60,7 +60,13 @@ class SubdomainTest extends TestCase
 
     public function test_acceso_y_panel_funcionan_dentro_del_subdominio(): void
     {
-        $this->get($this->club('/login?club='.$this->club->slug))->assertOk();
+        // En el dominio raíz el login es de Padelea (va primero: el club activo dura toda la prueba).
+        $this->get('http://'.self::DOMAIN.'/login')->assertOk()->assertInertia(fn ($p) => $p->where('club', null));
+        // El login y el registro reciben el club completo (marca y enlaces), por ?club= o por el subdominio.
+        foreach (['/login', '/login?club='.$this->club->slug, '/register'] as $path) {
+            $this->get($this->club($path))->assertOk()
+                ->assertInertia(fn ($p) => $p->where('club.slug', $this->club->slug)->has('club.name'));
+        }
         $this->actingAs($this->owner)->get($this->club('/admin'))->assertOk();
         $this->actingAs($this->owner)->get($this->club('/inicio'))->assertRedirect();
     }

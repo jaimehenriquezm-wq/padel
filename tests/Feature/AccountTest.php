@@ -101,6 +101,13 @@ class AccountTest extends TestCase
         Notification::assertSentTo($user, PasswordChangedNotification::class);
     }
 
+    public function test_login_con_club_entrega_el_club_completo(): void
+    {
+        // Antes llegaba solo el slug y la pantalla quedaba en blanco (Ziggy sin «club»).
+        $this->get(route('login', ['club' => $this->club->slug]))->assertOk()
+            ->assertInertia(fn ($p) => $p->where('club.slug', $this->club->slug)->has('club.name')->has('club.color'));
+    }
+
     public function test_login_returns_to_where_the_player_was(): void
     {
         $user = $this->player();

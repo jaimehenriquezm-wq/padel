@@ -36,7 +36,8 @@ class HandleInertiaRequests extends Middleware
                     : implode(' · ', array_intersect_key(app(ProfileService::class)->roleOptions($club), array_flip($membership?->roles ?? [])))) : null,
                 'staff_clubs' => fn () => $user ? $user->staffClubs()->map(fn ($c) => ['name' => $c->name, 'slug' => $c->slug])->values() : [],
             ],
-            'club' => $club ? [
+            // Perezosa: las pantallas de acceso fijan el club en el controlador, después de este middleware.
+            'club' => fn () => ($club = app(CurrentClub::class)->get()) ? [
                 'id' => $club->id,
                 'name' => $club->name,
                 'slug' => $club->slug,

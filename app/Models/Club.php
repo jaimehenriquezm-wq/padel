@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
 
@@ -19,6 +20,20 @@ class Club extends Model
     /** Subdominios que no pueden ser de un club (padelea.cl los usa o podría usarlos). */
     public const RESERVED_SLUGS = ['www', 'admin', 'api', 'app', 'mail', 'correo', 'smtp', 'ftp', 'static', 'cdn', 'assets',
         'plataforma', 'soporte', 'ayuda', 'blog', 'dev', 'staging', 'test', 'demo'];
+
+    /**
+     * Club de una pantalla de acceso (login, registro): el de ?club= o, con subdominios, el del host.
+     */
+    public static function forAuthPage(Request $request): ?self
+    {
+        $slug = $request->query('club');
+        $domain = config('padelea.domain');
+        if (! $slug && $domain && str_ends_with($request->getHost(), '.'.$domain)) {
+            $slug = substr($request->getHost(), 0, -strlen('.'.$domain));
+        }
+
+        return is_string($slug) && $slug !== '' ? static::where('slug', $slug)->first() : null;
+    }
 
     public const DEFAULT_SETTINGS = [
         'max_advance_days' => 7,
