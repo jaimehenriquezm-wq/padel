@@ -12,7 +12,10 @@ use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\ServiceProvider;
+use Symfony\Component\Mailer\Bridge\Brevo\Transport\BrevoTransportFactory;
+use Symfony\Component\Mailer\Transport\Dsn;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -29,6 +32,11 @@ class AppServiceProvider extends ServiceProvider
         Carbon::setLocale('es');
         CarbonImmutable::setLocale('es');
         Date::use(CarbonImmutable::class);
+
+        // Correo por la API de Brevo (MAIL_MAILER=brevo + BREVO_API_KEY).
+        Mail::extend('brevo', fn (array $config) => (new BrevoTransportFactory)->create(
+            new Dsn('brevo+api', 'default', $config['key'] ?? '')
+        ));
 
         // Los permisos del catálogo funcionan con Gate: $user->can('finance.view'), @can, authorize().
         Gate::before(fn ($user, string $ability) => Permission::tryFrom($ability) ? $user->hasPermission($ability) : null);
