@@ -122,7 +122,9 @@ class ClubController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
-            'slug' => ['required', 'alpha_dash', 'max:60', Rule::unique('clubs', 'slug')->ignore($club?->id)],
+            // El slug es el subdominio del club (padelissimo.padelea.cl): minúsculas, números y guiones.
+            'slug' => ['required', 'string', 'max:60', 'regex:/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/', Rule::notIn(Club::RESERVED_SLUGS),
+                Rule::unique('clubs', 'slug')->ignore($club?->id)],
             'legal_name' => ['nullable', 'string', 'max:160'],
             'rut' => ['nullable', 'string', 'max:12'],
             'primary_color' => ['nullable', 'string', 'max:9'],

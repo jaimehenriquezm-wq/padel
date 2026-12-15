@@ -1,10 +1,13 @@
 import { ClubLogo, PadeleaMark } from '@/components/padel/club-logo';
 import { FlashToaster } from '@/components/padel/flash-toaster';
 import type { SharedData } from '@/types';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import { CalendarCheck, Trophy, Wallet } from 'lucide-react';
 
 /**
+ * El enlace a la portada es un <a> normal: con subdominios puede llevar a otro host (padelea.cl),
+ * y una visita Inertia entre dominios falla.
+ *
  * Pantallas de acceso: panel de marca a la izquierda (Padelea o el club, si viene en `club`)
  * y el formulario a la derecha. En móviles el panel se reduce a una franja superior.
  */
@@ -29,9 +32,9 @@ export default function AuthLayout({ children, title, description }: { children:
             {/* Panel de marca */}
             <aside className="bg-court-pattern relative hidden w-[44%] max-w-xl shrink-0 flex-col justify-between overflow-hidden p-10 text-white lg:flex">
                 <CourtLines />
-                <Link href={homeHref} className="relative z-10 w-fit">
+                <a href={homeHref} className="relative z-10 w-fit">
                     {brand}
-                </Link>
+                </a>
 
                 <div className="relative z-10 max-w-md">
                     <h2 className="font-display text-4xl leading-[1.1] font-extrabold xl:text-5xl">
@@ -68,9 +71,9 @@ export default function AuthLayout({ children, title, description }: { children:
             {/* Formulario */}
             <main className="flex min-w-0 flex-1 flex-col">
                 <div className="bg-court-pattern px-6 py-5 lg:hidden">
-                    <Link href={homeHref} className="inline-flex">
+                    <a href={homeHref} className="inline-flex">
                         {brand}
-                    </Link>
+                    </a>
                 </div>
                 <div className="flex flex-1 items-center justify-center px-6 py-10 sm:px-10">
                     <div className="w-full max-w-sm">

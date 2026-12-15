@@ -16,6 +16,10 @@ class Club extends Model
     use SoftDeletes;
 
     /** Políticas por defecto; cada club las sobrescribe en settings. */
+    /** Subdominios que no pueden ser de un club (padelea.cl los usa o podría usarlos). */
+    public const RESERVED_SLUGS = ['www', 'admin', 'api', 'app', 'mail', 'correo', 'smtp', 'ftp', 'static', 'cdn', 'assets',
+        'plataforma', 'soporte', 'ayuda', 'blog', 'dev', 'staging', 'test', 'demo'];
+
     public const DEFAULT_SETTINGS = [
         'max_advance_days' => 7,
         'member_max_advance_days' => 14,

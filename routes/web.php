@@ -5,6 +5,7 @@ use App\Http\Controllers\Club\Admin;
 use App\Http\Controllers\Club\Public;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Platform;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -12,7 +13,15 @@ use Illuminate\Support\Facades\Route;
 | Plataforma Padelea (dominio raíz)
 |--------------------------------------------------------------------------
 */
-Route::get('/', [HomeController::class, 'index'])->name('home');
+$domain = config('padelea.domain');
+
+// Con subdominios, la portada de Padelea vive solo en el dominio raíz: sin esto, «/» de
+// padelissimo.padelea.cl respondería con ella. El resto (inicio, acceso, ajustes, plataforma)
+// responde en cualquier host para que funcione también dentro de cada club.
+$home = Route::get('/', [HomeController::class, 'index'])->name('home');
+if ($domain) {
+    $home->domain($domain);
+}
 
 Route::middleware('auth')->group(function () {
     Route::get('inicio', [HomeController::class, 'dashboard'])->name('dashboard');
@@ -188,7 +197,24 @@ $clubRoutes = function () {
     });
 };
 
-if ($domain = config('padelea.domain')) {
+if ($domain) {
+    $origin = fn (Request $request, string $host) => $request->getScheme().'://'.$host
+        .(in_array($request->getPort(), [80, 443], true) ? '' : ':'.$request->getPort());
+
+    // www.padelea.cl → padelea.cl
+    Route::domain('www.'.$domain)->group(function () use ($domain, $origin) {
+        Route::get('{path?}', fn (Request $request) => redirect()->away(
+            $origin($request, $domain).$request->getRequestUri(), 301
+        ))->where('path', '.*');
+    });
+
+    // Enlaces antiguos /c/{club}/… → {club}.padelea.cl/…
+    Route::domain($domain)->get('c/{slug}/{path?}', function (Request $request, string $slug, ?string $path = null) use ($domain, $origin) {
+        $query = $request->getQueryString();
+
+        return redirect()->away($origin($request, $slug.'.'.$domain).'/'.$path.($query ? '?'.$query : ''), 301);
+    })->where('path', '.*');
+
     Route::domain('{club}.'.$domain)->middleware('club')->group($clubRoutes);
 } else {
     Route::prefix('c/{club}')->middleware('club')->group($clubRoutes);

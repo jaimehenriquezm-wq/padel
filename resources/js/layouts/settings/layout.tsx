@@ -25,9 +25,9 @@ export default function SettingsLayout({ title, children }: { title: string; chi
                     <Link href={route('dashboard')} className="flex items-center gap-2 text-sm font-semibold text-white/80 hover:text-white">
                         <ArrowLeft className="size-4" /> Volver
                     </Link>
-                    <Link href={route('home')}>
+                    <a href={route('home')}>
                         <PadeleaMark light />
-                    </Link>
+                    </a>
                 </div>
                 <div className="mx-auto flex max-w-4xl items-center gap-4 px-4 pt-4 pb-8">
                     {auth.user && (
