@@ -13,6 +13,7 @@ use App\Models\CashHandover;
 use App\Models\CashRegister;
 use App\Models\Expense;
 use App\Models\Payment;
+use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
 use App\Services\BalanceService;
@@ -74,6 +75,11 @@ class CashController extends Controller
             'debtors' => collect($balances->debtors($club))->take(15)->map(fn ($r) => ['user' => Present::userBrief($r['user']), 'balance' => $r['balance'],
                 'oldest' => $r['oldest']?->format('d/m/Y'), 'items' => $r['items']]),
             'expense_categories' => ExpenseCategory::optionsWithKind(),
+            // Catálogo para la venta de mesón (vacío: el formulario ofrece atajos de texto).
+            'products' => Product::where('active', true)->orderBy('category')->orderBy('name')->get()->map(fn (Product $p) => [
+                'id' => $p->id, 'name' => $p->name, 'price' => $p->price, 'category' => $p->category->getLabel(),
+                'track_stock' => $p->track_stock, 'stock' => $p->stock, 'low' => $p->isLow(),
+            ]),
             'methods' => collect(PaymentMethod::cases())->reject(fn ($m) => $m === PaymentMethod::Flow)->map(fn ($m) => ['value' => $m->value, 'label' => $m->getLabel()])->values(),
             'can_confirm' => $user->hasPermission(Permission::CashConfirmHandovers, $club),
             'can' => [
@@ -106,9 +112,10 @@ class CashController extends Controller
     public function sale(Request $request, SaleService $sales)
     {
         $data = $request->validate([
-            'concept' => ['required', 'string', 'max:120'],
-            'quantity' => ['required', 'integer', 'min:1'],
-            'unit_price' => ['required', 'integer', 'min:0'],
+            'product_id' => ['nullable', 'integer'],
+            'concept' => ['required_without:product_id', 'nullable', 'string', 'max:120'],
+            'quantity' => ['required', 'integer', 'min:1', 'max:999'],
+            'unit_price' => ['required_without:product_id', 'nullable', 'integer', 'min:0'],
             'method' => ['required', Rule::in([...array_column(PaymentMethod::cases(), 'value'), SaleService::ON_ACCOUNT])],
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
             'customer_name' => ['nullable', 'string', 'max:120'],

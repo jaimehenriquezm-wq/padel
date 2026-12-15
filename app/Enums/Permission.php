@@ -26,6 +26,10 @@ enum Permission: string
     case SalesCreate = 'sales.create';
     case ExpensesCreate = 'expenses.create';
 
+    // Productos
+    case ProductsManage = 'products.manage';
+    case ProductsRestock = 'products.restock';
+
     // Jugadores
     case MembersView = 'members.view';
     case MembersManage = 'members.manage';
@@ -68,6 +72,8 @@ enum Permission: string
             self::CashConfirmHandovers => 'Confirmar rendiciones de otros',
             self::SalesCreate => 'Registrar ventas de mesón',
             self::ExpensesCreate => 'Registrar gastos desde la caja',
+            self::ProductsManage => 'Crear y editar productos, precios y ajustar el inventario',
+            self::ProductsRestock => 'Ingresar mercadería (sumar stock)',
             self::MembersView => 'Ver jugadores y sus fichas',
             self::MembersManage => 'Crear y editar jugadores, enviar invitaciones',
             self::MembersProfiles => 'Asignar perfiles de personal a otras personas',
@@ -99,6 +105,7 @@ enum Permission: string
             str_starts_with($this->value, 'reservations.') => 'Reservas',
             str_starts_with($this->value, 'payments.'), str_starts_with($this->value, 'cash.'),
             str_starts_with($this->value, 'sales.'), str_starts_with($this->value, 'expenses.') => 'Caja y cobros',
+            str_starts_with($this->value, 'products.') => 'Productos y stock',
             str_starts_with($this->value, 'members.') => 'Jugadores',
             str_starts_with($this->value, 'shifts.') => 'Turnos del personal',
             str_starts_with($this->value, 'tournaments.') => 'Torneos',

@@ -32,11 +32,12 @@ class ProfileService
     {
         $desk = [P::ReservationsView, P::ReservationsManage, P::ReservationsCancel, P::ReservationsDiscount, P::PaymentsCollect,
             P::CashView, P::CashRegister, P::CashHandover, P::SalesCreate, P::ExpensesCreate, P::MembersView, P::MembersManage, P::ShiftsView];
-        $admin = array_filter(P::cases(), fn (P $p) => ! in_array($p, [P::CashConfirmHandovers, P::ProfilesManage], true));
+        // Productos y stock: por defecto solo el Dueño; él decide a quién más dárselo.
+        $admin = array_filter(P::cases(), fn (P $p) => ! in_array($p, [P::CashConfirmHandovers, P::ProfilesManage, P::ProductsManage, P::ProductsRestock], true));
 
         return [
             Role::Owner->value => ['name' => 'Dueño', 'description' => 'Acceso total al club. No se puede modificar.', 'permissions' => P::cases(), 'locked' => true, 'sort' => 1],
-            Role::Admin->value => ['name' => 'Encargado', 'description' => 'Administra el club día a día: todo salvo confirmar rendiciones y editar perfiles.', 'permissions' => $admin, 'sort' => 2],
+            Role::Admin->value => ['name' => 'Encargado', 'description' => 'Administra el club día a día: todo salvo confirmar rendiciones, editar perfiles y el catálogo de productos.', 'permissions' => $admin, 'sort' => 2],
             Role::Reception->value => ['name' => 'Recepción', 'description' => 'Reservas, cobros, caja, ventas y jugadores.', 'permissions' => $desk, 'sort' => 3],
             Role::Organizer->value => ['name' => 'Organizador de torneos', 'description' => 'Crea y lleva los torneos.', 'permissions' => [P::TournamentsView, P::TournamentsManage, P::MembersView], 'sort' => 4],
         ];

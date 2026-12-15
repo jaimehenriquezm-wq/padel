@@ -99,6 +99,14 @@ $clubRoutes = function () {
         Route::post('rendiciones/{handover}/confirmar', [Admin\CashController::class, 'confirmHandover'])->name('handovers.confirm')->middleware($can('cash.confirm_handovers'));
         Route::post('pagos/{payment}/reembolso', [Admin\CashController::class, 'refund'])->name('payments.refund')->middleware($can('payments.refund'));
 
+        // Productos y stock
+        Route::get('productos', [Admin\ProductController::class, 'index'])->name('products.index')->middleware($can('products.manage', 'products.restock'));
+        Route::get('productos/{product}/movimientos', [Admin\ProductController::class, 'movements'])->name('products.movements')->middleware($can('products.manage', 'products.restock'));
+        Route::post('productos', [Admin\ProductController::class, 'store'])->name('products.store')->middleware($can('products.manage'));
+        Route::put('productos/{product}', [Admin\ProductController::class, 'update'])->name('products.update')->middleware($can('products.manage'));
+        Route::post('productos/{product}/ingreso', [Admin\ProductController::class, 'restock'])->name('products.restock')->middleware($can('products.manage', 'products.restock'));
+        Route::post('productos/{product}/ajuste', [Admin\ProductController::class, 'adjust'])->name('products.adjust')->middleware($can('products.manage'));
+
         // Jugadores (la búsqueda la usan también reservas, caja y torneos)
         Route::get('jugadores', [Admin\MemberController::class, 'index'])->name('members.index')->middleware($can('members.view'));
         Route::get('jugadores/buscar', [Admin\MemberController::class, 'search'])->name('members.search')

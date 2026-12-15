@@ -133,10 +133,13 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Ventas asociadas a jugador (o cliente sin ficha), anotar a la cuenta, quién consume más y quién debe
 - [x] Turnos del personal: agenda semanal, varias personas por turno, cobertura del horario, asistencia
 - [x] Reporte de días trabajados por persona (con exportación CSV)
-- [x] Perfiles configurables: 29 permisos por área, perfiles base editables (Dueño bloqueado), perfiles a medida
+- [x] Perfiles configurables: 31 permisos por área, perfiles base editables (Dueño bloqueado), perfiles a medida
 - [x] Seguridad de perfiles: nadie otorga lo que no tiene, siempre queda un dueño, cambios en la auditoría
 - [x] Cuatro jugadores por cancha: cupos 1–4 con cobro, descuento o invitación por persona, invitados sin ficha
 - [x] Partidos por armar: cupos libres en la grilla (2/4), filtro «Faltan jugadores» y el partido en la cuenta de cada jugador
+- [x] Subdominio por club (padelissimo.padelea.cl) con SSL comodín; correo desde no-responder@padelea.cl (Brevo)
+- [x] Agregar personal desde Turnos (alta con perfil preseleccionado)
+- [x] Catálogo de productos y stock: precio sugerido en la venta, descuento automático, ingreso de mercadería (con gasto), ajuste por conteo, historial y alerta de poco stock (por defecto solo el Dueño)
 
 ## Fase 2 — Pago en línea con Flow
 - [ ] Credenciales Flow de cada club (cuenta propia; campos ya creados y cifrados)

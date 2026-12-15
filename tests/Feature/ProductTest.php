@@ -1,0 +1,139 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\Role;
+use App\Models\Expense;
+use App\Models\Product;
+use App\Models\Sale;
+use App\Models\User;
+use App\Services\ClubSetupService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\BuildsClub;
+use Tests\TestCase;
+
+class ProductTest extends TestCase
+{
+    use BuildsClub, RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->buildClub();
+    }
+
+    private function url(string $path = ''): string
+    {
+        return "/c/{$this->club->slug}/admin{$path}";
+    }
+
+    private function product(array $data = []): Product
+    {
+        $this->actingAs($this->owner)->post($this->url('/productos'), [
+            'name' => 'Tubo de pelotas', 'category' => 'balls', 'price' => 6500, 'cost' => 4000, 'stock' => 10, 'min_stock' => 3, ...$data,
+        ])->assertSessionHasNoErrors()->assertSessionMissing('error');
+
+        return Product::latest('id')->first();
+    }
+
+    private function sell(Product $p, int $qty, array $extra = [])
+    {
+        return $this->actingAs($this->owner)->post($this->url('/ventas'), ['product_id' => $p->id, 'quantity' => $qty, 'method' => 'cash', ...$extra]);
+    }
+
+    public function test_vender_del_catalogo_descuenta_stock_y_usa_su_precio(): void
+    {
+        $p = $this->product();
+        $this->assertSame(10, $p->stock);
+        $this->assertSame(1, $p->movements()->count()); // stock inicial
+
+        $this->sell($p, 3)->assertSessionHasNoErrors()->assertSessionMissing('error');
+        $sale = Sale::latest('id')->first();
+        $this->assertSame('Tubo de pelotas', $sale->concept);
+        $this->assertSame(6500 * 3, (int) $sale->total);
+        $this->assertSame($p->id, $sale->product_id);
+        $this->assertSame(7, $p->fresh()->stock);
+        $this->assertSame(7, $p->movements()->first()->stock_after);
+
+        // Precio ajustado en la caja.
+        $this->sell($p, 1, ['unit_price' => 6000]);
+        $this->assertSame(6000, (int) Sale::latest('id')->first()->total);
+    }
+
+    public function test_no_se_vende_mas_de_lo_que_hay(): void
+    {
+        $p = $this->product(['stock' => 2]);
+        $this->sell($p, 3)->assertSessionHas('error', 'Solo quedan 2 de «Tubo de pelotas».');
+        $this->assertSame(0, Sale::count());
+        $this->assertSame(2, $p->fresh()->stock);
+
+        $this->sell($p, 2);
+        $this->assertTrue($p->fresh()->isLow());
+        $this->sell($p, 1)->assertSessionHas('error');
+    }
+
+    public function test_los_arriendos_no_llevan_stock(): void
+    {
+        $p = $this->product(['name' => 'Arriendo de paletas', 'category' => 'rental', 'price' => 3000, 'stock' => null]);
+        $this->assertFalse($p->track_stock);
+        $this->sell($p, 5)->assertSessionMissing('error');
+        $this->assertSame(0, $p->fresh()->stock);
+        $this->assertSame(0, $p->movements()->count());
+    }
+
+    public function test_ingreso_de_mercaderia_con_gasto_y_ajuste_por_conteo(): void
+    {
+        $p = $this->product(['stock' => 4]);
+        $this->actingAs($this->owner)->post($this->url("/productos/{$p->id}/ingreso"), [
+            'quantity' => 12, 'note' => 'Factura 123', 'expense_amount' => 48000, 'expense_method' => 'transfer',
+        ])->assertSessionHasNoErrors()->assertSessionMissing('error');
+        $this->assertSame(16, $p->fresh()->stock);
+        $expense = Expense::latest('id')->first();
+        $this->assertSame(48000, (int) $expense->amount);
+        $this->assertSame('stock', $expense->category->value);
+
+        $this->actingAs($this->owner)->post($this->url("/productos/{$p->id}/ajuste"), ['counted' => 14, 'note' => 'Conteo semanal']);
+        $this->assertSame(14, $p->fresh()->stock);
+        $this->assertSame(-2, $p->movements()->first()->quantity);
+
+        // Sin motivo no se ajusta.
+        $this->actingAs($this->owner)->post($this->url("/productos/{$p->id}/ajuste"), ['counted' => 1, 'note' => ''])->assertSessionHasErrors('note');
+    }
+
+    public function test_producto_inactivo_o_de_otro_club_no_se_vende(): void
+    {
+        $p = $this->product();
+        $this->actingAs($this->owner)->put($this->url("/productos/{$p->id}"), ['name' => $p->name, 'category' => 'balls', 'price' => 6500, 'active' => false]);
+        $this->sell($p, 1)->assertSessionHas('error');
+
+        $other = app(ClubSetupService::class)->create(['name' => 'Otro Club']);
+        $foreign = Product::withoutGlobalScopes()->create(['club_id' => $other->id, 'name' => 'Ajeno', 'category' => 'balls', 'price' => 100, 'stock' => 5]);
+        $this->sell($foreign, 1)->assertSessionHas('error');
+        $this->assertSame(5, $foreign->fresh()->stock);
+    }
+
+    public function test_por_defecto_solo_el_dueno_administra_productos(): void
+    {
+        $reception = User::create(['name' => 'Recepción', 'email' => 'rec@example.com']);
+        app(ClubSetupService::class)->addMember($this->club, $reception, [Role::Reception->value]);
+        $admin = User::create(['name' => 'Encargado', 'email' => 'enc@example.com']);
+        app(ClubSetupService::class)->addMember($this->club, $admin, [Role::Admin->value]);
+        $p = $this->product();
+
+        $this->actingAs($this->owner)->get($this->url('/productos'))->assertOk();
+        foreach ([$reception, $admin] as $u) {
+            $this->actingAs($u)->get($this->url('/productos'))->assertForbidden();
+            $this->actingAs($u)->post($this->url('/productos'), ['name' => 'X', 'category' => 'other', 'price' => 1])->assertForbidden();
+        }
+        // Recepción sí vende del catálogo.
+        $this->actingAs($reception)->post($this->url('/ventas'), ['product_id' => $p->id, 'quantity' => 1, 'method' => 'cash'])->assertSessionMissing('error');
+        $this->assertSame(9, $p->fresh()->stock);
+    }
+
+    public function test_nombre_duplicado(): void
+    {
+        $this->product();
+        $this->actingAs($this->owner)->post($this->url('/productos'), ['name' => 'tubo de pelotas', 'category' => 'balls', 'price' => 1])
+            ->assertSessionHas('error', 'Ya existe un producto llamado «tubo de pelotas».');
+    }
+}

@@ -26,6 +26,11 @@ class Sale extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class);
+    }
+
     public function seller(): BelongsTo
     {
         return $this->belongsTo(User::class, 'sold_by');

@@ -13,6 +13,7 @@ use App\Models\OpeningHour;
 use App\Models\Rate;
 use App\Models\Sale;
 use App\Models\StaffShift;
+use App\Models\StockMovement;
 use App\Models\Tournament;
 use App\Models\TournamentCategory;
 use App\Models\User;
@@ -21,6 +22,7 @@ use App\Services\ClubSchedule;
 use App\Services\ClubSetupService;
 use App\Services\CoachSettlementService;
 use App\Services\PaymentService;
+use App\Services\ProductService;
 use App\Services\RankingService;
 use App\Services\ReservationService;
 use App\Services\SanctionService;
@@ -214,6 +216,21 @@ class DatabaseSeeder extends Seeder
 
         // Ventas de mesón de los últimos 60 días: la mayoría asociadas a un jugador; algunas anotadas a la cuenta.
         auth()->setUser($staff[1]);
+        // Catálogo con stock: cada venta descuenta (el arriendo no lleva stock). Quedan algunos con poco stock.
+        $productService = app(ProductService::class);
+        $products = [];
+        foreach ([
+            ['Arriendo de paletas', 'rental', 3000, null, 0, null],
+            ['Tubo de pelotas', 'balls', 6500, 4200, 70, 10],
+            ['Bebida', 'drinks', 1500, 700, 150, 20],
+            ['Agua', 'drinks', 1000, 400, 130, 20],
+            ['Grip', 'equipment', 3500, 1800, 48, 5],
+            ['Barra de cereal', 'food', 1200, 600, 60, 10],
+        ] as [$name, $cat, $price, $cost, $stock, $min]) {
+            $products[$name] = $productService->save($club, ['name' => $name, 'category' => $cat, 'price' => $price, 'cost' => $cost,
+                'stock' => $stock, 'min_stock' => $min], $staff[1]);
+        }
+        StockMovement::withoutGlobalScopes()->where('club_id', $club->id)->update(['created_at' => now()->subDays(61)]);
         $catalog = [['Arriendo de paletas', 3000], ['Tubo de pelotas', 6500], ['Bebida', 1500], ['Agua', 1000], ['Grip', 3500], ['Barra de cereal', 1200]];
         $regulars = array_slice($players, 0, 12);
         for ($d = 60; $d >= 0; $d--) {
@@ -225,8 +242,14 @@ class DatabaseSeeder extends Seeder
                 if ($soldAt->isFuture()) {
                     $soldAt = now();
                 }
-                $sale = Sale::create(['club_id' => $club->id, 'concept' => $concept, 'quantity' => $q, 'unit_price' => $price, 'total' => $q * $price,
+                $product = $products[$concept];
+                if ($product->track_stock && $product->stock < $q) {
+                    continue; // agotado: ese día no se vendió
+                }
+                $sale = Sale::create(['club_id' => $club->id, 'product_id' => $product->id, 'concept' => $concept, 'quantity' => $q, 'unit_price' => $price, 'total' => $q * $price,
                     'user_id' => $buyer?->id, 'customer_name' => $buyer ? null : (mt_rand(0, 1) ? 'Visita' : null), 'sold_by' => $staff[1]->id, 'sold_at' => $soldAt]);
+                $productService->consume($product, $q, $sale, $staff[1]);
+                StockMovement::withoutGlobalScopes()->where('sale_id', $sale->id)->update(['created_at' => $soldAt]);
                 if ($buyer && $d < 20 && mt_rand(0, 6) === 0) {
                     continue; // anotada a la cuenta
                 }

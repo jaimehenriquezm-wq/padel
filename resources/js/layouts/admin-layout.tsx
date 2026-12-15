@@ -1,6 +1,13 @@
 import { ClubLogo } from '@/components/padel/club-logo';
 import { FlashToaster } from '@/components/padel/flash-toaster';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
     Sidebar,
     SidebarContent,
@@ -19,7 +26,26 @@ import { UserMenuContent } from '@/components/user-menu-content';
 import { initials } from '@/lib/format';
 import type { RoleValue, SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/react';
-import { BarChart3, Building2, CalendarClock, CalendarDays, ChevronsUpDown, ExternalLink, GraduationCap, History, KeyRound, LayoutDashboard, type LucideIcon, PiggyBank, ShieldAlert, SquareStack, Trophy, Users, Wallet } from 'lucide-react';
+import {
+    BarChart3,
+    Building2,
+    CalendarClock,
+    CalendarDays,
+    ChevronsUpDown,
+    ExternalLink,
+    GraduationCap,
+    History,
+    KeyRound,
+    LayoutDashboard,
+    type LucideIcon,
+    Package,
+    PiggyBank,
+    ShieldAlert,
+    SquareStack,
+    Trophy,
+    Users,
+    Wallet,
+} from 'lucide-react';
 import { useState } from 'react';
 
 /** `can`: basta uno de estos permisos para ver el ítem (vacío = todo el personal). */
@@ -32,6 +58,7 @@ const groups: { title: string; items: Item[] }[] = [
             { title: 'Inicio', route: 'admin.dashboard', icon: LayoutDashboard, can: [] },
             { title: 'Reservas', route: 'admin.reservations.grid', icon: CalendarDays, can: ['reservations.view'] },
             { title: 'Caja y rendiciones', route: 'admin.cash.index', icon: Wallet, can: ['cash.view'] },
+            { title: 'Productos', route: 'admin.products.index', icon: Package, can: ['products.manage', 'products.restock'] },
             { title: 'Jugadores', route: 'admin.members.index', icon: Users, can: ['members.view'] },
             { title: 'Turnos del personal', route: 'admin.shifts.index', icon: CalendarClock, can: ['shifts.view'] },
             { title: 'Torneos', route: 'admin.tournaments.index', icon: Trophy, can: ['tournaments.view'] },
@@ -118,7 +145,9 @@ export default function AdminLayout({ title, children, wide = false }: { title: 
                         if (!items.length) return null;
                         return (
                             <SidebarGroup key={g.title}>
-                                <SidebarGroupLabel className="text-[10px] tracking-widest text-sidebar-foreground/50 uppercase">{g.title}</SidebarGroupLabel>
+                                <SidebarGroupLabel className="text-sidebar-foreground/50 text-[10px] tracking-widest uppercase">
+                                    {g.title}
+                                </SidebarGroupLabel>
                                 <SidebarMenu>
                                     {items.map((i) => (
                                         <SidebarMenuButton
@@ -126,7 +155,7 @@ export default function AdminLayout({ title, children, wide = false }: { title: 
                                             asChild
                                             isActive={isActive(i.route)}
                                             tooltip={i.title}
-                                            className="h-9 font-medium data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground data-[active=true]:font-semibold"
+                                            className="data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground h-9 font-medium data-[active=true]:font-semibold"
                                         >
                                             <Link href={route(i.route)} prefetch>
                                                 <i.icon />
@@ -154,11 +183,11 @@ export default function AdminLayout({ title, children, wide = false }: { title: 
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
                                         <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
-                                            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-accent text-xs font-bold text-sidebar-accent-foreground">
+                                            <span className="bg-sidebar-accent text-sidebar-accent-foreground flex size-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold">
                                                 {initials(auth.user.name)}
                                             </span>
                                             <span className="grid flex-1 text-left text-sm leading-tight">
-                                                <span className="truncate font-semibold text-sidebar-accent-foreground">{auth.user.name}</span>
+                                                <span className="text-sidebar-accent-foreground truncate font-semibold">{auth.user.name}</span>
                                                 <span className="truncate text-xs">{auth.profile_label}</span>
                                             </span>
                                             <ChevronsUpDown className="ml-auto size-4" />
@@ -173,13 +202,13 @@ export default function AdminLayout({ title, children, wide = false }: { title: 
                     </SidebarMenu>
                 </SidebarFooter>
             </Sidebar>
-            <SidebarInset className="min-w-0 bg-background">
-                <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/85 px-4 backdrop-blur md:hidden">
+            <SidebarInset className="bg-background min-w-0">
+                <header className="bg-background/85 sticky top-0 z-20 flex h-14 items-center gap-3 border-b px-4 backdrop-blur md:hidden">
                     <SidebarTrigger />
-                    <span className="truncate font-display font-bold">{club?.name}</span>
+                    <span className="font-display truncate font-bold">{club?.name}</span>
                 </header>
                 <div className="hidden md:block">
-                    <SidebarTrigger className="absolute top-3 left-2 z-20 text-muted-foreground" />
+                    <SidebarTrigger className="text-muted-foreground absolute top-3 left-2 z-20" />
                 </div>
                 <main className={wide ? 'w-full px-4 py-6 md:px-8 md:py-8' : 'mx-auto w-full max-w-7xl px-4 py-6 md:px-8 md:py-8'}>{children}</main>
             </SidebarInset>
@@ -196,8 +225,8 @@ function ClubSwitcher() {
         <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
             <ClubLogo name={club.name} logo={club.logo} color={club.color} className="size-8 rounded-lg" />
             <span className="grid flex-1 text-left leading-tight">
-                <span className="truncate font-display font-bold text-white">{club.name}</span>
-                <span className="truncate text-[11px] text-sidebar-foreground/70">Panel del club</span>
+                <span className="font-display truncate font-bold text-white">{club.name}</span>
+                <span className="text-sidebar-foreground/70 truncate text-[11px]">Panel del club</span>
             </span>
             {others.length > 0 && <ChevronsUpDown className="ml-auto size-4" />}
         </SidebarMenuButton>
@@ -207,7 +236,7 @@ function ClubSwitcher() {
         <DropdownMenu>
             <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
             <DropdownMenuContent className="min-w-56" align="start">
-                <DropdownMenuLabel className="text-xs text-muted-foreground">Cambiar de club</DropdownMenuLabel>
+                <DropdownMenuLabel className="text-muted-foreground text-xs">Cambiar de club</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {others.map((c) => (
                     <DropdownMenuItem key={c.slug} asChild>
