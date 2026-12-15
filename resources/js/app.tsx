@@ -1,6 +1,6 @@
 import '../css/app.css';
 
-import { createInertiaApp } from '@inertiajs/react';
+import { createInertiaApp, router } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
 import { route as routeFn } from 'ziggy-js';
@@ -43,6 +43,15 @@ createInertiaApp({
         color: '#c5f23a',
         showSpinner: false,
     },
+});
+
+// Durante un despliegue el servidor responde 503 con la página «Estamos actualizando». En vez de mostrarla
+// dentro de la ventana de error de Inertia, se abre completa: se recarga sola y vuelve a la página pedida.
+router.on('invalid', (event) => {
+    if (event.detail.response.status === 503) {
+        event.preventDefault();
+        window.location.href = event.detail.response.request?.responseURL || window.location.href;
+    }
 });
 
 // This will set light / dark mode on load...

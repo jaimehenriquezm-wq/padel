@@ -9,7 +9,8 @@ git fetch --quiet origin main
 git reset --hard --quiet origin/main
 
 echo "→ Modo mantenimiento (evita páginas en blanco mientras se compila)"
-php artisan down --retry=15 >/dev/null || true
+# --render deja la página «Estamos actualizando» ya armada: se muestra aunque vendor o el build estén a medio cambiar.
+php artisan down --retry=15 --render="errors::503" >/dev/null || true
 trap "php artisan up >/dev/null" EXIT
 
 echo "→ Dependencias PHP"
