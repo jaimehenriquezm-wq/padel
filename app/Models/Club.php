@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Enums\ClubEdition;
 use App\Enums\ClubStatus;
 use App\Enums\Role;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -35,6 +37,12 @@ class Club extends Model
         return is_string($slug) && $slug !== '' ? static::where('slug', $slug)->first() : null;
     }
 
+    /** Reserva en línea visible para los jugadores: la modalidad la incluye y el club la tiene activa. */
+    public function bookingOpen(): bool
+    {
+        return $this->edition->hasBookings() && $this->online_booking_enabled;
+    }
+
     public const DEFAULT_SETTINGS = [
         'max_advance_days' => 7,
         'member_max_advance_days' => 14,
@@ -51,7 +59,7 @@ class Club extends Model
 
     protected $guarded = ['id'];
 
-    protected $attributes = ['status' => 'trial', 'timezone' => 'America/Santiago', 'currency' => 'CLP', 'primary_color' => '#0f766e', 'billing_cycle' => 'monthly', 'plan_price' => 0, 'flow_sandbox' => true, 'online_booking_enabled' => true];
+    protected $attributes = ['status' => 'trial', 'edition' => 'full', 'timezone' => 'America/Santiago', 'currency' => 'CLP', 'primary_color' => '#0f766e', 'billing_cycle' => 'monthly', 'plan_price' => 0, 'flow_sandbox' => true, 'online_booking_enabled' => true];
 
     protected $hidden = ['flow_api_key', 'flow_secret_key'];
 
@@ -60,6 +68,7 @@ class Club extends Model
         return [
             'settings' => 'array',
             'status' => ClubStatus::class,
+            'edition' => ClubEdition::class,
             'trial_ends_on' => 'date',
             'paid_until' => 'date',
             'latitude' => 'float',
@@ -131,6 +140,18 @@ class Club extends Model
     public function usersWithRole(Role $role)
     {
         return $this->members()->whereJsonContains('club_user.roles', $role->value);
+    }
+
+    /** Club Padelea que organiza los campeonatos de este club (si fue dado de alta como club externo). */
+    public function organizer(): BelongsTo
+    {
+        return $this->belongsTo(Club::class, 'organizer_club_id');
+    }
+
+    /** Clubes externos cuyos campeonatos gestiona este club. */
+    public function partnerClubs(): HasMany
+    {
+        return $this->hasMany(Club::class, 'organizer_club_id');
     }
 
     public function memberships(): HasMany

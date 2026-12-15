@@ -140,6 +140,7 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Subdominio por club (padelissimo.padelea.cl) con SSL comodín; correo desde no-responder@padelea.cl (Brevo)
 - [x] Agregar personal desde Turnos (alta con perfil preseleccionado)
 - [x] Catálogo de productos y stock: precio sugerido en la venta, descuento automático, ingreso de mercadería (con gasto), ajuste por conteo, historial y alerta de poco stock (por defecto solo el Dueño)
+- [x] Campeonatos en clubes externos: modalidad «Solo torneos» (acota permisos, menú y sitio público; sin reservas, caja ni productos). El dueño de un club Padelea da de alta el club externo desde «Clubes externos», queda como su dueño y lo gestiona con el selector de club; sus jugadores aparecen en el buscador del club externo y sus torneos se listan en «En otros clubes». La plataforma puede cambiar la modalidad de cualquier club.
 
 ## Fase 2 — Pago en línea con Flow
 - [ ] Credenciales Flow de cada club (cuenta propia; campos ya creados y cifrados)

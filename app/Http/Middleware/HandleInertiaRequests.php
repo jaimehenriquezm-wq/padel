@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\PartnerClubService;
 use App\Services\ProfileService;
 use App\Support\CurrentClub;
 use Illuminate\Http\Request;
@@ -47,7 +48,7 @@ class HandleInertiaRequests extends Middleware
                 'description' => $club->description,
                 'phone' => $club->phone,
                 'whatsapp' => $club->whatsapp,
-                'whatsapp_url' => $club->whatsappUrl('Hola, quiero reservar una cancha'),
+                'whatsapp_url' => $club->whatsappUrl($club->edition->hasBookings() ? 'Hola, quiero reservar una cancha' : 'Hola, quiero información sobre los torneos'),
                 'email' => $club->email,
                 'website' => $club->website,
                 'instagram' => $club->instagram,
@@ -57,7 +58,10 @@ class HandleInertiaRequests extends Middleware
                 'city' => $club->city,
                 'commune' => $club->commune,
                 'maps_url' => $club->maps_url,
-                'online_booking' => $club->online_booking_enabled,
+                'online_booking' => $club->bookingOpen(),
+                'edition' => $club->edition->value,
+                'organizer' => $club->organizer ? ['name' => $club->organizer->name, 'slug' => $club->organizer->slug] : null,
+                'can_partner' => $request->user() && app(PartnerClubService::class)->canOrganize($club, $request->user()),
             ] : null,
             'ziggy' => fn () => [...(new Ziggy)->toArray(), 'location' => $request->url()],
             'flash' => [

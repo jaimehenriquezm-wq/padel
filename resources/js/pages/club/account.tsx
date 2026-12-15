@@ -144,61 +144,63 @@ export default function Account({ member, upcoming, past, registrations, ranking
 
                 <div className="grid gap-8 lg:grid-cols-5">
                     <div className="space-y-8 lg:col-span-3">
-                        {/* Próximas reservas */}
-                        <section>
-                            <SectionTitle
-                                action={
-                                    club?.online_booking && (
-                                        <Button asChild size="sm" className="bg-club hover:bg-club/90 rounded-full text-white">
-                                            <Link href={route('club.booking')}>
-                                                <CalendarPlus /> Reservar
-                                            </Link>
-                                        </Button>
-                                    )
-                                }
-                            >
-                                <span className="flex items-center gap-2 text-lg">
-                                    <CalendarCheck className="text-club size-5" /> Próximas reservas
-                                </span>
-                            </SectionTitle>
-                            {upcoming.length === 0 ? (
-                                <EmptyState
-                                    icon={CalendarCheck}
-                                    title="No tienes reservas próximas"
-                                    description="Reserva tu cancha en pocos pasos."
-                                />
-                            ) : (
-                                <div className="space-y-3">
-                                    {upcoming.map((r) => (
-                                        <ReservationTicket key={r.id} r={r}>
-                                            {r.can_cancel && (
-                                                <ConfirmAction
-                                                    href={route('club.account.cancel', { reservation: r.id })}
-                                                    title="¿Cancelar esta reserva?"
-                                                    description={
-                                                        r.free_cancel ? (
-                                                            'La cancelación es sin cargo.'
-                                                        ) : (
-                                                            <span className="font-medium text-amber-700 dark:text-amber-300">
-                                                                Faltan menos de {free_cancel_hours} horas: al cancelar ahora se aplica un cargo según
-                                                                la política del club.
-                                                            </span>
-                                                        )
-                                                    }
-                                                    confirmLabel="Sí, cancelar"
-                                                    destructive
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-500/10"
-                                                >
-                                                    Cancelar
-                                                </ConfirmAction>
-                                            )}
-                                        </ReservationTicket>
-                                    ))}
-                                </div>
-                            )}
-                        </section>
+                        {/* Próximas reservas (un club «Solo torneos» no tiene reservas) */}
+                        {club?.edition !== 'tournaments' && (
+                            <section>
+                                <SectionTitle
+                                    action={
+                                        club?.online_booking && (
+                                            <Button asChild size="sm" className="bg-club hover:bg-club/90 rounded-full text-white">
+                                                <Link href={route('club.booking')}>
+                                                    <CalendarPlus /> Reservar
+                                                </Link>
+                                            </Button>
+                                        )
+                                    }
+                                >
+                                    <span className="flex items-center gap-2 text-lg">
+                                        <CalendarCheck className="text-club size-5" /> Próximas reservas
+                                    </span>
+                                </SectionTitle>
+                                {upcoming.length === 0 ? (
+                                    <EmptyState
+                                        icon={CalendarCheck}
+                                        title="No tienes reservas próximas"
+                                        description="Reserva tu cancha en pocos pasos."
+                                    />
+                                ) : (
+                                    <div className="space-y-3">
+                                        {upcoming.map((r) => (
+                                            <ReservationTicket key={r.id} r={r}>
+                                                {r.can_cancel && (
+                                                    <ConfirmAction
+                                                        href={route('club.account.cancel', { reservation: r.id })}
+                                                        title="¿Cancelar esta reserva?"
+                                                        description={
+                                                            r.free_cancel ? (
+                                                                'La cancelación es sin cargo.'
+                                                            ) : (
+                                                                <span className="font-medium text-amber-700 dark:text-amber-300">
+                                                                    Faltan menos de {free_cancel_hours} horas: al cancelar ahora se aplica un cargo
+                                                                    según la política del club.
+                                                                </span>
+                                                            )
+                                                        }
+                                                        confirmLabel="Sí, cancelar"
+                                                        destructive
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-500/10"
+                                                    >
+                                                        Cancelar
+                                                    </ConfirmAction>
+                                                )}
+                                            </ReservationTicket>
+                                        ))}
+                                    </div>
+                                )}
+                            </section>
+                        )}
 
                         {/* Historial */}
                         {past.length > 0 && (

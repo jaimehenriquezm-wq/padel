@@ -66,11 +66,13 @@ class ProfileService
     /** @return array<string> */
     public function permissionsFor(User $user, ?Club $club): array
     {
-        if ($user->is_superadmin) {
-            return P::all();
-        }
         if (! $club) {
-            return [];
+            return $user->is_superadmin ? P::all() : [];
+        }
+        // La modalidad del club acota todo: incluso un superadmin ve solo lo que el club tiene.
+        $plan = $club->edition?->permissions() ?? P::all();
+        if ($user->is_superadmin) {
+            return $plan;
         }
         $key = $user->id.'@'.$club->id;
         if (isset($this->cache[$key])) {
@@ -84,12 +86,12 @@ class ProfileService
         $perms = [];
         foreach ($this->profiles($club)->whereIn('key', $keys) as $profile) {
             if ($profile->is_locked) {
-                return $this->cache[$key] = P::all();
+                return $this->cache[$key] = $plan;
             }
             $perms = array_merge($perms, $profile->permissions ?? []);
         }
 
-        return $this->cache[$key] = array_values(array_intersect(P::all(), array_unique($perms)));
+        return $this->cache[$key] = array_values(array_intersect($plan, array_unique($perms)));
     }
 
     public function can(User $user, P|string $permission, ?Club $club): bool
@@ -117,9 +119,11 @@ class ProfileService
         }
         $mine = $this->permissionsFor($by, $club);
         $isOwner = $by->is_superadmin || $by->isOwner($club);
+        // Solo cuenta lo que la modalidad del club permite: un permiso fuera del plan no da acceso a nada.
+        $plan = $club->edition?->permissions() ?? P::all();
 
         return $this->profiles($club)
-            ->filter(fn (ClubProfile $p) => $p->is_locked ? $isOwner : ! array_diff($p->permissions ?? [], $mine))
+            ->filter(fn (ClubProfile $p) => $p->is_locked ? $isOwner : ! array_diff(array_intersect($p->permissions ?? [], $plan), $mine))
             ->pluck('key')->values()->all();
     }
 
@@ -167,8 +171,10 @@ class ProfileService
             throw new BusinessRuleException("Ya existe un perfil llamado «{$name}».");
         }
 
-        $perms = $this->normalize($data['permissions'] ?? []);
         $before = $profile?->permissions ?? [];
+        // La pantalla solo muestra los permisos de la modalidad: los que el perfil ya traía fuera de ella se conservan.
+        $plan = $club->edition?->permissions() ?? P::all();
+        $perms = $this->normalize(array_merge(array_intersect($data['permissions'] ?? [], $plan), array_diff($before, $plan)));
         // Nadie puede dar permisos que no tiene (se mantienen los que el perfil ya traía).
         $mine = $this->permissionsFor($by, $club);
         if ($escalation = array_diff($perms, $mine, $before)) {

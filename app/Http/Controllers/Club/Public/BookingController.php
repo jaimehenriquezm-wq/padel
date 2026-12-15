@@ -24,6 +24,7 @@ class BookingController extends Controller
 {
     public function index(Request $request, CurrentClub $current, ClubSchedule $schedule, PricingService $pricing)
     {
+        abort_unless($current->get()->edition->hasBookings(), 404);
         $club = $current->get();
         $user = $request->user();
         $isMember = $user?->membershipIn($club)?->isActiveMember();
@@ -91,7 +92,7 @@ class BookingController extends Controller
         if ($request->user()->mustConfirmEmail()) {
             throw new BusinessRuleException('Confirma tu correo para reservar en línea: abre el enlace que te enviamos a '.$request->user()->email.'.');
         }
-        if (! $club->online_booking_enabled) {
+        if (! $club->bookingOpen()) {
             throw new BusinessRuleException('Este club no tiene habilitada la reserva en línea.');
         }
         $data = $request->validate([

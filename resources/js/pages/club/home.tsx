@@ -40,8 +40,10 @@ export default function ClubHome({ courts, hours, from_price, tournaments, live,
     const { club } = usePage<SharedData>().props;
     useAutoRefresh(['live'], 30000, live.length > 0);
     if (!club) return null;
+    const tournamentsOnly = club.edition === 'tournaments';
     const todayIdx = (new Date().getDay() + 6) % 7;
-    const today = hours[todayIdx];
+    // Un club «Solo torneos» no publica su horario de reservas.
+    const today = tournamentsOnly ? undefined : hours[todayIdx];
 
     const hero = (
         <section className="bg-court-pattern relative overflow-hidden text-white">
@@ -68,8 +70,24 @@ export default function ClubHome({ courts, hours, from_price, tournaments, live,
                             )}
                         </div>
                         <h1 className="font-display mt-2 text-4xl leading-[1.05] font-extrabold tracking-tight sm:text-6xl">{club.name}</h1>
+                        {club.organizer && (
+                            <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-sm font-semibold text-white/85 ring-1 ring-white/20">
+                                <Trophy className="text-ball size-4" /> Campeonatos organizados con {club.organizer.name}
+                            </p>
+                        )}
                         {club.description && <p className="mt-4 max-w-xl text-base text-white/75 sm:text-lg">{club.description}</p>}
                         <div className="mt-7 flex flex-wrap items-center gap-3">
+                            {tournamentsOnly && (
+                                <Button
+                                    asChild
+                                    size="lg"
+                                    className="bg-club hover:bg-club/90 h-12 rounded-full px-6 text-base font-bold text-white shadow-lg shadow-black/25"
+                                >
+                                    <Link href={route('club.tournaments')}>
+                                        <Trophy className="size-5" /> Ver torneos
+                                    </Link>
+                                </Button>
+                            )}
                             {club.online_booking && (
                                 <Button
                                     asChild
@@ -245,34 +263,38 @@ export default function ClubHome({ courts, hours, from_price, tournaments, live,
                 </div>
 
                 <aside className="space-y-6">
-                    <section className="bg-card rounded-2xl border p-5 shadow-xs">
-                        <SectionTitle>
-                            <span className="flex items-center gap-2">
-                                <Sun className="text-club size-4" /> Horario
-                            </span>
-                        </SectionTitle>
-                        <ul className="space-y-0.5 text-sm">
-                            {hours.map((h, i) => (
-                                <li
-                                    key={h.label}
-                                    className={cn(
-                                        'flex items-center justify-between rounded-lg px-3 py-2',
-                                        i === todayIdx ? 'bg-club/10 text-club font-semibold' : 'text-muted-foreground',
-                                    )}
-                                >
-                                    <span className="flex items-center gap-2">
-                                        {h.label}
-                                        {i === todayIdx && (
-                                            <span className="bg-club rounded-full px-1.5 py-px text-[10px] font-bold text-white uppercase">Hoy</span>
+                    {!tournamentsOnly && (
+                        <section className="bg-card rounded-2xl border p-5 shadow-xs">
+                            <SectionTitle>
+                                <span className="flex items-center gap-2">
+                                    <Sun className="text-club size-4" /> Horario
+                                </span>
+                            </SectionTitle>
+                            <ul className="space-y-0.5 text-sm">
+                                {hours.map((h, i) => (
+                                    <li
+                                        key={h.label}
+                                        className={cn(
+                                            'flex items-center justify-between rounded-lg px-3 py-2',
+                                            i === todayIdx ? 'bg-club/10 text-club font-semibold' : 'text-muted-foreground',
                                         )}
-                                    </span>
-                                    <span className={cn('tabular', i !== todayIdx && 'text-foreground')}>
-                                        {h.closed || !h.hours ? 'Cerrado' : h.hours}
-                                    </span>
-                                </li>
-                            ))}
-                        </ul>
-                    </section>
+                                    >
+                                        <span className="flex items-center gap-2">
+                                            {h.label}
+                                            {i === todayIdx && (
+                                                <span className="bg-club rounded-full px-1.5 py-px text-[10px] font-bold text-white uppercase">
+                                                    Hoy
+                                                </span>
+                                            )}
+                                        </span>
+                                        <span className={cn('tabular', i !== todayIdx && 'text-foreground')}>
+                                            {h.closed || !h.hours ? 'Cerrado' : h.hours}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    )}
 
                     <section className="bg-card overflow-hidden rounded-2xl border shadow-xs">
                         <div className="bg-court-pattern relative h-28">

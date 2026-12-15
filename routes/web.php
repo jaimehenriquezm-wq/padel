@@ -100,6 +100,8 @@ $clubRoutes = function () {
         Route::post('pagos/{payment}/reembolso', [Admin\CashController::class, 'refund'])->name('payments.refund')->middleware($can('payments.refund'));
 
         // Productos y stock
+        Route::get('clubes-externos', [Admin\PartnerClubController::class, 'index'])->name('partner-clubs.index');
+        Route::post('clubes-externos', [Admin\PartnerClubController::class, 'store'])->name('partner-clubs.store');
         Route::get('productos', [Admin\ProductController::class, 'index'])->name('products.index')->middleware($can('products.manage', 'products.restock'));
         Route::get('productos/{product}/movimientos', [Admin\ProductController::class, 'movements'])->name('products.movements')->middleware($can('products.manage', 'products.restock'));
         Route::post('productos', [Admin\ProductController::class, 'store'])->name('products.store')->middleware($can('products.manage'));

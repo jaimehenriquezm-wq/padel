@@ -1,15 +1,15 @@
 import { ClubLogo, PadeleaMark } from '@/components/padel/club-logo';
 import { FlashToaster } from '@/components/padel/flash-toaster';
+import { VerifyEmailBanner } from '@/components/padel/verify-email-banner';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { useAuthLinks } from '@/lib/auth-links';
 import { initials } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/react';
 import { CalendarCheck, Instagram, KeyRound, LayoutDashboard, LogOut, Mail, MapPin, Menu, MessageCircle, Phone, User, X } from 'lucide-react';
 import { useState } from 'react';
-import { useAuthLinks } from '@/lib/auth-links';
-import { VerifyEmailBanner } from '@/components/padel/verify-email-banner';
 
 const nav = [
     { title: 'Inicio', route: 'club.home' },
@@ -27,13 +27,25 @@ function pathOf(url: string) {
 }
 
 /** Sitio público del club, con su color de marca en `--club`. */
-export default function ClubLayout({ title, children, bare = false, hero }: { title: string; children: React.ReactNode; bare?: boolean; hero?: React.ReactNode }) {
+export default function ClubLayout({
+    title,
+    children,
+    bare = false,
+    hero,
+}: {
+    title: string;
+    children: React.ReactNode;
+    bare?: boolean;
+    hero?: React.ReactNode;
+}) {
     const { club, auth } = usePage<SharedData>().props;
     const authLinks = useAuthLinks();
     const page = usePage();
     const [open, setOpen] = useState(false);
     if (!club) return null;
     const current = pathOf(page.url);
+    // «Reservar» solo si el club ofrece reservas en Padelea (un club «Solo torneos» no las tiene).
+    const items = club.edition === 'tournaments' ? nav.filter((n) => n.route !== 'club.booking') : nav;
     const isActive = (r: string) => {
         const p = pathOf(route(r));
         return r === 'club.home' ? current === p : current.startsWith(p);
@@ -41,10 +53,10 @@ export default function ClubLayout({ title, children, bare = false, hero }: { ti
     const isStaff = auth.roles.some((r) => ['dueno', 'admin', 'recepcion', 'organizador', 'superadmin'].includes(r));
 
     return (
-        <div className="flex min-h-screen flex-col bg-background" style={{ '--club': club.color ?? undefined } as React.CSSProperties}>
+        <div className="bg-background flex min-h-screen flex-col" style={{ '--club': club.color ?? undefined } as React.CSSProperties}>
             <Head title={`${title} · ${club.name}`} />
             {!bare && (
-                <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
+                <header className="bg-background/85 sticky top-0 z-30 border-b backdrop-blur-md">
                     <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4">
                         <Link href={route('club.home')} className="flex min-w-0 items-center gap-2.5">
                             {club.logo ? (
@@ -52,12 +64,12 @@ export default function ClubLayout({ title, children, bare = false, hero }: { ti
                             ) : (
                                 <>
                                     <ClubLogo name={club.name} color={club.color} />
-                                    <span className="truncate font-display text-lg font-bold">{club.name}</span>
+                                    <span className="font-display truncate text-lg font-bold">{club.name}</span>
                                 </>
                             )}
                         </Link>
                         <nav className="ml-6 hidden items-center gap-1 md:flex">
-                            {nav.map((n) => (
+                            {items.map((n) => (
                                 <Link
                                     key={n.route}
                                     href={route(n.route)}
@@ -73,7 +85,11 @@ export default function ClubLayout({ title, children, bare = false, hero }: { ti
                         </nav>
                         <div className="ml-auto flex items-center gap-2">
                             {club.online_booking && (
-                                <Button asChild size="sm" className="hidden rounded-full bg-club font-semibold text-white hover:bg-club/90 sm:inline-flex">
+                                <Button
+                                    asChild
+                                    size="sm"
+                                    className="bg-club hover:bg-club/90 hidden rounded-full font-semibold text-white sm:inline-flex"
+                                >
                                     <Link href={route('club.booking')}>
                                         <CalendarCheck /> Reservar cancha
                                     </Link>
@@ -82,7 +98,7 @@ export default function ClubLayout({ title, children, bare = false, hero }: { ti
                             {auth.user ? (
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
-                                        <button className="flex size-9 items-center justify-center rounded-full bg-court text-xs font-bold text-white ring-2 ring-club/30">
+                                        <button className="bg-court ring-club/30 flex size-9 items-center justify-center rounded-full text-xs font-bold text-white ring-2">
                                             {initials(auth.user.name)}
                                         </button>
                                     </DropdownMenuTrigger>
@@ -126,8 +142,12 @@ export default function ClubLayout({ title, children, bare = false, hero }: { ti
                     </div>
                     {open && (
                         <nav className="border-t px-4 py-2 md:hidden">
-                            {nav.map((n) => (
-                                <Link key={n.route} href={route(n.route)} className={cn('block rounded-lg px-3 py-2.5 font-semibold', isActive(n.route) ? 'bg-club/10 text-club' : '')}>
+                            {items.map((n) => (
+                                <Link
+                                    key={n.route}
+                                    href={route(n.route)}
+                                    className={cn('block rounded-lg px-3 py-2.5 font-semibold', isActive(n.route) ? 'bg-club/10 text-club' : '')}
+                                >
                                     {n.title}
                                 </Link>
                             ))}
@@ -148,7 +168,7 @@ function ClubFooter() {
     const { club } = usePage<SharedData>().props;
     if (!club) return null;
     return (
-        <footer className="mt-12 bg-court text-white/70">
+        <footer className="bg-court mt-12 text-white/70">
             <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-3">
                 <div>
                     <div className="font-display text-lg font-bold text-white">{club.name}</div>
@@ -177,12 +197,24 @@ function ClubFooter() {
                 </div>
                 <div className="flex items-start gap-2 sm:justify-end">
                     {club.whatsapp_url && (
-                        <a href={club.whatsapp_url} target="_blank" rel="noreferrer" className="flex size-10 items-center justify-center rounded-full bg-white/10 hover:bg-[#25D366] hover:text-white" aria-label="WhatsApp">
+                        <a
+                            href={club.whatsapp_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex size-10 items-center justify-center rounded-full bg-white/10 hover:bg-[#25D366] hover:text-white"
+                            aria-label="WhatsApp"
+                        >
                             <MessageCircle className="size-5" />
                         </a>
                     )}
                     {club.instagram_url && (
-                        <a href={club.instagram_url} target="_blank" rel="noreferrer" className="flex size-10 items-center justify-center rounded-full bg-white/10 hover:bg-white hover:text-court" aria-label="Instagram">
+                        <a
+                            href={club.instagram_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="hover:text-court flex size-10 items-center justify-center rounded-full bg-white/10 hover:bg-white"
+                            aria-label="Instagram"
+                        >
                             <Instagram className="size-5" />
                         </a>
                     )}
@@ -190,7 +222,9 @@ function ClubFooter() {
             </div>
             <div className="border-t border-white/10">
                 <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 text-xs">
-                    <span>© {new Date().getFullYear()} {club.name}</span>
+                    <span>
+                        © {new Date().getFullYear()} {club.name}
+                    </span>
                     <a href="/" className="flex items-center gap-1.5 opacity-80 hover:opacity-100">
                         Con tecnología de <PadeleaMark light className="text-sm [&_svg]:size-4" />
                     </a>

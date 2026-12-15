@@ -51,6 +51,7 @@ type ClubRecord = {
     region: string | null;
     maps_url: string | null;
     status: string;
+    edition: string;
     plan: string | null;
     billing_cycle: 'monthly' | 'annual';
     plan_price: number;
@@ -77,6 +78,7 @@ type StaffRow = { id: number; name: string; email: string | null; roles: string[
 interface Props {
     club: ClubRecord | null;
     statuses: Record<string, string>;
+    editions: { value: string; label: string; description: string }[];
     payments?: SubscriptionPaymentRow[];
     staff?: StaffRow[];
 }
@@ -102,6 +104,7 @@ type ClubForm = {
     region: string;
     maps_url: string;
     status: string;
+    edition: string;
     plan: string;
     billing_cycle: 'monthly' | 'annual';
     plan_price: number | '';
@@ -131,7 +134,7 @@ function slugify(s: string) {
         .slice(0, 60);
 }
 
-export default function ClubFormPage({ club, statuses, payments = [], staff = [] }: Props) {
+export default function ClubFormPage({ club, statuses, editions, payments = [], staff = [] }: Props) {
     const editing = club !== null;
     const [slugTouched, setSlugTouched] = useState(editing);
     const [preview, setPreview] = useState<string | null>(club?.logo_url ?? null);
@@ -157,6 +160,7 @@ export default function ClubFormPage({ club, statuses, payments = [], staff = []
         region: club?.region ?? '',
         maps_url: club?.maps_url ?? '',
         status: club?.status ?? 'trial',
+        edition: club?.edition ?? 'full',
         plan: club?.plan ?? '',
         billing_cycle: club?.billing_cycle ?? 'monthly',
         plan_price: club?.plan_price ?? '',
@@ -194,18 +198,27 @@ export default function ClubFormPage({ club, statuses, payments = [], staff = []
 
     return (
         <PlatformLayout title={editing ? club.name : 'Nuevo club'}>
-            <Link href={route('platform.clubs.index')} className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground">
+            <Link
+                href={route('platform.clubs.index')}
+                className="text-muted-foreground hover:text-foreground mb-4 inline-flex items-center gap-1.5 text-sm font-semibold"
+            >
                 <ArrowLeft className="size-4" /> Clubes
             </Link>
             <PageHeader
                 eyebrow={editing ? 'Editar club' : 'Alta de club'}
                 title={
                     <span className="flex items-center gap-3">
-                        {editing && <ClubLogo name={club.name} logo={club.logo_url} color={club.primary_color} className="size-10 rounded-xl border" />}
+                        {editing && (
+                            <ClubLogo name={club.name} logo={club.logo_url} color={club.primary_color} className="size-10 rounded-xl border" />
+                        )}
                         {editing ? club.name : 'Nuevo club'}
                     </span>
                 }
-                description={editing ? 'Datos del club, suscripción y administradores.' : 'Crea el club y su dueño. Después podrás registrar pagos y agregar encargados.'}
+                description={
+                    editing
+                        ? 'Datos del club, suscripción y administradores.'
+                        : 'Crea el club y su dueño. Después podrás registrar pagos y agregar encargados.'
+                }
                 actions={
                     editing && (
                         <>
@@ -226,11 +239,13 @@ export default function ClubFormPage({ club, statuses, payments = [], staff = []
                 <form onSubmit={submit} className="min-w-0 space-y-6">
                     <Section icon={Building2} title="Identidad">
                         <div className="flex flex-col gap-5 sm:flex-row">
-                            <label className="group relative flex size-28 shrink-0 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed bg-muted/50 text-center text-xs text-muted-foreground transition-colors hover:border-primary hover:text-primary">
+                            <label className="group bg-muted/50 text-muted-foreground hover:border-primary hover:text-primary relative flex size-28 shrink-0 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed text-center text-xs transition-colors">
                                 {preview ? (
                                     <>
                                         <img src={preview} alt="Logo" className="size-full bg-white object-contain p-2" />
-                                        <span className="absolute inset-x-0 bottom-0 bg-black/55 py-1 text-[11px] font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100">Cambiar</span>
+                                        <span className="absolute inset-x-0 bottom-0 bg-black/55 py-1 text-[11px] font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100">
+                                            Cambiar
+                                        </span>
                                     </>
                                 ) : (
                                     <>
@@ -238,7 +253,12 @@ export default function ClubFormPage({ club, statuses, payments = [], staff = []
                                         Subir logo
                                     </>
                                 )}
-                                <input type="file" accept="image/*" className="sr-only" onChange={(e) => setData('logo', e.target.files?.[0] ?? null)} />
+                                <input
+                                    type="file"
+                                    accept="image/*"
+                                    className="sr-only"
+                                    onChange={(e) => setData('logo', e.target.files?.[0] ?? null)}
+                                />
                             </label>
                             <div className="grid flex-1 gap-4 sm:grid-cols-2">
                                 <Field label="Nombre del club" htmlFor="name" error={errors.name} className="sm:col-span-2">
@@ -252,7 +272,12 @@ export default function ClubFormPage({ club, statuses, payments = [], staff = []
                                         placeholder="Ej.: Padelíssimo"
                                     />
                                 </Field>
-                                <Field label="Dirección web (slug)" htmlFor="slug" error={errors.slug} hint={`Sitio: ${data.slug || 'mi-club'}.padelea.cl`}>
+                                <Field
+                                    label="Dirección web (slug)"
+                                    htmlFor="slug"
+                                    error={errors.slug}
+                                    hint={`Sitio: ${data.slug || 'mi-club'}.padelea.cl`}
+                                >
                                     <Input
                                         id="slug"
                                         required
@@ -271,14 +296,14 @@ export default function ClubFormPage({ club, statuses, payments = [], staff = []
                                             aria-label="Elegir color"
                                             value={/^#[0-9a-f]{6}$/i.test(data.primary_color) ? data.primary_color : '#0f766e'}
                                             onChange={(e) => setData('primary_color', e.target.value)}
-                                            className="h-10 w-12 shrink-0 cursor-pointer rounded-md border border-input bg-background p-1"
+                                            className="border-input bg-background h-10 w-12 shrink-0 cursor-pointer rounded-md border p-1"
                                         />
                                         <Input {...text('primary_color')} className="font-mono" maxLength={9} />
                                     </div>
                                 </Field>
                             </div>
                         </div>
-                        {errors.logo && <p className="mt-2 text-sm text-destructive">{errors.logo}</p>}
+                        {errors.logo && <p className="text-destructive mt-2 text-sm">{errors.logo}</p>}
                         <div className="mt-4 grid gap-4 sm:grid-cols-2">
                             <Field label="Razón social" htmlFor="legal_name" error={errors.legal_name}>
                                 <Input {...text('legal_name')} />
@@ -293,7 +318,11 @@ export default function ClubFormPage({ club, statuses, payments = [], staff = []
                     </Section>
 
                     {!editing && (
-                        <Section icon={UserRound} title="Dueño del club" description="Tendrá acceso completo al panel. Si el correo ya existe, se usa esa cuenta.">
+                        <Section
+                            icon={UserRound}
+                            title="Dueño del club"
+                            description="Tendrá acceso completo al panel. Si el correo ya existe, se usa esa cuenta."
+                        >
                             <div className="grid gap-4 sm:grid-cols-2">
                                 <Field label="Nombre" htmlFor="owner_name" error={errors.owner_name}>
                                     <Input {...text('owner_name')} required autoComplete="off" />
@@ -325,7 +354,12 @@ export default function ClubFormPage({ club, statuses, payments = [], staff = []
                             <Field label="Correo público" htmlFor="email" error={errors.email}>
                                 <Input {...text('email')} type="email" />
                             </Field>
-                            <Field label="Correo de administración" htmlFor="admin_email" error={errors.admin_email} hint="Recibe avisos internos y cobros.">
+                            <Field
+                                label="Correo de administración"
+                                htmlFor="admin_email"
+                                error={errors.admin_email}
+                                hint="Recibe avisos internos y cobros."
+                            >
                                 <Input {...text('admin_email')} type="email" />
                             </Field>
                         </div>
@@ -369,6 +403,24 @@ export default function ClubFormPage({ club, statuses, payments = [], staff = []
                     </Section>
 
                     <Section icon={Receipt} title="Plan y estado">
+                        <Field label="Modalidad" error={errors.edition} className="mb-4">
+                            <div className="grid gap-2 sm:grid-cols-2">
+                                {editions.map((e) => (
+                                    <button
+                                        key={e.value}
+                                        type="button"
+                                        onClick={() => setData('edition', e.value)}
+                                        className={cn(
+                                            'rounded-xl border p-3 text-left transition',
+                                            data.edition === e.value ? 'border-primary bg-primary/5 ring-primary/30 ring-2' : 'hover:bg-accent',
+                                        )}
+                                    >
+                                        <span className="block text-sm font-semibold">{e.label}</span>
+                                        <span className="text-muted-foreground mt-0.5 block text-xs">{e.description}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </Field>
                         <div className="grid gap-4 sm:grid-cols-2">
                             <Field label="Estado" htmlFor="status" error={errors.status}>
                                 <NativeSelect id="status" value={data.status} onChange={(e) => setData('status', e.target.value)}>
@@ -379,7 +431,7 @@ export default function ClubFormPage({ club, statuses, payments = [], staff = []
                                     ))}
                                 </NativeSelect>
                             </Field>
-                            <Field label="Plan" htmlFor="plan" error={errors.plan}>
+                            <Field label="Nombre del plan" htmlFor="plan" error={errors.plan}>
                                 <Input {...text('plan')} placeholder="Ej.: Club 4 canchas" />
                             </Field>
                             <Field label="Ciclo de cobro" error={errors.billing_cycle}>
@@ -392,7 +444,11 @@ export default function ClubFormPage({ club, statuses, payments = [], staff = []
                                     ]}
                                 />
                             </Field>
-                            <Field label={data.billing_cycle === 'annual' ? 'Precio anual' : 'Precio mensual'} htmlFor="plan_price" error={errors.plan_price}>
+                            <Field
+                                label={data.billing_cycle === 'annual' ? 'Precio anual' : 'Precio mensual'}
+                                htmlFor="plan_price"
+                                error={errors.plan_price}
+                            >
                                 <MoneyInput id="plan_price" value={data.plan_price} onChange={(v) => setData('plan_price', v)} />
                             </Field>
                             <Field label="Fin del período de prueba" htmlFor="trial_ends_on" error={errors.trial_ends_on}>
@@ -405,7 +461,7 @@ export default function ClubFormPage({ club, statuses, payments = [], staff = []
                     </Section>
 
                     <Section icon={KeyRound} title="Pagos en línea con Flow" badge="Próximamente" muted>
-                        <p className="text-sm text-muted-foreground">
+                        <p className="text-muted-foreground text-sm">
                             Cada club cobrará en su propia cuenta de Flow. Esta configuración estará disponible en la fase 2.
                             {editing && club.has_flow && ' Este club ya tiene llaves guardadas.'}
                         </p>
@@ -419,8 +475,8 @@ export default function ClubFormPage({ club, statuses, payments = [], staff = []
                         </div>
                     </Section>
 
-                    <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-end gap-3 border-t bg-background/90 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border">
-                        {Object.keys(errors).length > 0 && <span className="mr-auto text-sm text-destructive">Revisa los campos marcados.</span>}
+                    <div className="bg-background/90 sticky bottom-0 z-10 -mx-4 flex items-center justify-end gap-3 border-t px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border">
+                        {Object.keys(errors).length > 0 && <span className="text-destructive mr-auto text-sm">Revisa los campos marcados.</span>}
                         <Button asChild variant="ghost">
                             <Link href={route('platform.clubs.index')}>Cancelar</Link>
                         </Button>
@@ -442,11 +498,25 @@ export default function ClubFormPage({ club, statuses, payments = [], staff = []
     );
 }
 
-function Section({ icon: Icon, title, description, badge, muted, children }: { icon: LucideIcon; title: string; description?: string; badge?: string; muted?: boolean; children: React.ReactNode }) {
+function Section({
+    icon: Icon,
+    title,
+    description,
+    badge,
+    muted,
+    children,
+}: {
+    icon: LucideIcon;
+    title: string;
+    description?: string;
+    badge?: string;
+    muted?: boolean;
+    children: React.ReactNode;
+}) {
     return (
-        <section className={cn('rounded-2xl border bg-card p-5 shadow-xs sm:p-6', muted && 'bg-muted/30 shadow-none')}>
+        <section className={cn('bg-card rounded-2xl border p-5 shadow-xs sm:p-6', muted && 'bg-muted/30 shadow-none')}>
             <div className="mb-5 flex items-start gap-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <span className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-xl">
                     <Icon className="size-4" />
                 </span>
                 <div className="min-w-0 flex-1">
@@ -454,7 +524,7 @@ function Section({ icon: Icon, title, description, badge, muted, children }: { i
                         {title}
                         {badge && <EnumBadge tone="ball">{badge}</EnumBadge>}
                     </h2>
-                    {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
+                    {description && <p className="text-muted-foreground mt-0.5 text-sm">{description}</p>}
                 </div>
             </div>
             {children}
@@ -464,13 +534,16 @@ function Section({ icon: Icon, title, description, badge, muted, children }: { i
 
 function Segmented({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
     return (
-        <div className="grid h-10 auto-cols-fr grid-flow-col gap-1 rounded-md bg-muted p-1">
+        <div className="bg-muted grid h-10 auto-cols-fr grid-flow-col gap-1 rounded-md p-1">
             {options.map((o) => (
                 <button
                     key={o.value}
                     type="button"
                     onClick={() => onChange(o.value)}
-                    className={cn('rounded text-sm font-semibold transition-colors', value === o.value ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')}
+                    className={cn(
+                        'rounded text-sm font-semibold transition-colors',
+                        value === o.value ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground',
+                    )}
                 >
                     {o.label}
                 </button>
@@ -508,15 +581,15 @@ function SubscriptionPanel({ club, payments }: { club: ClubRecord; payments: Sub
     };
 
     return (
-        <section className="overflow-hidden rounded-2xl border bg-card shadow-xs">
+        <section className="bg-card overflow-hidden rounded-2xl border shadow-xs">
             <div className={cn('p-5', overdue ? 'bg-rose-500/10' : paidUntil ? 'bg-emerald-500/10' : 'bg-muted/60')}>
-                <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                <div className="text-muted-foreground flex items-center gap-2 text-xs font-semibold tracking-wide uppercase">
                     <CreditCard className="size-3.5" /> Suscripción
                 </div>
-                <div className={cn('mt-1 font-display text-xl font-bold', overdue && 'text-rose-700 dark:text-rose-300')}>
+                <div className={cn('font-display mt-1 text-xl font-bold', overdue && 'text-rose-700 dark:text-rose-300')}>
                     {paidUntil ? (overdue ? `Vencida el ${longDate(paidUntil)}` : `Pagada hasta el ${longDate(paidUntil)}`) : 'Sin pagos registrados'}
                 </div>
-                <div className="mt-0.5 text-sm text-muted-foreground">
+                <div className="text-muted-foreground mt-0.5 text-sm">
                     {club.plan_price ? `${clp(club.plan_price)} ${club.billing_cycle === 'annual' ? 'al año' : 'al mes'}` : 'Sin precio definido'}
                 </div>
             </div>
@@ -549,10 +622,15 @@ function SubscriptionPanel({ club, payments }: { club: ClubRecord; payments: Sub
                     </NativeSelect>
                 </Field>
                 <Field error={errors.notes}>
-                    <Input value={data.notes} onChange={(e) => setData('notes', e.target.value)} placeholder="Nota (opcional): n.º de transferencia, etc." />
+                    <Input
+                        value={data.notes}
+                        onChange={(e) => setData('notes', e.target.value)}
+                        placeholder="Nota (opcional): n.º de transferencia, etc."
+                    />
                 </Field>
-                <div className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
-                    Cubre del <strong className="text-foreground">{longDate(period.start)}</strong> al <strong className="text-foreground">{longDate(period.end)}</strong> y deja el club activo.
+                <div className="bg-muted text-muted-foreground rounded-lg px-3 py-2 text-xs">
+                    Cubre del <strong className="text-foreground">{longDate(period.start)}</strong> al{' '}
+                    <strong className="text-foreground">{longDate(period.end)}</strong> y deja el club activo.
                 </div>
                 <Button type="submit" disabled={processing || !data.amount}>
                     {processing && <LoaderCircle className="animate-spin" />}
@@ -570,7 +648,7 @@ function SubscriptionPanel({ club, payments }: { club: ClubRecord; payments: Sub
                                     <div className="font-medium">
                                         {longDate(p.period_start)} – {longDate(p.period_end)}
                                     </div>
-                                    <div className="truncate text-xs text-muted-foreground">
+                                    <div className="text-muted-foreground truncate text-xs">
                                         {methods[p.method] ?? p.method} · pagado el {longDate(p.paid_on)}
                                         {p.notes && ` · ${p.notes}`}
                                     </div>
@@ -602,10 +680,10 @@ function StaffPanel({ club, staff }: { club: ClubRecord; staff: StaffRow[] }) {
     };
 
     return (
-        <section className="rounded-2xl border bg-card p-5 shadow-xs">
+        <section className="bg-card rounded-2xl border p-5 shadow-xs">
             <div className="mb-3 flex items-center justify-between">
                 <h3 className="flex items-center gap-2 text-sm font-bold">
-                    <ShieldCheck className="size-4 text-primary" /> Administradores
+                    <ShieldCheck className="text-primary size-4" /> Administradores
                 </h3>
                 {!open && (
                     <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
@@ -614,17 +692,17 @@ function StaffPanel({ club, staff }: { club: ClubRecord; staff: StaffRow[] }) {
                 )}
             </div>
             {staff.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Este club no tiene administradores.</p>
+                <p className="text-muted-foreground text-sm">Este club no tiene administradores.</p>
             ) : (
                 <ul className="space-y-3">
                     {staff.map((u) => (
                         <li key={u.id} className="flex items-center gap-3">
-                            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-court text-xs font-bold text-white">
+                            <span className="bg-court flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white">
                                 {initials(u.name)}
                             </span>
                             <div className="min-w-0 flex-1">
                                 <div className="truncate text-sm font-semibold">{u.name}</div>
-                                <div className="truncate text-xs text-muted-foreground">{u.email}</div>
+                                <div className="text-muted-foreground truncate text-xs">{u.email}</div>
                             </div>
                             <div className="flex gap-1">
                                 {u.roles
@@ -641,7 +719,7 @@ function StaffPanel({ club, staff }: { club: ClubRecord; staff: StaffRow[] }) {
             )}
 
             {open && (
-                <form onSubmit={submit} className="mt-4 grid gap-3 rounded-xl border bg-muted/40 p-4">
+                <form onSubmit={submit} className="bg-muted/40 mt-4 grid gap-3 rounded-xl border p-4">
                     <Field label="Nombre" error={errors.name}>
                         <Input value={data.name} onChange={(e) => setData('name', e.target.value)} required />
                     </Field>

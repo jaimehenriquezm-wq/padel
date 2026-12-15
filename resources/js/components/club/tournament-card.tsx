@@ -2,9 +2,13 @@ import { EnumBadge, LiveBadge } from '@/components/padel/enum-badge';
 import { cn } from '@/lib/utils';
 import type { Tournament } from '@/types';
 import { Link } from '@inertiajs/react';
-import { ArrowRight, CalendarDays, Medal, Trophy } from 'lucide-react';
+import { ArrowRight, CalendarDays, MapPin, Medal, Trophy } from 'lucide-react';
 
-export type TournamentCardData = Tournament & { categories: (string | { name: string; format: string })[] };
+export type TournamentCardData = Tournament & {
+    categories: (string | { name: string; format: string })[];
+    /** Torneo que este club organiza en un club externo: se abre en la página de ese club. */
+    external?: { url: string; venue: string } | null;
+};
 
 /** Tarjeta de torneo para la portada y el listado. */
 export function TournamentCard({ tournament: t, className }: { tournament: TournamentCardData; className?: string }) {
@@ -12,14 +16,23 @@ export function TournamentCard({ tournament: t, className }: { tournament: Tourn
     const finished = t.status.value === 'finished';
     const cats = t.categories.map((c) => (typeof c === 'string' ? c : c.name));
 
+    const cardClass = cn(
+        'group bg-card flex flex-col overflow-hidden rounded-2xl border shadow-xs transition hover:-translate-y-0.5 hover:shadow-lg',
+        className,
+    );
+    const Wrapper = ({ children }: { children: React.ReactNode }) =>
+        t.external ? (
+            <a href={t.external.url} className={cardClass}>
+                {children}
+            </a>
+        ) : (
+            <Link href={route('club.tournaments.show', { tournament: t.slug })} className={cardClass}>
+                {children}
+            </Link>
+        );
+
     return (
-        <Link
-            href={route('club.tournaments.show', { tournament: t.slug })}
-            className={cn(
-                'group bg-card flex flex-col overflow-hidden rounded-2xl border shadow-xs transition hover:-translate-y-0.5 hover:shadow-lg',
-                className,
-            )}
-        >
+        <Wrapper>
             <div className="bg-court-pattern relative h-32 overflow-hidden">
                 {t.cover && (
                     <img src={t.cover} alt="" className="absolute inset-0 size-full object-cover opacity-60 transition group-hover:scale-105" />
@@ -44,6 +57,11 @@ export function TournamentCard({ tournament: t, className }: { tournament: Tourn
                 <div className="text-muted-foreground mt-1.5 flex items-center gap-1.5 text-sm">
                     <CalendarDays className="size-4" /> {t.date_range}
                 </div>
+                {t.external && (
+                    <div className="text-muted-foreground mt-1 flex items-center gap-1.5 text-sm">
+                        <MapPin className="size-4" /> En {t.external.venue}
+                    </div>
+                )}
                 {cats.length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-1.5">
                         {cats.slice(0, 6).map((c, i) => (
@@ -59,6 +77,6 @@ export function TournamentCard({ tournament: t, className }: { tournament: Tourn
                     <ArrowRight className="size-4 transition group-hover:translate-x-0.5" />
                 </div>
             </div>
-        </Link>
+        </Wrapper>
     );
 }

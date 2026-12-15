@@ -6,6 +6,7 @@ use App\Enums\CategoryFormat;
 use App\Enums\CategoryGender;
 use App\Enums\MatchStage;
 use App\Enums\PaymentMethod;
+use App\Enums\Role;
 use App\Enums\TournamentStatus;
 use App\Enums\TournamentType;
 use App\Http\Controllers\Controller;
@@ -17,6 +18,7 @@ use App\Models\TournamentMatch;
 use App\Models\TournamentRegistration;
 use App\Models\User;
 use App\Notifications\RegistrationNotification;
+use App\Services\ClubSetupService;
 use App\Services\PaymentService;
 use App\Services\RankingService;
 use App\Services\Tournament\DrawService;
@@ -167,6 +169,13 @@ class TournamentController extends Controller
         if (! empty($data['pay_amount']) && ! empty($data['pay_method'])) {
             $payments->register($reg, (int) $data['pay_amount'], $data['pay_method'], $request->user());
         }
+        // Quien se inscribe queda como jugador del club (p. ej. un jugador del club organizador en un club externo).
+        $club = $category->club;
+        foreach (array_filter([$reg->player1, $reg->player2]) as $p) {
+            if (! $p->membershipIn($club)) {
+                app(ClubSetupService::class)->addMember($club, $p, [Role::Player->value]);
+            }
+        }
         foreach (array_filter([$reg->player1, $reg->player2]) as $p) {
             if ($p->email) {
                 rescue(fn () => $p->notify(new RegistrationNotification($reg)), report: true);
@@ -291,6 +300,7 @@ class TournamentController extends Controller
             'prizes' => ['nullable', 'string', 'max:2000'],
             'rules' => ['nullable', 'string', 'max:5000'],
         ]);
+
         return $data;
     }
 

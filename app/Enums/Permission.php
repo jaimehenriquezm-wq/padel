@@ -143,12 +143,15 @@ enum Permission: string
     }
 
     /** Catálogo agrupado para la pantalla de perfiles. */
-    public static function catalog(): array
+    public static function catalog(?array $only = null): array
     {
         $groups = [];
         foreach (self::cases() as $p) {
+            if ($only !== null && ! in_array($p->value, $only, true)) {
+                continue;
+            }
             $groups[$p->group()][] = ['value' => $p->value, 'label' => $p->getLabel(), 'sensitive' => $p->sensitive(),
-                'requires' => array_map(fn (self $r) => $r->value, $p->requires())];
+                'requires' => array_values(array_filter(array_map(fn (self $r) => $r->value, $p->requires()), fn ($r) => $only === null || in_array($r, $only, true)))];
         }
 
         return array_map(fn ($name, $items) => ['group' => $name, 'permissions' => $items], array_keys($groups), $groups);

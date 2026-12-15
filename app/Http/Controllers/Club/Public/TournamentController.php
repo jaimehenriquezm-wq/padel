@@ -19,15 +19,24 @@ use Inertia\Inertia;
 /** Vista pública de torneos: cuadros, llaves, tablas, programación y resultados en vivo. */
 class TournamentController extends Controller
 {
-    public function index()
+    public function index(CurrentClub $current)
     {
         $all = Tournament::public()->with('categories')->orderByDesc('starts_on')->get();
+        // Campeonatos que este club organiza en clubes externos (inscripciones abiertas o en juego).
+        $partners = $current->get()->partnerClubs()->get()->keyBy('id');
+        $elsewhere = $partners->isEmpty() ? collect() : Tournament::withoutGlobalScopes()->public()->with(['categories' => fn ($q) => $q->withoutGlobalScopes()])
+            ->whereIn('club_id', $partners->keys())->whereIn('status', ['registration', 'in_progress'])->orderBy('starts_on')->get()
+            ->map(fn ($t) => $this->card($t) + ['external' => [
+                'url' => route('club.tournaments.show', ['club' => $partners[$t->club_id]->slug, 'tournament' => $t->slug]),
+                'venue' => $partners[$t->club_id]->name,
+            ]]);
 
         return Inertia::render('club/tournaments/index', [
             'groups' => [
                 'live' => $all->where('status.value', 'in_progress')->values()->map(fn ($t) => $this->card($t)),
                 'upcoming' => $all->where('status.value', 'registration')->sortBy('starts_on')->values()->map(fn ($t) => $this->card($t)),
                 'finished' => $all->where('status.value', 'finished')->values()->map(fn ($t) => $this->card($t)),
+                'elsewhere' => $elsewhere->values(),
             ],
         ]);
     }

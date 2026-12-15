@@ -30,7 +30,7 @@ class ProfileController extends Controller
                 'members' => $memberships->filter(fn ($m) => in_array($p->key, $m->roles ?? [], true))
                     ->map(fn ($m) => ['id' => $m->user_id, 'name' => $m->user?->name])->values(),
             ]),
-            'catalog' => Permission::catalog(),
+            'catalog' => Permission::catalog($club->edition->permissions()),
             'mine' => $request->user()->permissionsIn($club),
         ]);
     }

@@ -34,6 +34,7 @@ import {
     ChevronsUpDown,
     ExternalLink,
     GraduationCap,
+    Handshake,
     History,
     KeyRound,
     LayoutDashboard,
@@ -48,7 +49,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
-/** `can`: basta uno de estos permisos para ver el ítem (vacío = todo el personal). */
+/** `can`: basta uno de estos permisos para ver el ítem (vacío = todo el personal; «@partner» = puede dar de alta clubes externos). */
 type Item = { title: string; route: string; icon: LucideIcon; can: string[] };
 
 const groups: { title: string; items: Item[] }[] = [
@@ -80,6 +81,7 @@ const groups: { title: string; items: Item[] }[] = [
             { title: 'Datos del club', route: 'admin.club.edit', icon: Building2, can: ['club.settings'] },
             { title: 'Perfiles y permisos', route: 'admin.profiles.index', icon: KeyRound, can: ['profiles.manage'] },
             { title: 'Auditoría', route: 'admin.audit', icon: History, can: ['audit.view'] },
+            { title: 'Clubes externos', route: 'admin.partner-clubs.index', icon: Handshake, can: ['@partner'] },
         ],
     },
 ];
@@ -141,7 +143,9 @@ export default function AdminLayout({ title, children, wide = false }: { title: 
                 </SidebarHeader>
                 <SidebarContent>
                     {groups.map((g) => {
-                        const items = g.items.filter((i) => i.can.length === 0 || can(...i.can));
+                        const items = g.items.filter(
+                            (i) => i.can.length === 0 || i.can.some((x) => (x === '@partner' ? !!club?.can_partner : can(x))),
+                        );
                         if (!items.length) return null;
                         return (
                             <SidebarGroup key={g.title}>
@@ -159,7 +163,9 @@ export default function AdminLayout({ title, children, wide = false }: { title: 
                                         >
                                             <Link href={route(i.route)} prefetch>
                                                 <i.icon />
-                                                <span>{i.title}</span>
+                                                <span>
+                                                    {i.route === 'admin.courts.index' && club?.edition === 'tournaments' ? 'Canchas' : i.title}
+                                                </span>
                                             </Link>
                                         </SidebarMenuButton>
                                     ))}
@@ -226,7 +232,9 @@ function ClubSwitcher() {
             <ClubLogo name={club.name} logo={club.logo} color={club.color} className="size-8 rounded-lg" />
             <span className="grid flex-1 text-left leading-tight">
                 <span className="font-display truncate font-bold text-white">{club.name}</span>
-                <span className="text-sidebar-foreground/70 truncate text-[11px]">Panel del club</span>
+                <span className="text-sidebar-foreground/70 truncate text-[11px]">
+                    {club.edition === 'tournaments' ? (club.organizer ? `Torneos con ${club.organizer.name}` : 'Solo torneos') : 'Panel del club'}
+                </span>
             </span>
             {others.length > 0 && <ChevronsUpDown className="ml-auto size-4" />}
         </SidebarMenuButton>

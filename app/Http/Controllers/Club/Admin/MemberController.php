@@ -65,7 +65,9 @@ class MemberController extends Controller
     public function search(Request $request)
     {
         $s = trim((string) $request->query('q'));
-        $users = User::query()->whereHas('memberships', fn ($m) => $m->where('club_id', $this->current->id()))
+        // Un club externo también encuentra a los jugadores del club que organiza sus campeonatos.
+        $clubIds = array_filter([$this->current->id(), $this->current->get()->organizer_club_id]);
+        $users = User::query()->whereHas('memberships', fn ($m) => $m->whereIn('club_id', $clubIds))
             ->when($s, fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', "%$s%")->orWhere('phone', 'like', "%$s%")
                 ->orWhere('rut', 'like', "%$s%")->orWhere('email', 'like', "%$s%")))
             ->orderBy('name')->limit(12)->get();

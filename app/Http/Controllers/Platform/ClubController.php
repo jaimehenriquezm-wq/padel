@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Platform;
 
+use App\Enums\ClubEdition;
 use App\Enums\ClubStatus;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
@@ -22,6 +23,7 @@ class ClubController extends Controller
         $clubs = Club::withCount(['courts', 'memberships'])->orderBy('name')->get()->map(fn (Club $c) => [
             'id' => $c->id, 'name' => $c->name, 'slug' => $c->slug, 'city' => $c->city, 'logo' => $c->logoUrl(), 'color' => $c->primary_color,
             'status' => $c->status->value, 'status_label' => $c->status->getLabel(),
+            'edition' => $c->edition->value, 'edition_label' => $c->edition->getLabel(),
             'billing_cycle' => $c->billing_cycle, 'plan_price' => $c->plan_price,
             'paid_until' => $c->paid_until?->format('Y-m-d'),
             'overdue' => $c->paid_until && $c->paid_until->isPast(),
@@ -44,7 +46,7 @@ class ClubController extends Controller
 
     public function create()
     {
-        return Inertia::render('platform/clubs/form', ['club' => null, 'statuses' => ClubStatus::options()]);
+        return Inertia::render('platform/clubs/form', ['club' => null, 'statuses' => ClubStatus::options(), 'editions' => ClubEdition::optionsWithDescription()]);
     }
 
     public function store(Request $request, ClubSetupService $setup)
@@ -70,6 +72,7 @@ class ClubController extends Controller
         return Inertia::render('platform/clubs/form', [
             'club' => $club->makeVisible([])->toArray() + ['logo_url' => $club->logoUrl(), 'has_flow' => filled($club->flow_api_key)],
             'statuses' => ClubStatus::options(),
+            'editions' => ClubEdition::optionsWithDescription(),
             'payments' => $club->subscriptionPayments()->latest('paid_on')->get(),
             'staff' => $club->members()->get()->filter(fn ($u) => array_intersect($u->pivot->roles ?? [], ['dueno', 'admin']))
                 ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'roles' => $u->pivot->roles])->values(),
@@ -143,6 +146,7 @@ class ClubController extends Controller
             'region' => ['nullable', 'string', 'max:120'],
             'maps_url' => ['nullable', 'string', 'max:500'],
             'status' => ['required', Rule::enum(ClubStatus::class)],
+            'edition' => ['nullable', Rule::enum(ClubEdition::class)],
             'plan' => ['nullable', 'string', 'max:60'],
             'billing_cycle' => ['required', Rule::in(['monthly', 'annual'])],
             'plan_price' => ['nullable', 'integer', 'min:0'],
@@ -150,6 +154,9 @@ class ClubController extends Controller
             'billing_notes' => ['nullable', 'string', 'max:2000'],
         ]);
         $data['plan_price'] = (int) ($data['plan_price'] ?? 0);
+        if (empty($data['edition'])) {
+            unset($data['edition']); // al crear queda «Completo»; al editar no cambia
+        }
 
         return $data;
     }

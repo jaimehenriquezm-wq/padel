@@ -4,15 +4,15 @@ import { LiveBadge } from '@/components/padel/enum-badge';
 import ClubLayout from '@/layouts/club-layout';
 import type { SharedData } from '@/types';
 import { usePage } from '@inertiajs/react';
-import { CalendarClock, Medal, Trophy } from 'lucide-react';
+import { CalendarClock, MapPin, Medal, Trophy } from 'lucide-react';
 
 interface Props {
-    groups: { live: TournamentCardData[]; upcoming: TournamentCardData[]; finished: TournamentCardData[] };
+    groups: { live: TournamentCardData[]; upcoming: TournamentCardData[]; finished: TournamentCardData[]; elsewhere: TournamentCardData[] };
 }
 
 export default function TournamentsIndex({ groups }: Props) {
     const { club } = usePage<SharedData>().props;
-    const empty = !groups.live.length && !groups.upcoming.length && !groups.finished.length;
+    const empty = !groups.live.length && !groups.upcoming.length && !groups.finished.length && !groups.elsewhere.length;
 
     const hero = (
         <section className="bg-court-pattern text-white">
@@ -45,6 +45,13 @@ export default function TournamentsIndex({ groups }: Props) {
             {groups.upcoming.length > 0 && (
                 <Section title="Próximos" icon={<CalendarClock className="text-club size-5" />}>
                     {groups.upcoming.map((t) => (
+                        <TournamentCard key={t.id} tournament={t} />
+                    ))}
+                </Section>
+            )}
+            {groups.elsewhere.length > 0 && (
+                <Section title="En otros clubes" icon={<MapPin className="text-club size-5" />}>
+                    {groups.elsewhere.map((t) => (
                         <TournamentCard key={t.id} tournament={t} />
                     ))}
                 </Section>

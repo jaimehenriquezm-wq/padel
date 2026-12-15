@@ -13,8 +13,8 @@ import { Textarea } from '@/components/ui/textarea';
 import AdminLayout from '@/layouts/admin-layout';
 import { clp, clpShort, toMinutes } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { Court } from '@/types';
-import { useForm } from '@inertiajs/react';
+import type { Court, SharedData } from '@/types';
+import { useForm, usePage } from '@inertiajs/react';
 import {
     CalendarClock,
     CalendarOff,
@@ -92,12 +92,23 @@ export default function CourtsIndex({ courts, rates, hours, special_days, status
         () => (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null) ?? 'canchas',
     );
 
-    return (
-        <AdminLayout title="Canchas y tarifas">
-            <PageHeader eyebrow="Club" title="Canchas y tarifas" description="Configura tus canchas, cuánto cobras y cuándo abre el club." />
+    // Un club «Solo torneos» solo necesita sus canchas, para programar los partidos.
+    const tournamentsOnly = usePage<SharedData>().props.club?.edition === 'tournaments';
 
-            <Tabs value={tab} onValueChange={setTab} className="mt-6">
-                <TabsList>
+    return (
+        <AdminLayout title={tournamentsOnly ? 'Canchas' : 'Canchas y tarifas'}>
+            <PageHeader
+                eyebrow="Club"
+                title={tournamentsOnly ? 'Canchas' : 'Canchas y tarifas'}
+                description={
+                    tournamentsOnly
+                        ? 'Las canchas donde se programan los partidos de los torneos.'
+                        : 'Configura tus canchas, cuánto cobras y cuándo abre el club.'
+                }
+            />
+
+            <Tabs value={tournamentsOnly ? 'canchas' : tab} onValueChange={setTab} className="mt-6">
+                <TabsList className={tournamentsOnly ? 'hidden' : undefined}>
                     <TabsTrigger value="canchas">
                         <SquareStack /> Canchas
                     </TabsTrigger>

@@ -7,7 +7,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import AdminLayout from '@/layouts/admin-layout';
 import { cn } from '@/lib/utils';
-import { useForm } from '@inertiajs/react';
+import type { SharedData } from '@/types';
+import { useForm, usePage } from '@inertiajs/react';
 import { Building2, CalendarCheck, Check, Copy, ExternalLink, ImagePlus, MapPin, Medal, Palette, Phone, Save, ScrollText } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -170,6 +171,7 @@ export default function ClubEdit({ form: initial, logo, cover, settings, ranking
     };
 
     const err = form.errors as Record<string, string | undefined>;
+    const club_edition = usePage<SharedData>().props.club?.edition;
 
     return (
         <AdminLayout title="Datos del club">
@@ -361,45 +363,47 @@ export default function ClubEdit({ form: initial, logo, cover, settings, ranking
                     </Card>
                 </div>
 
-                {/* Políticas */}
-                <Card icon={CalendarCheck} title="Políticas de reserva" className="mt-6">
-                    <div className="grid gap-6 lg:grid-cols-3">
-                        {(Object.keys(GROUP_TITLES) as (keyof typeof GROUP_TITLES)[]).map((g) => (
-                            <div key={g}>
-                                <div className="text-muted-foreground mb-3 text-xs font-bold tracking-wider uppercase">{GROUP_TITLES[g]}</div>
-                                <div className="space-y-4">
-                                    {Object.keys(form.data.settings)
-                                        .filter((k) => (SETTING_INFO[k]?.group ?? 'otros') === g)
-                                        .map((k) => {
-                                            const info = SETTING_INFO[k] ?? { label: k, help: '', unit: '' };
-                                            return (
-                                                <Field key={k} label={info.label} hint={info.help} error={err[`settings.${k}`]}>
-                                                    <div className="relative">
-                                                        <Input
-                                                            type="number"
-                                                            min={0}
-                                                            max={1000}
-                                                            value={form.data.settings[k]}
-                                                            onChange={(e) =>
-                                                                form.setData('settings', {
-                                                                    ...form.data.settings,
-                                                                    [k]: e.target.value === '' ? 0 : Number(e.target.value),
-                                                                })
-                                                            }
-                                                            className="pr-20"
-                                                        />
-                                                        <span className="text-muted-foreground absolute top-1/2 right-3 -translate-y-1/2 text-sm">
-                                                            {info.unit}
-                                                        </span>
-                                                    </div>
-                                                </Field>
-                                            );
-                                        })}
+                {/* Políticas (un club «Solo torneos» no tiene reservas) */}
+                {club_edition !== 'tournaments' && (
+                    <Card icon={CalendarCheck} title="Políticas de reserva" className="mt-6">
+                        <div className="grid gap-6 lg:grid-cols-3">
+                            {(Object.keys(GROUP_TITLES) as (keyof typeof GROUP_TITLES)[]).map((g) => (
+                                <div key={g}>
+                                    <div className="text-muted-foreground mb-3 text-xs font-bold tracking-wider uppercase">{GROUP_TITLES[g]}</div>
+                                    <div className="space-y-4">
+                                        {Object.keys(form.data.settings)
+                                            .filter((k) => (SETTING_INFO[k]?.group ?? 'otros') === g)
+                                            .map((k) => {
+                                                const info = SETTING_INFO[k] ?? { label: k, help: '', unit: '' };
+                                                return (
+                                                    <Field key={k} label={info.label} hint={info.help} error={err[`settings.${k}`]}>
+                                                        <div className="relative">
+                                                            <Input
+                                                                type="number"
+                                                                min={0}
+                                                                max={1000}
+                                                                value={form.data.settings[k]}
+                                                                onChange={(e) =>
+                                                                    form.setData('settings', {
+                                                                        ...form.data.settings,
+                                                                        [k]: e.target.value === '' ? 0 : Number(e.target.value),
+                                                                    })
+                                                                }
+                                                                className="pr-20"
+                                                            />
+                                                            <span className="text-muted-foreground absolute top-1/2 right-3 -translate-y-1/2 text-sm">
+                                                                {info.unit}
+                                                            </span>
+                                                        </div>
+                                                    </Field>
+                                                );
+                                            })}
+                                    </div>
                                 </div>
-                            </div>
-                        ))}
-                    </div>
-                </Card>
+                            ))}
+                        </div>
+                    </Card>
+                )}
 
                 {/* Ranking */}
                 <Card icon={Medal} title="Puntos del ranking" className="mt-6">

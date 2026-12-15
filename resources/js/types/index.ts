@@ -60,6 +60,12 @@ export interface ClubInfo {
     commune: string | null;
     maps_url: string | null;
     online_booking: boolean;
+    /** Modalidad: «full» (todo Padelea) o «tournaments» (solo campeonatos). */
+    edition: 'full' | 'tournaments';
+    /** Club Padelea que organiza los campeonatos de este club externo. */
+    organizer: { name: string; slug: string } | null;
+    /** La persona puede dar de alta clubes externos desde este club. */
+    can_partner: boolean;
 }
 
 export interface SharedData {
