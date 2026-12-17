@@ -20,6 +20,7 @@ use App\Models\TournamentMatch;
 use App\Models\TournamentRegistration;
 use App\Models\User;
 use App\Notifications\RegistrationNotification;
+use App\Notifications\TournamentMatchesNotification;
 use App\Services\ClubSetupService;
 use App\Services\PaymentService;
 use App\Services\RankingService;
@@ -30,6 +31,8 @@ use App\Services\Tournament\RegistrationService;
 use App\Services\Tournament\SchedulingService;
 use App\Services\Tournament\StandingsService;
 use App\Services\Tournament\SuggestionService;
+use App\Services\Tournament\TournamentAdminService;
+use App\Services\Tournament\TournamentNotifier;
 use App\Support\CurrentClub;
 use App\Support\Present;
 use Illuminate\Http\Request;
@@ -177,9 +180,14 @@ class TournamentController extends Controller
             'days.*.from.date_format' => 'Indica la hora de inicio de cada jornada.',
             'days.*.to.date_format' => 'Indica la hora de término de cada jornada.',
         ]);
+        $pending = TournamentMatch::withoutGlobalScopes()->whereIn('tournament_category_id', $tournament->categories()->pluck('id'))
+            ->whereNull('scheduled_at')->pluck('id');
         $r = $scheduler->plan($tournament, $data);
+        // Cada jugador con un partido recién programado recibe un correo con sus horarios.
+        $sent = app(TournamentNotifier::class)->notify($tournament,
+            TournamentMatch::withoutGlobalScopes()->whereIn('id', $pending)->whereNotNull('scheduled_at')->get(), TournamentMatchesNotification::SCHEDULE);
 
-        $msg = "Se programaron {$r['scheduled']} partidos.";
+        $msg = "Se programaron {$r['scheduled']} partidos.".($sent ? " Se avisó por correo a {$sent} jugadores." : '');
         if ($r['unscheduled']) {
             $msg .= " Quedaron {$r['unscheduled']} sin horario: revisa las sugerencias en «Partidos sin horario».";
         }
@@ -215,10 +223,13 @@ class TournamentController extends Controller
         if ($data['kind'] === 'swap') {
             $other = TournamentMatch::findOrFail($data['other_match_id']);
             $scheduler->swap($match, $other, (int) $data['other_court_id'], $data['other_scheduled_at']);
+            $this->notifyMatches([$match, $other], TournamentMatchesNotification::CHANGE);
 
             return back()->with('success', 'Listo: se intercambiaron los horarios.');
         }
+        $wasScheduled = (bool) $match->scheduled_at;
         $scheduler->assign($match, (int) $data['court_id'], $data['scheduled_at'], $data['minutes'] ?? null, (bool) ($data['force'] ?? false));
+        $this->notifyMatches([$match], $wasScheduled ? TournamentMatchesNotification::CHANGE : TournamentMatchesNotification::SCHEDULE);
 
         return back()->with('success', 'Partido programado.');
     }
@@ -338,8 +349,9 @@ class TournamentController extends Controller
             'court_ids.*' => ['integer', Rule::exists('courts', 'id')->where('club_id', $category->club_id)],
         ]);
         $draws->generate($category, $request->user(), $request->integer('courts') ?: null, $data['court_ids'] ?? []);
+        $sent = app(TournamentNotifier::class)->notify($category->tournament, app(TournamentNotifier::class)->categoryMatches($category->id), TournamentMatchesNotification::DRAW);
 
-        return back()->with('success', 'Sorteo realizado y cuadro publicado.');
+        return back()->with('success', 'Sorteo realizado y cuadro publicado.'.($sent ? " Se avisó por correo a {$sent} jugadores." : ''));
     }
 
     public function resetDraw(Request $request, TournamentCategory $category, DrawService $draws)
@@ -352,8 +364,11 @@ class TournamentController extends Controller
     public function knockout(Request $request, TournamentCategory $category, DrawService $draws)
     {
         $draws->generateKnockoutFromGroups($category, $request->user());
+        $sent = app(TournamentNotifier::class)->notify($category->tournament,
+            app(TournamentNotifier::class)->categoryMatches($category->id, ['knockout', 'consolation'])->filter(fn ($m) => $m->playerIds(1) && $m->playerIds(2)),
+            TournamentMatchesNotification::NEXT);
 
-        return back()->with('success', 'Llave final generada con los clasificados.');
+        return back()->with('success', 'Llave final generada con los clasificados.'.($sent ? " Se avisó por correo a {$sent} jugadores." : ''));
     }
 
     public function nextRound(Request $request, TournamentCategory $category, DrawService $draws)
@@ -458,6 +473,10 @@ class TournamentController extends Controller
             'notes' => ['nullable', 'string', 'max:255'],
         ]);
         $results->record($match, $data['sets'] ?? [], $data['status'], $data['winner'] ?? null, $data['notes'] ?? null);
+        // En la llave: si ya se sabe el rival del próximo partido, se avisa a las dos parejas.
+        $next = TournamentMatch::withoutGlobalScopes()->whereIn('id', array_filter([$match->next_match_id, $match->loser_next_match_id]))->get()
+            ->filter(fn (TournamentMatch $m) => ! $m->isDone() && $m->playerIds(1) && $m->playerIds(2));
+        $this->notifyMatches($next, TournamentMatchesNotification::NEXT);
 
         return back()->with('success', 'Resultado guardado.'.$this->refreshRanking($match));
     }
@@ -487,9 +506,53 @@ class TournamentController extends Controller
             return back()->with('success', 'Horario quitado.');
         }
         // force: «Lo acordé con la pareja» (programa aunque choque con su restricción horaria; queda en la auditoría).
+        $before = $match->scheduled_at?->format('Y-m-d H:i').'|'.$match->court_id;
+        $wasScheduled = (bool) $match->scheduled_at;
         $scheduler->assign($match, $data['court_id'], $data['scheduled_at'], $data['minutes'] ?? null, (bool) ($data['force'] ?? false));
+        $match->refresh();
+        if ($match->scheduled_at?->format('Y-m-d H:i').'|'.$match->court_id !== $before) {
+            $this->notifyMatches([$match], $wasScheduled ? TournamentMatchesNotification::CHANGE : TournamentMatchesNotification::SCHEDULE);
+        }
 
         return back()->with('success', 'Partido programado.');
+    }
+
+    /** Elimina el torneo con todo lo suyo (pide confirmación en la interfaz). */
+    public function destroy(Request $request, Tournament $tournament, TournamentAdminService $admin)
+    {
+        $name = $tournament->name;
+        $admin->delete($tournament, $request->user());
+
+        return redirect()->route('admin.tournaments.index')->with('success', "Torneo «{$name}» eliminado.");
+    }
+
+    /** Muestra u oculta el torneo en el sitio del club (los puntos de ranking no cambian). */
+    public function visibility(Request $request, Tournament $tournament)
+    {
+        $tournament->update(['is_public' => $request->boolean('is_public')]);
+
+        return back()->with('success', $tournament->is_public
+            ? 'El torneo vuelve a mostrarse en el sitio del club.'
+            : 'El torneo quedó oculto del sitio del club. Los puntos de ranking de los jugadores se mantienen.');
+    }
+
+    /** Copia en borrador con los mismos datos y categorías. */
+    public function duplicate(Request $request, Tournament $tournament, TournamentAdminService $admin)
+    {
+        $copy = $admin->duplicate($tournament, $request->user());
+
+        return redirect()->route('admin.tournaments.show', $copy)->with('success', 'Copia creada como borrador: ajusta nombre y fechas, y abre las inscripciones cuando esté lista.');
+    }
+
+    /** Avisa por correo a los jugadores de estos partidos (cambio de horario, próximo rival…). */
+    protected function notifyMatches(iterable $matches, string $kind): void
+    {
+        $list = collect($matches);
+        if ($list->isEmpty()) {
+            return;
+        }
+        $tournament = Tournament::withoutGlobalScopes()->find($list->first()->category->tournament_id);
+        app(TournamentNotifier::class)->notify($tournament, $list, $kind);
     }
 
     /** Si el torneo ya está finalizado, recalcula sus puntos de ranking tras corregir un resultado. */

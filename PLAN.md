@@ -174,3 +174,10 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Asistente de 5 pasos para crear torneos con vista previa en palabras de cómo se jugará.
 - [x] Inscripción en 4 pasos (categoría, pareja, horarios, confirmar) que no deja avanzar con una pareja no elegible.
 - [x] «Mis partidos»: próximo partido, rivales con perfil, mi grupo y resultados, en el torneo y en Mi cuenta.
+
+## Pedidos de Gustavo al probar (17/12/2026, tarde)
+- [x] Eliminar torneo con confirmación (borra categorías, inscripciones, partidos, horarios y canchas externas; pide reembolsar pagos antes).
+- [x] Un torneo finalizado no se elimina: se oculta del sitio («Ocultar del sitio» / «Mostrar en el sitio») y los puntos de ranking se mantienen.
+- [x] Duplicar torneo: copia en borrador con datos y categorías, sin inscripciones.
+- [x] Inscribir desde el panel a un jugador nuevo con nombre, correo, teléfono, categoría y género.
+- [x] Correos a los jugadores: inscripción (con pareja, forma de pago y enlace), cuadro sorteado (rivales), horarios programados, cambio de horario y próximo rival en la llave; todos con enlace al torneo.

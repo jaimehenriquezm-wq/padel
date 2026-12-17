@@ -151,6 +151,9 @@ $clubRoutes = function () {
         Route::middleware($can('tournaments.manage'))->group(function () {
             Route::post('torneos', [Admin\TournamentController::class, 'store'])->name('tournaments.store');
             Route::put('torneos/{tournament}', [Admin\TournamentController::class, 'update'])->name('tournaments.update');
+            Route::delete('torneos/{tournament}', [Admin\TournamentController::class, 'destroy'])->name('tournaments.destroy');
+            Route::post('torneos/{tournament}/duplicar', [Admin\TournamentController::class, 'duplicate'])->name('tournaments.duplicate');
+            Route::post('torneos/{tournament}/visibilidad', [Admin\TournamentController::class, 'visibility'])->name('tournaments.visibility');
             Route::post('torneos/{tournament}/cerrar', [Admin\TournamentController::class, 'close'])->name('tournaments.close');
             Route::post('torneos/{tournament}/recalcular', [Admin\TournamentController::class, 'recalculate'])->name('tournaments.recalculate');
             Route::post('torneos/{tournament}/programar', [Admin\TournamentController::class, 'schedule'])->name('tournaments.schedule');

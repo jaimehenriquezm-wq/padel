@@ -22,7 +22,10 @@ import {
     ArrowLeft,
     CalendarClock,
     CalendarDays,
+    Copy,
     ExternalLink,
+    Eye,
+    EyeOff,
     Flag,
     GitBranch,
     Layers,
@@ -158,6 +161,43 @@ export default function TournamentShow(props: ShowProps) {
                                     className="border border-white/20 bg-white/10 text-white hover:bg-white/20"
                                 >
                                     <RefreshCw /> Recalcular puntos
+                                </ConfirmAction>
+                            )}
+                            <ConfirmAction
+                                title="Duplicar torneo"
+                                description="Se crea una copia en borrador con los mismos datos y categorías, sin inscripciones ni partidos. Después ajustas nombre y fechas."
+                                href={route('admin.tournaments.duplicate', { tournament: t.slug })}
+                                confirmLabel="Crear copia"
+                                className="border border-white/20 bg-white/10 text-white hover:bg-white/20"
+                            >
+                                <Copy /> Duplicar
+                            </ConfirmAction>
+                            {t.status.value === 'finished' ? (
+                                <ConfirmAction
+                                    title={t.is_public ? 'Ocultar del sitio' : 'Mostrar en el sitio'}
+                                    description={
+                                        t.is_public
+                                            ? 'Un torneo finalizado no se elimina: sus resultados y puntos de ranking quedan en el historial de los jugadores. Al ocultarlo deja de aparecer en el sitio del club, pero los puntos se mantienen.'
+                                            : 'El torneo vuelve a aparecer en el sitio del club.'
+                                    }
+                                    href={route('admin.tournaments.visibility', { tournament: t.slug })}
+                                    data={{ is_public: !t.is_public }}
+                                    confirmLabel={t.is_public ? 'Ocultar' : 'Mostrar'}
+                                    className="border border-white/20 bg-white/10 text-white hover:bg-white/20"
+                                >
+                                    {t.is_public ? <EyeOff /> : <Eye />} {t.is_public ? 'Ocultar del sitio' : 'Mostrar en el sitio'}
+                                </ConfirmAction>
+                            ) : (
+                                <ConfirmAction
+                                    title={`¿Eliminar «${t.name}»?`}
+                                    description="Se borran sus categorías, inscripciones, cuadros, partidos, horarios y puntos de ranking. Esto no se puede deshacer. Si el torneo tiene pagos recibidos, primero hay que reembolsarlos."
+                                    href={route('admin.tournaments.destroy', { tournament: t.slug })}
+                                    method="delete"
+                                    destructive
+                                    confirmLabel="Sí, eliminar el torneo"
+                                    className="border border-white/20 bg-white/10 text-white hover:bg-rose-600"
+                                >
+                                    <Trash2 /> Eliminar
                                 </ConfirmAction>
                             )}
                         </div>

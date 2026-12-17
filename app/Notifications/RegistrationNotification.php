@@ -27,11 +27,23 @@ class RegistrationNotification extends Notification implements ShouldQueue
         $t = $category->tournament;
         $club = $t->club;
 
-        return (new MailMessage)->from(config('mail.from.address'), $club->name)
+        $partnerId = collect($r->playerIds())->first(fn ($id) => $id !== $notifiable->id);
+        $partner = $partnerId ? ($r->player1_id === $partnerId ? $r->player1 : $r->player2) : null;
+        $mail = (new MailMessage)->from(config('mail.from.address'), $club->name)
             ->subject("{$club->name}: inscripción en {$t->name}")
             ->greeting('Hola '.$notifiable->name.',')
-            ->line("Quedaste inscrito en {$t->name} · {$category->name} ({$t->dateRange()}).")
-            ->line('Estado: '.$r->status->getLabel().($r->balance() > 0 ? ' · saldo por pagar '.Money::clp($r->balance()) : ''))
-            ->line('Sigue el cuadro y los resultados en el sitio del club.');
+            ->line("Quedaste inscrito en **{$t->name}** · {$category->fullName()} ({$t->dateRange()}".($t->venue ? ", {$t->venue}" : '').').');
+        if ($partner) {
+            $mail->line("Tu pareja: {$partner->name}.");
+        } elseif ($r->looking_for_partner) {
+            $mail->line('Te inscribiste buscando pareja: el club te avisará cuando te asigne una.');
+        }
+        $mail->line('Estado: '.$r->status->getLabel().($r->balance() > 0 ? ' · por pagar '.Money::clp($r->balance()) : ''));
+        if ($r->balance() > 0 && $t->payment_info) {
+            $mail->line('Cómo pagar: '.$t->payment_info);
+        }
+
+        return $mail->line('Cuando se sortee tu categoría te enviaremos tus partidos: rivales, día, hora y cancha.')
+            ->action('Ver el torneo', route('club.tournaments.show', ['club' => $club->slug, 'tournament' => $t->slug]));
     }
 }

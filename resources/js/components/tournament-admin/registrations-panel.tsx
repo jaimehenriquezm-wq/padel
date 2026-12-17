@@ -13,6 +13,7 @@ import type { Option, Registration } from '@/types';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Banknote, Clock, Handshake, Loader2, LogOut, Undo2, UserPlus, Users } from 'lucide-react';
 import { useState } from 'react';
+import { postJson } from '../reservations/http';
 import { AvailabilityDialog } from './availability-dialog';
 import { ToggleRow } from './tournament-form-dialog';
 import { ACTIVE_REG, type AdminRegistration, type CategoryData, keep, type ShowProps } from './types';
@@ -306,7 +307,11 @@ function RegisterDialog({
     });
     const { data, setData, errors, processing } = form;
     const pairs = !category.is_individual;
-    const canCollect = useCan()('payments.collect');
+    const can = useCan();
+    const canCollect = can('payments.collect');
+    // Alta rápida de un jugador que todavía no está en el club (con correo y teléfono, para avisarle).
+    const canCreate = can('members.manage');
+    const [creating, setCreating] = useState<{ slot: 1 | 2; name: string } | null>(null);
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -342,8 +347,24 @@ function RegisterDialog({
                 </DialogHeader>
                 <form onSubmit={submit} className="grid gap-4">
                     <Field label={pairs ? 'Jugador 1' : 'Jugador'} error={errors.player1_id}>
-                        <PlayerSearch value={p1} onChange={setP1} exclude={p2 ? [p2.id] : []} />
+                        <PlayerSearch
+                            value={p1}
+                            onChange={setP1}
+                            exclude={p2 ? [p2.id] : []}
+                            onCreate={canCreate ? (name) => setCreating({ slot: 1, name }) : undefined}
+                        />
                     </Field>
+                    {creating?.slot === 1 && (
+                        <NewPlayerForm
+                            initialName={creating.name}
+                            gender={category.gender.value}
+                            onCancel={() => setCreating(null)}
+                            onCreated={(u) => {
+                                setP1(u);
+                                setCreating(null);
+                            }}
+                        />
+                    )}
                     {pairs && (
                         <>
                             <ToggleRow
@@ -354,8 +375,25 @@ function RegisterDialog({
                             />
                             {!data.looking_for_partner && (
                                 <Field label="Jugador 2" error={errors.player2_id}>
-                                    <PlayerSearch value={p2} onChange={setP2} exclude={p1 ? [p1.id] : []} placeholder="Buscar compañero…" />
+                                    <PlayerSearch
+                                        value={p2}
+                                        onChange={setP2}
+                                        exclude={p1 ? [p1.id] : []}
+                                        placeholder="Buscar compañero…"
+                                        onCreate={canCreate ? (name) => setCreating({ slot: 2, name }) : undefined}
+                                    />
                                 </Field>
+                            )}
+                            {!data.looking_for_partner && creating?.slot === 2 && (
+                                <NewPlayerForm
+                                    initialName={creating.name}
+                                    gender={category.gender.value}
+                                    onCancel={() => setCreating(null)}
+                                    onCreated={(u) => {
+                                        setP2(u);
+                                        setCreating(null);
+                                    }}
+                                />
                             )}
                         </>
                     )}
@@ -563,5 +601,93 @@ function PartnerForm({ reg, onClose }: { reg: AdminRegistration; onClose: () => 
                 </Button>
             </DialogFooter>
         </form>
+    );
+}
+
+/** Alta rápida de un jugador nuevo desde la inscripción: con su correo le llegan la inscripción, el cuadro y sus horarios. */
+function NewPlayerForm({
+    initialName,
+    gender,
+    onCreated,
+    onCancel,
+}: {
+    initialName: string;
+    gender: string;
+    onCreated: (u: FoundPlayer) => void;
+    onCancel: () => void;
+}) {
+    const [d, setD] = useState({
+        name: initialName,
+        email: '',
+        phone: '',
+        category: '',
+        gender: gender === 'male' || gender === 'female' ? gender : '',
+    });
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const set = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setD({ ...d, [k]: e.target.value });
+
+    const save = async () => {
+        setBusy(true);
+        setError(null);
+        try {
+            const u = await postJson<FoundPlayer>(route('admin.members.store'), {
+                ...Object.fromEntries(Object.entries(d).filter(([, v]) => v !== '')),
+                roles: ['jugador'],
+            });
+            onCreated(u);
+        } catch (e) {
+            setError((e as Error).message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <div className="bg-muted/30 grid gap-3 rounded-2xl border p-4">
+            <div>
+                <div className="text-sm font-bold">Jugador nuevo</div>
+                <p className="text-muted-foreground text-xs">
+                    Con su correo le llega la confirmación de la inscripción, el cuadro y los horarios de sus partidos.
+                </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Nombre y apellido">
+                    <Input value={d.name} onChange={set('name')} />
+                </Field>
+                <Field label="Correo">
+                    <Input type="email" value={d.email} onChange={set('email')} placeholder="nombre@correo.cl" />
+                </Field>
+                <Field label="Teléfono">
+                    <Input inputMode="tel" value={d.phone} onChange={set('phone')} placeholder="+56 9 1234 5678" />
+                </Field>
+                <Field label="Categoría">
+                    <NativeSelect value={d.category} onChange={set('category')}>
+                        <option value="">No sé</option>
+                        {['1ª', '2ª', '3ª', '4ª', '5ª', '6ª'].map((c) => (
+                            <option key={c} value={c}>
+                                {c}
+                            </option>
+                        ))}
+                    </NativeSelect>
+                </Field>
+                <Field label="Género">
+                    <NativeSelect value={d.gender} onChange={set('gender')}>
+                        <option value="">—</option>
+                        <option value="male">Masculino</option>
+                        <option value="female">Femenino</option>
+                    </NativeSelect>
+                </Field>
+            </div>
+            {error && <p className="text-destructive text-sm">{error}</p>}
+            <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+                    Cancelar
+                </Button>
+                <Button type="button" size="sm" onClick={save} disabled={busy || d.name.trim().length < 3}>
+                    {busy ? <Loader2 className="animate-spin" /> : <UserPlus />} Registrar jugador
+                </Button>
+            </div>
+        </div>
     );
 }
