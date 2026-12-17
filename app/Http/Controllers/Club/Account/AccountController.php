@@ -13,6 +13,7 @@ use App\Notifications\ReservationNotification;
 use App\Services\BalanceService;
 use App\Services\RankingService;
 use App\Services\ReservationService;
+use App\Services\Tournament\MyMatchesService;
 use App\Support\CurrentClub;
 use App\Support\Present;
 use Illuminate\Http\Request;
@@ -54,6 +55,8 @@ class AccountController extends Controller
             'upcoming' => $upcoming->map(fn ($r) => Present::reservation($r) + ['can_cancel' => $r->user_id === $user->id && $r->starts_at->isFuture(),
                 'free_cancel' => now()->diffInMinutes($r->starts_at, false) / 60 >= (int) $club->setting('free_cancel_hours')]),
             'past' => $past->map(fn ($r) => Present::reservation($r)),
+            // «Mis partidos»: próximo partido, rivales, resultados, grupo y llave de los torneos en que juega.
+            'my_matches' => app(MyMatchesService::class)->forClub($club, $user),
             'registrations' => TournamentRegistration::with(['category.tournament', 'player1', 'player2'])
                 ->where(fn ($q) => $q->where('player1_id', $user->id)->orWhere('player2_id', $user->id))->latest()->limit(10)->get()
                 ->map(fn ($r) => Present::registration($r) + ['tournament' => $r->category->tournament->name, 'tournament_slug' => $r->category->tournament->slug, 'category' => $r->category->name]),

@@ -1,23 +1,25 @@
 import { matchHref, useAutoRefresh } from '@/components/club/live';
+import { MyAvailability } from '@/components/club/my-availability';
+import { MyMatches, type MyMatchesBlock } from '@/components/club/my-matches';
+import { RegistrationWizard } from '@/components/club/registration-wizard';
 import { Bracket } from '@/components/padel/bracket';
 import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge, LiveBadge } from '@/components/padel/enum-badge';
-import { Field } from '@/components/padel/field';
 import { MatchCard } from '@/components/padel/match-card';
+import { PlayerNames } from '@/components/padel/player-avatar';
+import { LiveRoundClock } from '@/components/padel/round-clock';
 import { IndividualTable, StandingsTable } from '@/components/padel/standings-table';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import ClubLayout from '@/layouts/club-layout';
 import { useAuthLinks } from '@/lib/auth-links';
-import { clp, dateLabel } from '@/lib/format';
+import { clp, dateLabel, ucfirst } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { Category, Match, SharedData, StandingRow, Tournament } from '@/types';
-import { Link, router, useForm, usePage } from '@inertiajs/react';
+import type { Category, ChampionPoints, Match, PlayerLink, SharedData, StandingRow, Tournament, Unavailability } from '@/types';
+import { Link, router, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
     CalendarClock,
@@ -27,17 +29,19 @@ import {
     Clock,
     Gift,
     Hourglass,
+    Info,
     ListOrdered,
     MapPin,
     ScrollText,
     Shuffle,
     Swords,
     Ticket,
+    Trophy,
     Tv,
     UserPlus,
     Users,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 export type IndividualRow = {
     user_id: number;
@@ -53,7 +57,7 @@ export type IndividualRow = {
 
 export type CategoryData = Omit<Category, 'rounds'> & {
     planned_rounds: number | null;
-    teams: { id: number; name: string; full_name: string; seed: number | null; status: string }[];
+    teams: { id: number; name: string; full_name: string; seed: number | null; status: string; players?: PlayerLink[] }[];
     waitlist: number;
     spots_left: number;
     groups: { id: number; name: string; standings: StandingRow[]; matches: Match[] }[];
@@ -62,8 +66,25 @@ export type CategoryData = Omit<Category, 'rounds'> & {
     rounds: { round: number; matches: Match[] }[];
     individual: IndividualRow[];
     registration_open: boolean;
-    my_registration: { id: number; name: string; status: string; balance: number; waitlist: boolean; can_cancel: boolean } | null;
+    my_registration: {
+        id: number;
+        name: string;
+        status: string;
+        balance: number;
+        waitlist: boolean;
+        can_cancel: boolean;
+        unavailability?: Unavailability[];
+        unavailability_text?: string | null;
+        can_edit_unavailability?: boolean;
+    } | null;
+    /** Puntos de ranking del campeón con los inscritos actuales (null si el torneo no suma ranking). */
+    champion_points?: ChampionPoints | null;
+    /** null = quien mira puede inscribirse; texto = por qué su categoría no se lo permite. */
+    my_eligibility?: string | null;
 };
+
+/** Props de la página que usa la inscripción: pedir la categoría al jugador que aún no la tiene. */
+type CategoryAsk = { ask_category?: boolean; category_options?: string[] };
 
 export type ScheduleMatch = Match & { category: string | null; category_id: number };
 
@@ -73,13 +94,15 @@ interface Props {
     schedule: ScheduleMatch[];
     live_count: number;
     progress: { played: number; total: number };
+    /** «Mis partidos» de quien mira (vacío si no juega o no ingresó). */
+    my_matches?: MyMatchesBlock[];
 }
 
 const SCHEDULE = 'programacion';
 
-export default function TournamentShow({ tournament, categories, schedule, live_count, progress }: Props) {
+export default function TournamentShow({ tournament, categories, schedule, live_count, progress, my_matches = [] }: Props) {
     const inProgress = tournament.status.value === 'in_progress';
-    useAutoRefresh(['categories', 'schedule', 'live_count', 'progress'], 20000, live_count > 0 || inProgress);
+    useAutoRefresh(['categories', 'schedule', 'live_count', 'progress', 'my_matches'], 20000, live_count > 0 || inProgress);
 
     const [tab, setTab] = useState<string>(() => {
         if (typeof window !== 'undefined') {
@@ -135,21 +158,60 @@ export default function TournamentShow({ tournament, categories, schedule, live_
                     )}
                     <span className="text-xs font-semibold tracking-wider text-white/60 uppercase">{tournament.type.label}</span>
                 </div>
-                <h1 className="font-display mt-2 text-3xl leading-tight font-extrabold tracking-tight sm:text-5xl">{tournament.name}</h1>
-                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-white/75">
-                    <span className="inline-flex items-center gap-1.5">
-                        <CalendarDays className="size-4" /> {tournament.date_range}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                        <Users className="size-4" /> {categories.length} {categories.length === 1 ? 'categoría' : 'categorías'}
-                    </span>
-                    {tournament.registration_open && tournament.registration_closes_at && (
-                        <span className="inline-flex items-center gap-1.5">
-                            <Clock className="size-4" /> Inscripciones hasta el{' '}
-                            {dateLabel(tournament.registration_closes_at, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}
-                        </span>
+                <div className="flex items-start gap-6">
+                    <div className="min-w-0 flex-1">
+                        <h1 className="font-display mt-2 text-3xl leading-tight font-extrabold tracking-tight sm:text-5xl">{tournament.name}</h1>
+                        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-white/75">
+                            <span className="inline-flex items-center gap-1.5">
+                                <CalendarDays className="size-4" /> {tournament.date_range}
+                            </span>
+                            {tournament.venue && (
+                                <span className="inline-flex items-center gap-1.5">
+                                    <MapPin className="size-4" /> {tournament.venue}
+                                </span>
+                            )}
+                            <span className="inline-flex items-center gap-1.5">
+                                <Users className="size-4" /> {categories.length} {categories.length === 1 ? 'categoría' : 'categorías'}
+                            </span>
+                            {tournament.registration_open && tournament.registration_closes_at && (
+                                <span className="inline-flex items-center gap-1.5">
+                                    <Clock className="size-4" /> Inscripciones hasta el{' '}
+                                    {dateLabel(tournament.registration_closes_at, {
+                                        day: 'numeric',
+                                        month: 'long',
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                    })}
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                    {/* Flyer: grande y clickeable (abre la imagen completa) */}
+                    {tournament.cover && (
+                        <a
+                            href={tournament.cover}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="Ver flyer"
+                            className="hidden w-44 shrink-0 -rotate-2 transition hover:rotate-0 sm:block lg:w-60"
+                        >
+                            <img
+                                src={tournament.cover}
+                                alt={`Flyer de ${tournament.name}`}
+                                className="w-full rounded-2xl shadow-2xl ring-4 ring-white/20"
+                            />
+                        </a>
                     )}
                 </div>
+                {tournament.cover && (
+                    <a href={tournament.cover} target="_blank" rel="noreferrer" className="mt-5 block sm:hidden">
+                        <img
+                            src={tournament.cover}
+                            alt={`Flyer de ${tournament.name}`}
+                            className="w-full rounded-2xl shadow-xl ring-4 ring-white/15"
+                        />
+                    </a>
+                )}
 
                 <div className="mt-6 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
                     {progress.total > 0 && (
@@ -222,6 +284,8 @@ export default function TournamentShow({ tournament, categories, schedule, live_
                 </div>
             </div>
 
+            <MyMatches blocks={my_matches} className="mb-8" />
+
             {showSchedule ? (
                 <ScheduleView schedule={schedule} slug={tournament.slug} />
             ) : current ? (
@@ -279,7 +343,32 @@ function CategoryView({ cat, tournament }: { cat: CategoryData; tournament: Tour
                                 {cat.match_format.super_tiebreak ? ' · súper tie-break' : ''}
                             </span>
                         )}
+                        {cat.is_points && (
+                            <span className="text-muted-foreground ml-1 text-xs">
+                                {cat.match_format.mode === 'time'
+                                    ? `Por tiempo · ${cat.match_format.minutes ?? 20} min por ronda · se permiten empates`
+                                    : `Partidos a ${cat.match_format.americano_points ?? 24} puntos`}
+                            </span>
+                        )}
                     </div>
+                    {cat.champion_points && (
+                        <p
+                            className="text-muted-foreground mt-2 flex items-center gap-1.5 text-sm"
+                            title={`${cat.champion_points.percent} % de ${cat.champion_points.base} puntos según la cantidad de parejas`}
+                        >
+                            <Trophy className="size-4 shrink-0 text-amber-500" />
+                            {cat.champion_points.percent === 100 ? (
+                                <span>
+                                    El campeón suma <strong className="text-foreground">{cat.champion_points.points} puntos</strong> de ranking.
+                                </span>
+                            ) : (
+                                <span>
+                                    El campeón suma hasta <strong className="text-foreground">{cat.champion_points.base} puntos</strong> de ranking:
+                                    mientras más parejas jueguen, más puntos reparte (hoy, {cat.champion_points.points}).
+                                </span>
+                            )}
+                        </p>
+                    )}
                 </div>
             </div>
 
@@ -293,11 +382,18 @@ function CategoryView({ cat, tournament }: { cat: CategoryData; tournament: Tour
                 />
             )}
 
+            {cat.is_points && cat.match_format.mode === 'time' && (
+                <LiveRoundClock
+                    matches={[...cat.rounds.flatMap((r) => r.matches), ...cat.groups.flatMap((g) => g.matches)]}
+                    minutes={Number(cat.match_format.minutes ?? 20)}
+                />
+            )}
+
             {/* Americano / mexicano */}
             {cat.individual.length > 0 && (
                 <section>
                     <SectionHead icon={ListOrdered} title="Tabla individual" hint={auth.user ? 'Tu fila aparece destacada' : undefined} />
-                    <IndividualTable rows={cat.individual} highlight={auth.user?.id ?? null} />
+                    <IndividualTable rows={cat.individual} highlight={auth.user?.id ?? null} linkPlayers />
                 </section>
             )}
             {cat.rounds.length > 0 && <RoundsView rounds={cat.rounds} planned={cat.planned_rounds} href={href} myId={auth.user?.id} />}
@@ -307,13 +403,23 @@ function CategoryView({ cat, tournament }: { cat: CategoryData; tournament: Tour
                 <section>
                     <SectionHead
                         icon={Users}
-                        title="Fase de grupos"
-                        hint={cat.qualifiers_per_group > 0 ? `Clasifican ${cat.qualifiers_per_group} por grupo` : undefined}
+                        title={cat.format.value === 'groups_knockout' ? 'Fase de grupos' : 'Tabla de posiciones'}
+                        hint={
+                            cat.format.value === 'groups_knockout' && cat.qualifiers_per_group > 0
+                                ? `Clasifican ${cat.qualifiers_per_group} por grupo`
+                                : undefined
+                        }
                     />
                     <div className="grid gap-5 lg:grid-cols-2">
                         {cat.groups.map((g) => (
                             <div key={g.id} className="space-y-2.5">
-                                <StandingsTable rows={g.standings} qualifiers={cat.qualifiers_per_group} title={g.name} />
+                                <StandingsTable
+                                    rows={g.standings}
+                                    qualifiers={cat.format.value === 'groups_knockout' ? cat.qualifiers_per_group : 0}
+                                    pointsBased={cat.is_points}
+                                    title={g.name}
+                                    linkPlayers
+                                />
                                 {g.matches.length > 0 && (
                                     <Collapsible defaultOpen={g.matches.some((m) => m.status.value === 'in_play' || !m.done)}>
                                         <CollapsibleTrigger className="group text-muted-foreground hover:text-foreground flex w-full items-center justify-between rounded-lg px-1 py-1 text-xs font-bold tracking-wide uppercase">
@@ -378,9 +484,11 @@ function CategoryView({ cat, tournament }: { cat: CategoryData; tournament: Tour
                                     >
                                         {t.seed ?? i + 1}
                                     </span>
-                                    <span className="min-w-0 truncate text-sm font-medium" title={t.full_name}>
-                                        {t.full_name || t.name}
-                                    </span>
+                                    <PlayerNames
+                                        players={t.players}
+                                        fallback={t.full_name || t.name}
+                                        className="min-w-0 truncate text-sm font-medium"
+                                    />
                                 </div>
                             ))}
                         </div>
@@ -457,7 +565,7 @@ function RoundsView({
                                 key={m.id}
                                 match={m}
                                 href={href(m)}
-                                label={m.court ?? `Partido ${m.position}`}
+                                label={`Partido ${m.position}`}
                                 className={cn(mine && 'ring-club ring-2')}
                             />
                         );
@@ -471,6 +579,7 @@ function RoundsView({
 /* ───────────────────────── Inscripción ───────────────────────── */
 
 function RegistrationPanel({ cat, tournament, loggedIn }: { cat: CategoryData; tournament: Tournament; loggedIn: boolean }) {
+    const page = usePage<SharedData & CategoryAsk & { categories: CategoryData[] }>().props;
     const authLinks = useAuthLinks();
     const [open, setOpen] = useState(false);
     const full = cat.spots_left <= 0;
@@ -512,10 +621,22 @@ function RegistrationPanel({ cat, tournament, loggedIn }: { cat: CategoryData; t
                             {cat.my_registration.balance > 0 && !cat.my_registration.waitlist && (
                                 <div className="mt-0.5 font-semibold text-amber-600">Por pagar en el club: {clp(cat.my_registration.balance)}</div>
                             )}
+                            <MyAvailability
+                                tournament={tournament}
+                                registrationId={cat.my_registration.id}
+                                items={cat.my_registration.unavailability ?? []}
+                                text={cat.my_registration.unavailability_text ?? null}
+                                canEdit={!!cat.my_registration.can_edit_unavailability}
+                            />
                             {cat.my_registration.can_cancel && <CancelRegistration tournament={tournament} registrationId={cat.my_registration.id} />}
                         </div>
                     </div>
-                ) : !cat.registration_open ? null : loggedIn ? (
+                ) : !cat.registration_open ? null : loggedIn && cat.my_eligibility ? (
+                    <div className="flex max-w-sm items-start gap-2 rounded-xl bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
+                        <Info className="mt-0.5 size-4 shrink-0" />
+                        <span>{cat.my_eligibility}</span>
+                    </div>
+                ) : loggedIn ? (
                     <Button size="lg" className="bg-club hover:bg-club/90 h-12 rounded-full px-6 font-bold text-white" onClick={() => setOpen(true)}>
                         <UserPlus className="size-5" /> {full ? 'Entrar a lista de espera' : 'Inscribirme'}
                     </Button>
@@ -533,7 +654,15 @@ function RegistrationPanel({ cat, tournament, loggedIn }: { cat: CategoryData; t
                 )}
             </div>
             {loggedIn && !cat.my_registration && cat.registration_open && (
-                <RegisterDialog open={open} onOpenChange={setOpen} cat={cat} tournament={tournament} full={full} />
+                <RegistrationWizard
+                    open={open}
+                    onOpenChange={setOpen}
+                    tournament={tournament}
+                    categories={page.categories}
+                    initialCategoryId={cat.id}
+                    askCategory={!!page.ask_category}
+                    categoryOptions={page.category_options ?? []}
+                />
             )}
         </div>
     );
@@ -575,119 +704,6 @@ function CancelRegistration({ tournament, registrationId }: { tournament: Tourna
                         Cancelar inscripción
                     </Button>
                 </DialogFooter>
-            </DialogContent>
-        </Dialog>
-    );
-}
-
-function RegisterDialog({
-    open,
-    onOpenChange,
-    cat,
-    tournament,
-    full,
-}: {
-    open: boolean;
-    onOpenChange: (v: boolean) => void;
-    cat: CategoryData;
-    tournament: Tournament;
-    full: boolean;
-}) {
-    const form = useForm({ category_id: cat.id, partner_email: '', partner_name: '', looking_for_partner: false as boolean });
-    useEffect(() => {
-        if (!open) form.clearErrors();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [open]);
-
-    const submit = (e: React.FormEvent) => {
-        e.preventDefault();
-        form.post(route('club.tournaments.register', { tournament: tournament.slug }), {
-            preserveScroll: true,
-            onSuccess: () => {
-                onOpenChange(false);
-                form.reset();
-            },
-        });
-    };
-
-    return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-md">
-                <form onSubmit={submit} className="grid gap-5">
-                    <DialogHeader>
-                        <DialogTitle>Inscripción · {cat.full_name}</DialogTitle>
-                        <DialogDescription>
-                            {tournament.name}
-                            {cat.price > 0 ? ` · ${clp(cat.price)} que se pagan en el club.` : '.'}
-                            {full && ' La categoría está llena: quedarás en lista de espera.'}
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    {!cat.is_individual && (
-                        <>
-                            <div className="grid gap-3">
-                                <Field
-                                    label="Correo de tu pareja"
-                                    error={form.errors.partner_email}
-                                    htmlFor="partner_email"
-                                    hint="Si no tiene cuenta, la creamos con este correo."
-                                >
-                                    <Input
-                                        id="partner_email"
-                                        type="email"
-                                        inputMode="email"
-                                        autoComplete="off"
-                                        placeholder="pareja@correo.cl"
-                                        value={form.data.partner_email}
-                                        disabled={form.data.looking_for_partner}
-                                        onChange={(e) => form.setData('partner_email', e.target.value)}
-                                    />
-                                </Field>
-                                <Field label="Nombre de tu pareja" error={form.errors.partner_name} htmlFor="partner_name">
-                                    <Input
-                                        id="partner_name"
-                                        placeholder="Nombre y apellido"
-                                        value={form.data.partner_name}
-                                        disabled={form.data.looking_for_partner}
-                                        onChange={(e) => form.setData('partner_name', e.target.value)}
-                                    />
-                                </Field>
-                            </div>
-                            <Label
-                                htmlFor="looking"
-                                className="has-[[data-state=checked]]:border-club has-[[data-state=checked]]:bg-club/5 flex cursor-pointer items-start gap-3 rounded-xl border p-3 font-normal"
-                            >
-                                <Checkbox
-                                    id="looking"
-                                    checked={form.data.looking_for_partner}
-                                    onCheckedChange={(v) => {
-                                        form.setData((d) => ({
-                                            ...d,
-                                            looking_for_partner: v === true,
-                                            partner_email: v === true ? '' : d.partner_email,
-                                            partner_name: v === true ? '' : d.partner_name,
-                                        }));
-                                    }}
-                                    className="mt-0.5"
-                                />
-                                <span>
-                                    <span className="block text-sm font-semibold">Busco pareja</span>
-                                    <span className="text-muted-foreground block text-xs">El club te ayudará a encontrar compañero de tu nivel.</span>
-                                </span>
-                            </Label>
-                        </>
-                    )}
-                    {form.errors.category_id && <p className="text-destructive text-sm">{form.errors.category_id}</p>}
-
-                    <DialogFooter className="gap-2">
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                            Volver
-                        </Button>
-                        <Button type="submit" disabled={form.processing} className="bg-club hover:bg-club/90 text-white">
-                            {full ? 'Entrar a lista de espera' : 'Confirmar inscripción'}
-                        </Button>
-                    </DialogFooter>
-                </form>
             </DialogContent>
         </Dialog>
     );
@@ -754,8 +770,8 @@ function ScheduleView({ schedule, slug }: { schedule: ScheduleMatch[]; slug: str
 
             {days.map((d) => (
                 <section key={d.key}>
-                    <h3 className="bg-court dark:bg-primary dark:text-primary-foreground sticky top-[7.5rem] z-10 mb-3 inline-flex rounded-full px-3.5 py-1 text-sm font-bold text-white capitalize shadow-sm">
-                        {d.label}
+                    <h3 className="bg-court dark:bg-primary dark:text-primary-foreground sticky top-[7.5rem] z-10 mb-3 inline-flex rounded-full px-3.5 py-1 text-sm font-bold text-white shadow-sm">
+                        {ucfirst(d.label)}
                     </h3>
                     <div className="space-y-4">
                         {d.times.map((t) => (

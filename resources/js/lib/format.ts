@@ -56,3 +56,8 @@ export function initials(name: string): string {
         .map((w) => w[0]?.toUpperCase())
         .join('');
 }
+
+/** «sábado 19 de diciembre» → «Sábado 19 de diciembre» (sin poner en mayúscula cada palabra). */
+export function ucfirst(text: string | null | undefined): string {
+    return text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
+}

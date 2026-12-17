@@ -155,3 +155,22 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Torneos: consolación siempre termina, programación respeta el orden de rondas, marcador en vivo no reabre partidos, borrar llave final, emparejar a mano, cancelar inscripción propia, reembolsos de inscripciones, recalcular puntos, inscripción por categoría
 - [x] Cuentas: el personal no cambia correo de cuentas ajenas ni desactiva al último dueño, «Eliminar mi cuenta» anonimiza o se bloquea, ingreso al club correcto (también en subdominio), clubes suspendidos con mensaje, correos fallidos no rompen el registro, auditoría de altas y cambios
 - [x] Sitio público: horarios sin tarifa no se reservan, textos según modalidad, pantallas de acceso con salida, sin textos en inglés; jugador desactivado no reserva ni se inscribe
+
+## Reglas de torneos de Gustavo (reunión 17/12/2026) — todas configurables por club
+
+- [x] Restricciones horarias por pareja (al inscribirse y editables por el personal); el torneo puede desactivarlas.
+- [x] Programación en varios días con jornadas, bloques libres para absorber atrasos y descanso mínimo.
+- [x] Topes: se programa lo posible y cada partido sin horario trae hasta 3 sugerencias aplicables (pedir a la pareja más flexible, intercambiar, otro horario).
+- [x] Asignación manual sin choques de jugadores; romper una restricción exige «Lo acordé con la pareja» (auditado).
+- [x] Canchas de otros clubes sólo para un torneo (no aparecen en reservas, grilla ni tarifas).
+- [x] Grupos de 3 que pasan a 4 cuando no cuadra; los mejores 1º pasan directo cuando la llave no es exacta (previa), con aviso previo.
+- [x] Desempates ordenables por categoría; americanos: ganados → diferencia → enfrentamiento directo → puntos a favor.
+- [x] Americano por tiempo: cronómetro por ronda, aviso «¡Tiempo!» con sonido en panel y TV, empates; rotación de canchas.
+- [x] Categoría del jugador declarada al registrarse; elegibilidad por promedio de la pareja / cada jugador / sin control.
+- [x] Bloqueo tras N títulos en una categoría (default 2), con «Subir» y «Desbloquear» en la ficha del socio.
+- [x] Puntos de ranking escalados por cantidad de parejas (40/70/100 % por defecto).
+- [x] Perfil público del jugador: foto, ranking, títulos, % ganados, % efectividad, gráfico de evolución y últimos partidos.
+- [x] Ficha del torneo con lugar, premios, flyer y cómo se paga.
+- [x] Asistente de 5 pasos para crear torneos con vista previa en palabras de cómo se jugará.
+- [x] Inscripción en 4 pasos (categoría, pareja, horarios, confirmar) que no deja avanzar con una pareja no elegible.
+- [x] «Mis partidos»: próximo partido, rivales con perfil, mi grupo y resultados, en el torneo y en Mi cuenta.

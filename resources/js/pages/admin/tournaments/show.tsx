@@ -1,24 +1,23 @@
 import { ConfirmAction } from '@/components/padel/confirm-action';
 import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge, LiveBadge } from '@/components/padel/enum-badge';
-import { Field } from '@/components/padel/field';
 import { MatchCard } from '@/components/padel/match-card';
 import { CategoryFormDialog } from '@/components/tournament-admin/category-form-dialog';
 import { DrawPanel } from '@/components/tournament-admin/draw-panel';
 import { RegistrationsPanel } from '@/components/tournament-admin/registrations-panel';
 import { ResultDialog } from '@/components/tournament-admin/result-dialog';
+import { ScheduleDialog } from '@/components/tournament-admin/schedule-dialog';
 import { TournamentFormDialog } from '@/components/tournament-admin/tournament-form-dialog';
-import { ACTIVE_REG, type CategoryData, keep, type ShowProps } from '@/components/tournament-admin/types';
+import { ACTIVE_REG, type CategoryData, type ShowProps } from '@/components/tournament-admin/types';
+import { UnscheduledPanel } from '@/components/tournament-admin/unscheduled-panel';
 import { useStickyState } from '@/components/tournament-admin/use-sticky-state';
+import { VenueCourtsDialog } from '@/components/tournament-admin/venue-courts-dialog';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import AdminLayout from '@/layouts/admin-layout';
-import { clp, num, todayIso } from '@/lib/format';
+import { clp, num } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { Match, Tournament } from '@/types';
-import { Link, useForm } from '@inertiajs/react';
+import type { Match } from '@/types';
+import { Link } from '@inertiajs/react';
 import {
     ArrowLeft,
     CalendarClock,
@@ -28,7 +27,7 @@ import {
     GitBranch,
     Layers,
     ListChecks,
-    Loader2,
+    MapPin,
     Pencil,
     Plus,
     RefreshCw,
@@ -48,6 +47,7 @@ export default function TournamentShow(props: ShowProps) {
     const { tournament: t, categories, courts, formats, genders, types, statuses, methods, public_url, tv_url } = props;
     const [editing, setEditing] = useState(false);
     const [scheduling, setScheduling] = useState(false);
+    const [venueCourts, setVenueCourts] = useState(false);
     const [addingCat, setAddingCat] = useState(false);
     const [editingCat, setEditingCat] = useState<CategoryData | null>(null);
     const [selected, setSelected] = useState<number | null>(null);
@@ -121,6 +121,11 @@ export default function TournamentShow(props: ShowProps) {
                                 Editar
                             </HeroButton>
                             {!finished && (
+                                <HeroButton icon={MapPin} onClick={() => setVenueCourts(true)}>
+                                    Canchas externas
+                                </HeroButton>
+                            )}
+                            {!finished && (
                                 <Button
                                     onClick={() => setScheduling(true)}
                                     disabled={!allMatches.length}
@@ -179,6 +184,8 @@ export default function TournamentShow(props: ShowProps) {
                         <HeroStat icon={Wallet} label="Recaudado" value={clp(collected)} hint={owed > 0 ? `${clp(owed)} por cobrar` : undefined} />
                     </div>
                 </div>
+
+                {!finished && <UnscheduledPanel categories={categories} report={props.schedule_report ?? null} onMatch={openMatch} />}
 
                 {/* Categorías */}
                 {categories.length === 0 ? (
@@ -273,7 +280,18 @@ export default function TournamentShow(props: ShowProps) {
                     genders={genders}
                 />
             )}
-            {scheduling && <ScheduleDialog open onOpenChange={setScheduling} tournament={t} courts={courts} categories={categories} />}
+            {scheduling && props.schedule_options && (
+                <ScheduleDialog
+                    open
+                    onOpenChange={setScheduling}
+                    tournament={t}
+                    courts={courts}
+                    categories={categories}
+                    options={props.schedule_options}
+                    onManageCourts={() => setVenueCourts(true)}
+                />
+            )}
+            <VenueCourtsDialog open={venueCourts} onOpenChange={setVenueCourts} tournament={t} courts={props.venue_courts ?? []} />
             <ResultDialog match={selMatch} category={selCategory} courts={courts} onClose={() => setSelected(null)} />
         </AdminLayout>
     );
@@ -347,7 +365,9 @@ function CategorySection({
     ];
     const mf = c.match_format;
     const rules = c.is_points
-        ? `A ${mf.americano_points ?? 24} puntos`
+        ? mf.mode === 'time'
+            ? `Por tiempo: ${mf.minutes ?? 20} min por ronda`
+            : `A ${mf.americano_points ?? 24} puntos`
         : `${mf.sets === 1 ? 'Un set' : 'Mejor de 3'} a ${mf.games_per_set}${mf.golden_point ? ' · punto de oro' : ''}${mf.sets === 3 && mf.super_tiebreak ? ' · súper TB' : ''}`;
 
     return (
@@ -494,150 +514,5 @@ function MatchesPanel({ category, onMatch }: { category: CategoryData; onMatch: 
                 </div>
             )}
         </div>
-    );
-}
-
-function ScheduleDialog({
-    open,
-    onOpenChange,
-    tournament,
-    courts,
-    categories,
-}: {
-    open: boolean;
-    onOpenChange: (v: boolean) => void;
-    tournament: Tournament;
-    courts: { id: number; name: string }[];
-    categories: CategoryData[];
-}) {
-    const today = todayIso();
-    const start =
-        tournament.starts_on > today ? tournament.starts_on : tournament.ends_on && tournament.ends_on < today ? tournament.starts_on : today;
-    const form = useForm({
-        court_ids: courts.map((c) => c.id),
-        date: start,
-        from: '09:00',
-        to: '22:00',
-        slot_minutes: 90 as number | '',
-        rest_minutes: 0 as number | '',
-        category_ids: categories.filter((c) => c.has_draw).map((c) => c.id),
-    });
-    const { data, setData, errors, processing } = form;
-    const toggle = (key: 'court_ids' | 'category_ids', id: number) =>
-        setData(key, data[key].includes(id) ? data[key].filter((x) => x !== id) : [...data[key], id]);
-    const pending = categories
-        .filter((c) => data.category_ids.includes(c.id))
-        .reduce((s, c) => s + c.matches.filter((m) => !m.done && !m.scheduled_at && m.status.value !== 'bye').length, 0);
-
-    return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
-                <DialogHeader>
-                    <DialogTitle className="font-display text-xl">Programar partidos</DialogTitle>
-                    <DialogDescription>
-                        Asigna cancha y hora a los partidos sin horario, en orden de ronda, sin choques con reservas ni partidos de los mismos
-                        jugadores.
-                    </DialogDescription>
-                </DialogHeader>
-                <form
-                    className="grid gap-5"
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        form.post(route('admin.tournaments.schedule', { tournament: tournament.slug }), {
-                            ...keep,
-                            onSuccess: () => onOpenChange(false),
-                        });
-                    }}
-                >
-                    <div>
-                        <div className="mb-2 text-[13px] font-medium">Canchas</div>
-                        <div className="flex flex-wrap gap-2">
-                            {courts.map((c) => (
-                                <label
-                                    key={c.id}
-                                    className={cn(
-                                        'flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition',
-                                        data.court_ids.includes(c.id) ? 'border-primary bg-primary/5' : 'text-muted-foreground',
-                                    )}
-                                >
-                                    <Checkbox checked={data.court_ids.includes(c.id)} onCheckedChange={() => toggle('court_ids', c.id)} />
-                                    {c.name}
-                                </label>
-                            ))}
-                        </div>
-                        {errors.court_ids && <p className="text-destructive mt-1 text-sm">{errors.court_ids}</p>}
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                        <Field label="Día" error={errors.date} className="col-span-2 sm:col-span-1">
-                            <Input type="date" value={data.date} onChange={(e) => setData('date', e.target.value)} />
-                        </Field>
-                        <Field label="Desde" error={errors.from}>
-                            <Input type="time" value={data.from} onChange={(e) => setData('from', e.target.value)} />
-                        </Field>
-                        <Field label="Hasta" error={errors.to}>
-                            <Input type="time" value={data.to} onChange={(e) => setData('to', e.target.value)} />
-                        </Field>
-                        <Field label="Minutos por partido" error={errors.slot_minutes}>
-                            <Input
-                                type="number"
-                                min={15}
-                                max={180}
-                                step={5}
-                                value={data.slot_minutes}
-                                onChange={(e) => setData('slot_minutes', e.target.value === '' ? '' : parseInt(e.target.value, 10))}
-                            />
-                        </Field>
-                        <Field
-                            label="Descanso entre partidos"
-                            error={errors.rest_minutes}
-                            className="sm:col-span-2"
-                            hint="Minutos mínimos para que una pareja vuelva a jugar."
-                        >
-                            <Input
-                                type="number"
-                                min={0}
-                                max={180}
-                                step={5}
-                                value={data.rest_minutes}
-                                onChange={(e) => setData('rest_minutes', e.target.value === '' ? '' : parseInt(e.target.value, 10))}
-                            />
-                        </Field>
-                    </div>
-                    <div>
-                        <div className="mb-2 text-[13px] font-medium">Categorías</div>
-                        <div className="grid gap-2 sm:grid-cols-2">
-                            {categories.map((c) => (
-                                <label
-                                    key={c.id}
-                                    className={cn(
-                                        'flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm transition',
-                                        !c.has_draw && 'opacity-50',
-                                    )}
-                                >
-                                    <Checkbox
-                                        checked={data.category_ids.includes(c.id)}
-                                        disabled={!c.has_draw}
-                                        onCheckedChange={() => toggle('category_ids', c.id)}
-                                    />
-                                    <span className="flex-1 font-medium">{c.full_name}</span>
-                                    {!c.has_draw && <span className="text-muted-foreground text-xs">Sin sorteo</span>}
-                                </label>
-                            ))}
-                        </div>
-                    </div>
-                    <div className="bg-muted/50 rounded-xl px-3 py-2 text-sm">
-                        <strong className="tabular">{pending}</strong> partidos sin horario en las categorías elegidas.
-                    </div>
-                    <DialogFooter className="gap-2">
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                            Cancelar
-                        </Button>
-                        <Button type="submit" disabled={processing || !data.court_ids.length || !data.category_ids.length}>
-                            {processing ? <Loader2 className="animate-spin" /> : <CalendarClock />} Programar
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
     );
 }

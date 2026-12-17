@@ -1,13 +1,14 @@
 import DeleteUser from '@/components/delete-user';
 import { Field } from '@/components/padel/field';
+import { PlayerAvatar } from '@/components/padel/player-avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import SettingsLayout, { SettingsCard } from '@/layouts/settings/layout';
 import type { SharedData } from '@/types';
 import { Transition } from '@headlessui/react';
-import { Link, useForm, usePage } from '@inertiajs/react';
-import { Check, LoaderCircle } from 'lucide-react';
-import { FormEventHandler } from 'react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
+import { Camera, Check, LoaderCircle, Trash2 } from 'lucide-react';
+import { FormEventHandler, useRef } from 'react';
 
 type ProfileForm = { name: string; email: string; phone: string };
 
@@ -104,6 +105,8 @@ export default function Profile({
                 </form>
             </SettingsCard>
 
+            <PhotoCard name={user?.name ?? ''} photo={(user?.photo as string | null | undefined) ?? null} />
+
             {deletion_blocked ? (
                 <SettingsCard title="Eliminar cuenta">
                     <p className="text-muted-foreground text-sm">{deletion_blocked}</p>
@@ -112,5 +115,42 @@ export default function Profile({
                 <DeleteUser />
             )}
         </SettingsLayout>
+    );
+}
+
+/** Foto de perfil: se ve en el ranking, en las fichas de torneo y en tu perfil público. */
+function PhotoCard({ name, photo }: { name: string; photo: string | null }) {
+    const input = useRef<HTMLInputElement>(null);
+    const form = useForm<{ photo: File | null }>({ photo: null });
+    const upload = (file: File | null) => {
+        if (!file) return;
+        form.transform(() => ({ photo: file }));
+        form.post(route('profile.photo'), {
+            forceFormData: true,
+            preserveScroll: true,
+            onFinish: () => {
+                if (input.current) input.current.value = '';
+            },
+        });
+    };
+    return (
+        <SettingsCard title="Foto de perfil" description="Aparece en el ranking, en los torneos y en tu perfil de jugador. Imagen de hasta 4 MB.">
+            <div className="flex flex-wrap items-center gap-5">
+                <PlayerAvatar name={name} photo={photo} className="size-20 text-xl" />
+                <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" disabled={form.processing} onClick={() => input.current?.click()}>
+                        {form.processing ? <LoaderCircle className="size-4 animate-spin" /> : <Camera className="size-4" />}
+                        {photo ? 'Cambiar foto' : 'Subir foto'}
+                    </Button>
+                    {photo && (
+                        <Button type="button" variant="ghost" onClick={() => router.delete(route('profile.photo.destroy'), { preserveScroll: true })}>
+                            <Trash2 className="size-4" /> Quitar
+                        </Button>
+                    )}
+                </div>
+                <input ref={input} type="file" accept="image/*" className="hidden" onChange={(e) => upload(e.target.files?.[0] ?? null)} />
+            </div>
+            {form.errors.photo && <p className="text-destructive mt-2 text-sm">{form.errors.photo}</p>}
+        </SettingsCard>
     );
 }

@@ -8,13 +8,16 @@ use App\Http\Controllers\HomeController;
 use App\Models\Club;
 use App\Models\User;
 use App\Services\ClubSetupService;
+use App\Services\PlayerCategoryService;
 use App\Support\CurrentClub;
+use App\Support\PlayerCategory;
 use App\Support\ReturnTo;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -36,6 +39,9 @@ class RegisteredUserController extends Controller
 
         return Inertia::render('auth/register', [
             'volver' => ReturnTo::safePath($request->query('volver')),
+            // El club puede pedir la categoría de juego al crear la cuenta (ajuste «ask_player_category»).
+            'ask_category' => (bool) $club?->setting('ask_player_category'),
+            'category_options' => PlayerCategory::options(),
         ]);
     }
 
@@ -52,6 +58,7 @@ class RegisteredUserController extends Controller
             'phone' => 'nullable|string|max:30',
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
             'club' => ['nullable', 'string'],
+            'category' => ['nullable', Rule::in(PlayerCategory::options())],
         ]);
 
         $user = User::create([
@@ -64,6 +71,9 @@ class RegisteredUserController extends Controller
         // Registrado desde el sitio de un club: queda como jugador de ese club.
         if ($request->club && $club = Club::where('slug', $request->club)->first()) {
             app(ClubSetupService::class)->addMember($club, $user, [Role::Player->value]);
+            if ($club->setting('ask_player_category')) {
+                app(PlayerCategoryService::class)->declare($club, $user, $request->input('category'));
+            }
         }
 
         // Envía el correo para confirmar la dirección; si el correo falla, la cuenta igual queda creada.

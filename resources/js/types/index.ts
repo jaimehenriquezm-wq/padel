@@ -25,6 +25,8 @@ export interface User {
     is_superadmin?: boolean;
     email_verified?: boolean;
     avatar?: string;
+    /** Foto de perfil (users.photo_path); null = iniciales. */
+    photo?: string | null;
     email_verified_at?: string | null;
     [key: string]: unknown;
 }
@@ -217,7 +219,22 @@ export interface Tournament {
     prizes: string | null;
     rules: string | null;
     cover: string | null;
+    /** Lugar o dirección donde se juega. */
+    venue?: string | null;
+    /** Las parejas pueden indicar restricciones horarias al inscribirse. */
+    allow_unavailability?: boolean;
+    /** Días del torneo (YYYY-MM-DD). */
+    days?: string[];
+    /** Cómo se paga la inscripción (lo ve el jugador al inscribirse). */
+    payment_info?: string | null;
 }
+
+/** Restricción horaria de una inscripción: «no podemos jugar». from/to nulos = todo el día. */
+export type Unavailability = {
+    date: string;
+    from: string | null;
+    to: string | null;
+};
 
 export interface MatchFormat {
     sets: number;
@@ -225,6 +242,11 @@ export interface MatchFormat {
     golden_point: boolean;
     super_tiebreak: boolean;
     americano_points?: number;
+    /** Americanos: 'points' (a N puntos) o 'time' (rondas por tiempo). */
+    mode?: 'points' | 'time';
+    minutes?: number;
+    /** Canchas reales elegidas al sortear un americano: «Cancha 1» es la primera. */
+    court_ids?: number[];
 }
 
 export interface Category {
@@ -260,6 +282,9 @@ export interface Registration {
     balance: number;
     notes: string | null;
     created_at: string;
+    unavailability?: Unavailability[];
+    /** «No puede: jue 18 (todo el día), sáb 20 antes de 12:00» */
+    unavailability_text?: string | null;
 }
 
 export interface MatchTeam {
@@ -280,6 +305,16 @@ export interface Match {
     team2: MatchTeam;
     court: string | null;
     court_id: number | null;
+    /** Club o lugar de la cancha, si es una cancha temporal de otro club. */
+    venue?: string | null;
+    /** Americanos: número de cancha que rota por ronda. */
+    court_number?: number | null;
+    /** Cancha a mostrar: la programada o «Cancha N». */
+    court_label?: string | null;
+    started_at?: string | null;
+    finished_at?: string | null;
+    /** Terminó sin ganador (americano por tiempo). */
+    is_draw?: boolean;
     scheduled_at: string | null;
     day: string | null;
     time: string | null;
@@ -308,7 +343,24 @@ export interface StandingRow {
     points: number;
     position: number;
     qualified?: boolean;
+    /** Integrantes de la pareja (páginas públicas: enlazan al perfil del jugador). */
+    players?: PlayerLink[];
     [key: string]: unknown;
+}
+
+/** Jugador con enlace a su perfil público (club.players.show). */
+export interface PlayerLink {
+    id: number;
+    name: string;
+    photo?: string | null;
+}
+
+/** Puntos de ranking que recibe el campeón de una categoría según las parejas inscritas. */
+export interface ChampionPoints {
+    points: number;
+    base: number;
+    percent: number;
+    teams: number;
 }
 
 export interface RankingRow {
@@ -316,6 +368,7 @@ export interface RankingRow {
     user_id: number;
     name: string;
     category: string | null;
+    photo?: string | null;
     points: number;
     tournaments: number;
     [key: string]: unknown;

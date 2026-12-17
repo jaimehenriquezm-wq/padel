@@ -14,14 +14,19 @@ type RegisterForm = {
     password: string;
     password_confirmation: string;
     club: string;
+    category: string;
 };
 
 export default function Register({
     volver,
     club,
+    ask_category = false,
+    category_options = [],
 }: {
     volver?: string | null;
     club?: { slug: string; name: string; edition?: 'full' | 'tournaments' } | null;
+    ask_category?: boolean;
+    category_options?: string[];
 }) {
     const { data, setData, post, processing, errors, reset } = useForm<RegisterForm>({
         club: club?.slug ?? '',
@@ -30,6 +35,7 @@ export default function Register({
         phone: '',
         password: '',
         password_confirmation: '',
+        category: '',
     });
 
     const submit: FormEventHandler = (e) => {
@@ -105,6 +111,30 @@ export default function Register({
                         placeholder="+56 9 1234 5678"
                     />
                 </Field>
+
+                {club && ask_category && (
+                    <Field
+                        label="¿En qué categoría juegas?"
+                        htmlFor="category"
+                        error={errors.category}
+                        hint="Sirve para inscribirte en las categorías de torneo que te corresponden. Si no sabes, el club te la asigna."
+                    >
+                        <select
+                            id="category"
+                            value={data.category}
+                            onChange={(e) => setData('category', e.target.value)}
+                            disabled={processing}
+                            className="border-input bg-background h-11 w-full rounded-md border px-3 text-sm"
+                        >
+                            <option value="">No sé</option>
+                            {category_options.map((c) => (
+                                <option key={c} value={c}>
+                                    {c}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+                )}
 
                 <div className="grid gap-5 sm:grid-cols-2">
                     <Field label="Contraseña" htmlFor="password" error={errors.password}>

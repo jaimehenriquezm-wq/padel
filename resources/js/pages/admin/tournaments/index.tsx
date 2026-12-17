@@ -1,7 +1,6 @@
 import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge } from '@/components/padel/enum-badge';
 import { PageHeader } from '@/components/padel/page-header';
-import { TournamentFormDialog } from '@/components/tournament-admin/tournament-form-dialog';
 import type { Options } from '@/components/tournament-admin/types';
 import { useStickyState } from '@/components/tournament-admin/use-sticky-state';
 import { Button } from '@/components/ui/button';
@@ -11,7 +10,6 @@ import { cn } from '@/lib/utils';
 import type { Tournament } from '@/types';
 import { Link } from '@inertiajs/react';
 import { ArrowUpRight, CalendarDays, EyeOff, Layers, Medal, Plus, Trophy, Users } from 'lucide-react';
-import { useState } from 'react';
 
 type Row = Tournament & { categories_count: number; registrations: number };
 
@@ -24,8 +22,7 @@ const FILTERS = [
 
 type FilterKey = (typeof FILTERS)[number]['key'];
 
-export default function TournamentsIndex({ tournaments, types }: { tournaments: Row[]; types: Options }) {
-    const [creating, setCreating] = useState(false);
+export default function TournamentsIndex({ tournaments }: { tournaments: Row[]; types?: Options }) {
     const defaultFilter: FilterKey = tournaments.some((t) => t.status.value === 'in_progress') ? 'live' : 'all';
     const [filter, setFilter] = useStickyState<FilterKey>('padelea.tournaments.filter', defaultFilter);
     const active = FILTERS.find((f) => f.key === filter) ?? FILTERS[3];
@@ -38,8 +35,10 @@ export default function TournamentsIndex({ tournaments, types }: { tournaments: 
                 title="Torneos"
                 description="Crea torneos, administra inscripciones, sortea los cuadros y carga resultados en vivo."
                 actions={
-                    <Button onClick={() => setCreating(true)} size="lg" className="px-5">
-                        <Plus /> Nuevo torneo
+                    <Button asChild size="lg" className="px-5">
+                        <Link href={route('admin.tournaments.create')}>
+                            <Plus /> Nuevo torneo
+                        </Link>
                     </Button>
                 }
             />
@@ -80,8 +79,10 @@ export default function TournamentsIndex({ tournaments, types }: { tournaments: 
                             : 'Prueba con otro filtro.'
                     }
                     action={
-                        <Button onClick={() => setCreating(true)}>
-                            <Plus /> Nuevo torneo
+                        <Button asChild>
+                            <Link href={route('admin.tournaments.create')}>
+                                <Plus /> Nuevo torneo
+                            </Link>
                         </Button>
                     }
                 />
@@ -92,8 +93,6 @@ export default function TournamentsIndex({ tournaments, types }: { tournaments: 
                     ))}
                 </div>
             )}
-
-            <TournamentFormDialog open={creating} onOpenChange={setCreating} types={types} />
         </AdminLayout>
     );
 }

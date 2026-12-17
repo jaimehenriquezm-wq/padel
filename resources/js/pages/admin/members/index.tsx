@@ -11,7 +11,7 @@ import { num } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Paginated, UserBrief } from '@/types';
 import { Link, router } from '@inertiajs/react';
-import { ChevronRight, GraduationCap, Search, ShieldAlert, Star, UserPlus, Users, X } from 'lucide-react';
+import { ChevronRight, GraduationCap, Search, ShieldAlert, Star, TrendingUp, UserPlus, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 export type MemberRow = UserBrief & {
@@ -31,9 +31,11 @@ interface Props {
     can_manage_roles: boolean;
     assignable: string[];
     counts: { total: number; members: number; coaches: number; sanctioned: number };
+    /** Sugerencias de ascenso (títulos en su categoría o muchos puntos). */
+    promotions?: { user_id: number; name: string; category: string; reason: string; promote_to: string | null }[];
 }
 
-export default function MembersIndex({ members, filters, roles, can_manage_roles, assignable, counts }: Props) {
+export default function MembersIndex({ members, filters, roles, can_manage_roles, assignable, counts, promotions = [] }: Props) {
     const [search, setSearch] = useState(filters.buscar ?? '');
     const [creating, setCreating] = useState(false);
     const can = useCan();
@@ -78,6 +80,28 @@ export default function MembersIndex({ members, filters, roles, can_manage_roles
                 <StatCard label="Profesores" value={num(counts.coaches)} icon={GraduationCap} tone="ball" />
                 <StatCard label="Sancionados" value={num(counts.sanctioned)} icon={ShieldAlert} tone={counts.sanctioned ? 'danger' : 'muted'} />
             </div>
+
+            {promotions.length > 0 && !filters.buscar && (
+                <div className="bg-card mt-6 rounded-2xl border p-4">
+                    <div className="mb-2 flex items-center gap-2 text-sm font-bold">
+                        <TrendingUp className="text-primary size-4" /> Sugerencias de ascenso
+                    </div>
+                    <ul className="divide-y text-sm">
+                        {promotions.map((p) => (
+                            <li key={p.user_id} className="flex items-center gap-3 py-2">
+                                <Link href={route('admin.members.show', p.user_id)} className="min-w-0 flex-1 truncate font-medium hover:underline">
+                                    {p.name}
+                                </Link>
+                                <span className="text-muted-foreground hidden truncate text-xs sm:block">{p.reason}</span>
+                                <span className="shrink-0 text-xs font-semibold">
+                                    {p.category}
+                                    {p.promote_to && ` → ${p.promote_to}`}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
 
             {/* Filtros */}
             <div className="mt-6 flex flex-col gap-3 lg:flex-row lg:items-center">

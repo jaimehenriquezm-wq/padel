@@ -12,11 +12,19 @@ use App\Models\TournamentRegistration;
 use App\Models\User;
 use App\Notifications\RegistrationNotification;
 use App\Services\ClubSetupService;
+use App\Services\PlayerCategoryService;
+use App\Services\RankingService;
+use App\Services\Tournament\AvailabilityService;
+use App\Services\Tournament\EligibilityService;
+use App\Services\Tournament\FormatPreviewService;
+use App\Services\Tournament\MyMatchesService;
 use App\Services\Tournament\RegistrationService;
 use App\Services\Tournament\StandingsService;
 use App\Support\CurrentClub;
+use App\Support\PlayerCategory;
 use App\Support\Present;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 /** Vista pública de torneos: cuadros, llaves, tablas, programación y resultados en vivo. */
@@ -64,7 +72,7 @@ class TournamentController extends Controller
         $match->load(['court', 'group', 'category', 'team1.player1', 'team1.player2', 'team2.player1', 'team2.player2', 't1p1', 't1p2', 't2p1', 't2p2', 'nextMatch']);
 
         $players = fn ($side) => collect($side === 1 ? [$match->t1p1, $match->t1p2] : [$match->t2p1, $match->t2p2])->filter()
-            ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name, 'category' => $u->membershipIn($tournament->club_id)?->category])->values();
+            ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name, 'category' => $u->membershipIn($tournament->club_id)?->category, 'photo' => $u->photoUrl()])->values();
 
         $h2h = TournamentMatch::where('id', '!=', $match->id)->whereNotNull('winner')
             ->where(fn ($q) => $q->where(fn ($w) => $w->where('team1_registration_id', $match->team1_registration_id)->where('team2_registration_id', $match->team2_registration_id))
@@ -95,9 +103,18 @@ class TournamentController extends Controller
         }
         $data = $request->validate([
             'category_id' => ['required', 'integer'],
+            // Pareja elegida en el buscador de jugadores del club (club.tournaments.partners).
+            'partner_id' => ['nullable', 'integer'],
             'partner_email' => ['nullable', 'email'],
             'partner_name' => ['nullable', 'string', 'max:120'],
             'looking_for_partner' => ['boolean'],
+            // Restricciones horarias opcionales: momentos en que la pareja no puede jugar.
+            'unavailability' => ['nullable', 'array', 'max:'.AvailabilityService::MAX_ITEMS],
+            'unavailability.*.date' => ['required', 'date'],
+            'unavailability.*.from' => ['nullable', 'date_format:H:i'],
+            'unavailability.*.to' => ['nullable', 'date_format:H:i'],
+            // Primera inscripción en el club sin categoría: el jugador la declara («No sé» = vacío).
+            'player_category' => ['nullable', Rule::in(PlayerCategory::options())],
         ]);
         abort_unless($tournament->visibleTo($request->user()), 404);
         if ($request->user()->isBlockedIn($current->get())) {
@@ -108,6 +125,9 @@ class TournamentController extends Controller
         if (! $me->membershipIn($current->get())) {
             $setup->addMember($current->get(), $me, ['jugador']);
         }
+        if (! empty($data['player_category'])) {
+            app(PlayerCategoryService::class)->declare($current->get(), $me, $data['player_category']);
+        }
         $partner = null;
         if (! empty($data['partner_email'])) {
             $email = mb_strtolower(trim($data['partner_email']));
@@ -117,10 +137,26 @@ class TournamentController extends Controller
                 $setup->addMember($current->get(), $partner, ['jugador']);
             }
         }
+        if (! $partner && ! empty($data['partner_id'])) {
+            $clubIds = array_values(array_filter([$current->get()->id, $current->get()->organizer_club_id]));
+            $partner = User::whereKey($data['partner_id'])->whereKeyNot($me->id)
+                ->whereHas('memberships', fn ($m) => $m->withoutGlobalScopes()->whereIn('club_id', $clubIds))->first();
+            if (! $partner) {
+                throw new BusinessRuleException('No encontramos a esa pareja entre los jugadores del club. Búscala de nuevo o invítala por correo.');
+            }
+            if (! $partner->membershipIn($current->get())) {
+                $setup->addMember($current->get(), $partner, ['jugador']);
+            }
+        }
         if (! $partner && empty($data['looking_for_partner']) && ! $category->isIndividual()) {
             throw new BusinessRuleException('Indica el correo de tu pareja o marca «busco pareja».');
         }
+        $availability = app(AvailabilityService::class);
+        $unavailability = $tournament->allow_unavailability ? $availability->normalize($tournament, $data['unavailability'] ?? []) : [];
         $reg = $service->register($category, $me, $partner, (bool) ($data['looking_for_partner'] ?? false), $me, staff: false);
+        if ($unavailability) {
+            $reg->update(['unavailability' => $unavailability]);
+        }
         // Aviso a los dos: la pareja se entera de que la inscribieron (y puede avisar al club si no corresponde).
         foreach (array_filter([$reg->player1, $reg->player2]) as $p) {
             if ($p->email) {
@@ -131,6 +167,21 @@ class TournamentController extends Controller
         return back()->with('success', $reg->status->value === 'waitlist'
             ? 'La categoría está llena: quedaste en lista de espera.'
             : '¡Listo! Quedaste inscrito'.($reg->balance() > 0 ? '. La inscripción se paga en el club.' : '.'));
+    }
+
+    /** El jugador cambia sus restricciones horarias (mientras su categoría no tenga partidos programados). */
+    public function availability(Request $request, Tournament $tournament, TournamentRegistration $registration, AvailabilityService $availability)
+    {
+        abort_unless($registration->category?->tournament_id === $tournament->id, 404);
+        $data = $request->validate([
+            'unavailability' => ['nullable', 'array', 'max:'.AvailabilityService::MAX_ITEMS],
+            'unavailability.*.date' => ['required', 'date'],
+            'unavailability.*.from' => ['nullable', 'date_format:H:i'],
+            'unavailability.*.to' => ['nullable', 'date_format:H:i'],
+        ]);
+        $availability->updateBySelf($registration, $request->user(), $data['unavailability'] ?? []);
+
+        return back()->with('success', 'Guardamos tus restricciones horarias.');
     }
 
     /** El jugador cancela su inscripción (antes del sorteo y sin pagos). */
@@ -155,29 +206,45 @@ class TournamentController extends Controller
             ->orderBy('stage')->orderBy('round')->orderBy('position')->get();
 
         $open = $tournament->registrationOpen();
-        $categories = $tournament->categories->map(function ($c) use ($matches, $standings, $viewer, $open) {
+        $ranking = app(RankingService::class);
+        $eligibility = app(EligibilityService::class);
+        $categories = $tournament->categories->map(function ($c) use ($matches, $standings, $viewer, $open, $ranking, $eligibility, $tournament) {
             $cm = $matches->where('tournament_category_id', $c->id);
             $mine = $viewer ? $c->registrations->first(fn ($r) => in_array($viewer->id, $r->playerIds(), true)
                 && ($r->isActive() || $r->status === RegistrationStatus::Waitlist)) : null;
             $drawn = $cm->isNotEmpty();
+            // Jugadores de cada pareja, para enlazar sus perfiles públicos.
+            $players = fn ($r) => $r ? collect([$r->player1, $r->player2])->filter()->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values()->all() : [];
+            $byReg = $c->registrations->keyBy('id');
 
             // array_merge (no +): 'rounds' de las rondas jugadas reemplaza al número de rondas de la categoría.
             return array_merge(Present::category($c), ['planned_rounds' => $c->rounds], [
-                'teams' => $c->registrations->filter->isActive()->values()->map(fn ($r) => ['id' => $r->id, 'name' => $r->name(), 'full_name' => $r->fullName(), 'seed' => $r->seed, 'status' => $r->status->value]),
+                'teams' => $c->registrations->filter->isActive()->values()->map(fn ($r) => ['id' => $r->id, 'name' => $r->name(), 'full_name' => $r->fullName(), 'seed' => $r->seed, 'status' => $r->status->value, 'players' => $players($r)]),
                 'waitlist' => $c->registrations->where('status.value', 'waitlist')->count(),
                 'spots_left' => $c->spotsLeft(),
-                'groups' => $c->groups->map(fn ($g) => ['id' => $g->id, 'name' => $g->name, 'standings' => $standings->forGroup($g),
+                'groups' => $c->groups->map(fn ($g) => ['id' => $g->id, 'name' => $g->name,
+                    'standings' => array_map(fn ($row) => $row + ['players' => $players($byReg[$row['registration_id'] ?? 0] ?? null)], $standings->forGroup($g)),
                     'matches' => $cm->where('tournament_group_id', $g->id)->values()->map(fn ($m) => Present::match($m, false))]),
                 'knockout' => $cm->where('stage', MatchStage::Knockout)->values()->map(fn ($m) => Present::match($m)),
                 'consolation' => $cm->where('stage', MatchStage::Consolation)->values()->map(fn ($m) => Present::match($m)),
                 'rounds' => $cm->where('stage', MatchStage::Americano)->groupBy('round')->map(fn ($g, $r) => ['round' => $r, 'matches' => $g->values()->map(fn ($m) => Present::match($m, false))])->values(),
                 'individual' => $c->isIndividual() && $cm->isNotEmpty() ? $standings->individual($c) : [],
                 'registration_open' => $open && ! $drawn,
+                // Puntos de ranking del campeón con las parejas inscritas (escala por tamaño del club).
+                'champion_points' => $ranking->championPoints($c),
+                // «Cómo se juega» en una línea (inscripción por pasos).
+                'how_to_play' => app(FormatPreviewService::class)->summary($c),
+                // Si quien mira puede inscribirse en esta categoría (null = sí; texto = por qué no).
+                'my_eligibility' => $viewer && $open && ! $drawn && ! $mine ? $eligibility->check($c, $viewer) : null,
                 'my_registration' => $mine ? [
                     'id' => $mine->id, 'name' => $mine->name(), 'status' => $mine->status->getLabel(), 'balance' => $mine->balance(),
                     'waitlist' => $mine->status === RegistrationStatus::Waitlist,
                     // Puede cancelarla él mismo mientras no haya sorteo ni pagos.
                     'can_cancel' => ! $drawn && (int) $mine->paid === 0,
+                    // Restricciones horarias: editables por el jugador mientras la categoría no tenga partidos programados.
+                    'unavailability' => $mine->unavailability ?? [],
+                    'unavailability_text' => app(AvailabilityService::class)->describe($mine->unavailability),
+                    'can_edit_unavailability' => $tournament->allow_unavailability && ! $cm->contains(fn ($m) => $m->scheduled_at !== null),
                 ] : null,
             ]);
         });
@@ -191,6 +258,13 @@ class TournamentController extends Controller
             'categories' => $categories,
             'schedule' => $schedule,
             'live_count' => $matches->where('status.value', 'in_play')->count(),
+            // Jugador sin categoría en el club: se le pide al inscribirse (campo «player_category»).
+            // «Mis partidos» de quien mira: próximo partido, rivales, resultados, grupo y llave.
+            'my_matches' => $viewer ? app(MyMatchesService::class)->forTournament($tournament, $viewer) : [],
+            'ask_category' => $viewer && $tournament->club->setting('ask_player_category') && ! filled($viewer->membershipIn($tournament->club_id)?->category),
+            'category_options' => PlayerCategory::options(),
+            // Hora del servidor: los cronómetros de los americanos por tiempo se calculan con ella.
+            'server_now' => now()->toIso8601String(),
             'progress' => [
                 'played' => $matches->filter->isDone()->where('status.value', '!=', 'bye')->count(),
                 'total' => $matches->where('status.value', '!=', 'bye')->count(),

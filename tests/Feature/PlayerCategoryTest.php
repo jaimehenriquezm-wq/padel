@@ -1,0 +1,362 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\CategoryFormat;
+use App\Exceptions\BusinessRuleException;
+use App\Models\Club;
+use App\Models\ClubMembership;
+use App\Models\RankingPoint;
+use App\Models\Tournament;
+use App\Models\TournamentCategory;
+use App\Models\User;
+use App\Notifications\CategoryChangedNotification;
+use App\Services\RankingService;
+use App\Services\Tournament\DrawService;
+use App\Services\Tournament\EligibilityService;
+use App\Services\Tournament\MatchResultService;
+use App\Services\Tournament\RegistrationService;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\BuildsClub;
+use Tests\TestCase;
+
+class PlayerCategoryTest extends TestCase
+{
+    use BuildsClub, RefreshDatabase;
+
+    protected Tournament $tournament;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite(); // páginas nuevas (club/player) aún no están en el manifiesto compilado
+        $this->buildClub();
+        $this->travelTo(CarbonImmutable::parse('2026-12-14 09:00'));
+        $this->tournament = Tournament::create([
+            'club_id' => $this->club->id, 'name' => 'Torneo de Verano', 'starts_on' => '2026-12-20', 'ends_on' => '2026-12-21',
+            'status' => 'registration',
+        ]);
+    }
+
+    protected function category(string $level = '4ª', CategoryFormat $format = CategoryFormat::Knockout): TournamentCategory
+    {
+        return TournamentCategory::create([
+            'club_id' => $this->club->id, 'tournament_id' => $this->tournament->id, 'name' => $level, 'level' => $level,
+            'format' => $format, 'capacity' => 32, 'price' => 0,
+        ]);
+    }
+
+    protected function ofCategory(?string $category, string $name = 'Jugador'): User
+    {
+        $u = $this->player($name);
+        ClubMembership::where('club_id', $this->club->id)->where('user_id', $u->id)->update(['category' => $category]);
+
+        return $u->fresh();
+    }
+
+    protected function setting(string $key, mixed $value): void
+    {
+        $this->club->update(['settings' => array_merge($this->club->settings ?? [], [$key => $value])]);
+        $this->club->refresh();
+    }
+
+    /** Títulos ganados en un nivel (puntos de campeón en categorías distintas). */
+    protected function titles(User $u, string $level, int $n): void
+    {
+        for ($i = 0; $i < $n; $i++) {
+            $t = Tournament::create(['club_id' => $this->club->id, 'name' => "Anterior $i", 'starts_on' => '2026-10-01', 'status' => 'finished']);
+            $c = TournamentCategory::create(['club_id' => $this->club->id, 'tournament_id' => $t->id, 'name' => $level, 'level' => $level,
+                'format' => CategoryFormat::Knockout, 'capacity' => 8]);
+            RankingPoint::create(['club_id' => $this->club->id, 'user_id' => $u->id, 'tournament_id' => $t->id, 'tournament_category_id' => $c->id,
+                'level' => $level, 'points' => 100, 'stage_reached' => 'champion', 'awarded_on' => '2026-10-01']);
+        }
+    }
+
+    protected function register(TournamentCategory $c, User $a, ?User $b = null, bool $looking = false)
+    {
+        return app(RegistrationService::class)->register($c->fresh(), $a, $b, $looking);
+    }
+
+    protected function assertRejected(callable $fn, string $contains): void
+    {
+        try {
+            $fn();
+            $this->fail('Se esperaba BusinessRuleException');
+        } catch (BusinessRuleException $e) {
+            $this->assertStringContainsString($contains, $e->getMessage());
+        }
+    }
+
+    // ── Elegibilidad ────────────────────────────────────────────────────
+
+    public function test_average_mode_allows_compensation_and_rejects_better_pairs(): void
+    {
+        $cat = $this->category('4ª');
+        $three = $this->ofCategory('3ª', 'Tres');
+        $five = $this->ofCategory('5ª', 'Cinco');
+        $four = $this->ofCategory('4ª', 'Cuatro');
+
+        // 3ª + 5ª = promedio 4: puede jugar 4ª
+        $this->assertNotNull($this->register($cat, $three, $five));
+        // 3ª + 4ª = 3,5: no
+        $other3 = $this->ofCategory('3ª', 'Otro');
+        $this->assertRejected(fn () => $this->register($cat, $other3, $four), 'es de 3ª: para jugar 4ª necesita una pareja de 5ª o menor');
+    }
+
+    public function test_playing_up_is_allowed_and_players_without_category_are_not_restricted(): void
+    {
+        $cat = $this->category('3ª');
+        // 5ª + 6ª juegan «hacia arriba» en 3ª
+        $this->assertNotNull($this->register($cat, $this->ofCategory('5ª'), $this->ofCategory('6ª')));
+        // Sin categoría vale lo mismo que la categoría del torneo
+        $cat4 = $this->category('4ª');
+        $this->assertNotNull($this->register($cat4, $this->ofCategory(null), $this->ofCategory('4ª')));
+        // Categoría del torneo sin número: sin restricción
+        $open = $this->category('Abierta');
+        $this->assertNotNull($this->register($open, $this->ofCategory('1ª'), $this->ofCategory('1ª')));
+    }
+
+    public function test_each_mode_requires_every_player(): void
+    {
+        $this->setting('category_eligibility', 'each');
+        $cat = $this->category('4ª');
+        $this->assertRejected(fn () => $this->register($cat, $this->ofCategory('3ª', 'Tres'), $this->ofCategory('6ª')), 'cada integrante debe ser de 4ª o menor');
+        $this->assertNotNull($this->register($cat, $this->ofCategory('4ª'), $this->ofCategory('5ª')));
+    }
+
+    public function test_off_mode_does_not_restrict(): void
+    {
+        $this->setting('category_eligibility', 'off');
+        $cat = $this->category('5ª');
+        $this->assertNotNull($this->register($cat, $this->ofCategory('1ª'), $this->ofCategory('2ª')));
+    }
+
+    public function test_individual_categories_check_each_player(): void
+    {
+        $cat = $this->category('4ª', CategoryFormat::Americano);
+        $this->assertRejected(fn () => $this->register($cat, $this->ofCategory('3ª', 'Tres')), 'es de 3ª: no puede jugar 4ª');
+        $this->assertNotNull($this->register($cat, $this->ofCategory('5ª')));
+    }
+
+    public function test_looking_for_partner_and_set_partner_are_checked(): void
+    {
+        $cat = $this->category('4ª');
+        $three = $this->ofCategory('3ª', 'Tres');
+        $reg = $this->register($cat, $three, null, true);
+        $this->assertRejected(fn () => app(RegistrationService::class)->setPartner($reg, $this->ofCategory('4ª')), 'necesita una pareja de 5ª o menor');
+        app(RegistrationService::class)->setPartner($reg->fresh(), $this->ofCategory('5ª'));
+        $this->assertNotNull($reg->fresh()->player2_id);
+
+        // Un 1ª no puede ni buscar pareja en 4ª: ni con un 6ª llega al promedio
+        $this->assertRejected(fn () => $this->register($cat, $this->ofCategory('1ª', 'Uno'), null, true), 'no puede jugar 4ª');
+    }
+
+    public function test_pair_singles_skips_ineligible_pairs_and_warns(): void
+    {
+        $cat = $this->category('4ª');
+        $twos = [$this->ofCategory('2ª', 'DosA'), $this->ofCategory('2ª', 'DosB')];
+        $this->register($cat, $this->ofCategory('3ª', 'Tres'), null, true);
+        $this->register($cat, $this->ofCategory('5ª', 'Cinco'), null, true);
+        // Un 2ª necesitaría un 6ª para jugar 4ª: no hay, quedan sin pareja
+        foreach ($twos as $t) {
+            $this->register($cat, $t, null, true);
+        }
+
+        $svc = app(RegistrationService::class);
+        $pairs = $svc->pairSingles($cat->fresh());
+        $this->assertCount(1, $pairs);
+        $this->assertNotEmpty($svc->skipped);
+        $this->assertEmpty(array_diff($svc->skipped, array_map(fn ($u) => $u->name, $twos)));
+    }
+
+    // ── Bloqueo por títulos ─────────────────────────────────────────────
+
+    public function test_two_titles_lock_the_player_in_that_level(): void
+    {
+        $cat = $this->category('4ª');
+        $champ = $this->ofCategory('4ª', 'Campeón');
+        $this->titles($champ, '4ª', 2);
+
+        $this->assertRejected(fn () => $this->register($cat, $champ, $this->ofCategory('4ª')), 'ganó 2 torneos de 4ª: debe subir a 3ª o jugar con una pareja de 5ª o menor');
+        // Compensa con una pareja de menor categoría
+        $this->assertNotNull($this->register($cat, $champ, $this->ofCategory('5ª')));
+
+        $locks = app(EligibilityService::class)->locks($this->club, $champ);
+        $this->assertSame([['level' => 4, 'label' => '4ª', 'titles' => 2, 'promote_to' => '3ª']], $locks);
+        $this->assertCount(1, app(RankingService::class)->promotionSuggestions($this->club));
+    }
+
+    public function test_one_title_does_not_lock_and_zero_disables_rule(): void
+    {
+        $cat = $this->category('4ª');
+        $one = $this->ofCategory('4ª');
+        $this->titles($one, '4ª', 1);
+        $this->assertNotNull($this->register($cat, $one, $this->ofCategory('4ª')));
+
+        $this->setting('titles_to_promote', 0);
+        $many = $this->ofCategory('4ª');
+        $this->titles($many, '4ª', 5);
+        $this->assertNotNull($this->register($cat->fresh(), $many, $this->ofCategory('4ª')));
+    }
+
+    public function test_staff_can_unlock_or_promote_from_member_page(): void
+    {
+        Notification::fake();
+        $cat = $this->category('4ª');
+        $champ = $this->ofCategory('4ª', 'Campeón');
+        $this->titles($champ, '4ª', 2);
+        $base = "/c/{$this->club->slug}/admin/jugadores/{$champ->id}";
+
+        $this->actingAs($this->owner)->get($base)->assertOk()
+            ->assertInertia(fn ($p) => $p->where('member.locks.0.label', '4ª')->where('member.locks.0.titles', 2));
+
+        $this->actingAs($this->owner)->post("$base/desbloquear", ['level' => 4])->assertRedirect();
+        $this->assertNotNull($this->register($cat, $champ, $this->ofCategory('4ª')));
+
+        $other = $this->ofCategory('4ª', 'Otro');
+        $this->titles($other, '4ª', 2);
+        $this->actingAs($this->owner)->post("/c/{$this->club->slug}/admin/jugadores/{$other->id}/subir-categoria", ['level' => 4])->assertRedirect();
+        $this->assertSame('3ª', $other->membershipIn($this->club)->category);
+        Notification::assertSentTo($other, CategoryChangedNotification::class);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'member.category']);
+    }
+
+    public function test_staff_category_change_is_audited_and_notified(): void
+    {
+        Notification::fake();
+        $p = $this->ofCategory('5ª');
+        $p->update(['email' => 'jugador@example.com']);
+        $this->actingAs($this->owner)->put("/c/{$this->club->slug}/admin/jugadores/{$p->id}", ['category' => '4ª'])->assertRedirect();
+        $this->assertSame('4ª', ClubMembership::where('user_id', $p->id)->value('category'));
+        Notification::assertSentTo($p, CategoryChangedNotification::class);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'member.category']);
+    }
+
+    // ── Ranking según tamaño ────────────────────────────────────────────
+
+    public function test_ranking_scale_by_number_of_pairs(): void
+    {
+        $ranking = app(RankingService::class);
+        $this->assertSame(40, $ranking->sizePercent($this->club, 2));
+        $this->assertSame(40, $ranking->sizePercent($this->club, 5));
+        $this->assertSame(70, $ranking->sizePercent($this->club, 6));
+        $this->assertSame(70, $ranking->sizePercent($this->club, 11));
+        $this->assertSame(100, $ranking->sizePercent($this->club, 12));
+        $this->setting('ranking_size_scale', []);
+        $this->assertSame(100, $ranking->sizePercent($this->club, 2));
+    }
+
+    public function test_champion_points_scaled_when_awarding(): void
+    {
+        $cat = $this->category('Abierta');
+        $regs = [];
+        for ($i = 0; $i < 4; $i++) {
+            $regs[] = $this->register($cat, $this->player("A$i"), $this->player("B$i"));
+        }
+        $this->assertSame(['points' => 40, 'base' => 100, 'percent' => 40, 'teams' => 4], app(RankingService::class)->championPoints($cat->fresh()));
+
+        app(DrawService::class)->generate($cat->fresh());
+        foreach ([1, 2] as $round) {
+            foreach ($cat->matches()->where('round', $round)->where('status', '!=', 'bye')->get() as $m) {
+                app(MatchResultService::class)->record($m->fresh(), [[6, 3], [6, 4]]);
+            }
+        }
+        app(RankingService::class)->closeTournament($this->tournament->fresh());
+        $final = $cat->matches()->where('round', 2)->first();
+        $this->assertSame(40, (int) RankingPoint::where('user_id', $final->team1_player1_id)->sum('points'));
+    }
+
+    // ── Perfil público ─────────────────────────────────────────────────
+
+    public function test_public_profile_shows_stats_for_club_players_only(): void
+    {
+        $cat = $this->category('Abierta');
+        $me = $this->ofCategory('4ª', 'Yo');
+        $mate = $this->player('Pareja');
+        $this->register($cat, $me, $mate);
+        $this->register($cat, $this->player('R1'), $this->player('R2'));
+        app(DrawService::class)->generate($cat->fresh());
+        $m = $cat->matches()->first();
+        $mySide = in_array($me->id, $m->playerIds(1), true) ? 1 : 2;
+        app(MatchResultService::class)->record($m->fresh(), $mySide === 1 ? [[6, 3], [6, 4]] : [[3, 6], [4, 6]]);
+
+        $this->get("/c/{$this->club->slug}/jugadores/{$me->id}")->assertOk()
+            ->assertInertia(fn ($p) => $p->component('club/player')
+                ->where('player.category', '4ª')
+                ->where('stats.played', 1)
+                ->where('stats.won', 1)
+                ->where('stats.win_rate', 100)
+                ->where('stats.effectiveness', 63) // 12 de 19 juegos
+                ->where('recent.0.result', 'won')
+                ->where('recent.0.score', '6-3  6-4'));
+
+        $stranger = User::create(['name' => 'Ajeno', 'email' => 'ajeno@example.com']);
+        $this->get("/c/{$this->club->slug}/jugadores/{$stranger->id}")->assertNotFound();
+        $otherClub = Club::create(['name' => 'Otro', 'slug' => 'otro-club']);
+        $this->get("/c/{$otherClub->slug}/jugadores/{$me->id}")->assertNotFound();
+    }
+
+    // ── Foto y registro ─────────────────────────────────────────────────
+
+    public function test_profile_photo_upload_and_removal(): void
+    {
+        Storage::fake('public');
+        $p = $this->player('Con foto');
+        $this->actingAs($p)->post('/settings/profile/photo', ['photo' => UploadedFile::fake()->image('yo.jpg', 400, 400)])->assertRedirect();
+        $path = $p->fresh()->photo_path;
+        $this->assertNotNull($path);
+        Storage::disk('public')->assertExists($path);
+
+        $this->actingAs($p)->post('/settings/profile/photo', ['photo' => UploadedFile::fake()->create('doc.pdf', 10, 'application/pdf')])
+            ->assertSessionHasErrors('photo');
+        $this->actingAs($p)->post('/settings/profile/photo', ['photo' => UploadedFile::fake()->image('grande.jpg')->size(5000)])
+            ->assertSessionHasErrors('photo');
+
+        $this->actingAs($p)->delete('/settings/profile/photo')->assertRedirect();
+        $this->assertNull($p->fresh()->photo_path);
+        Storage::disk('public')->assertMissing($path);
+    }
+
+    public function test_register_with_category_from_club_site(): void
+    {
+        $this->get("/register?club={$this->club->slug}")->assertOk()
+            ->assertInertia(fn ($p) => $p->where('ask_category', true)->where('category_options.3', '4ª'));
+
+        $this->post('/register', [
+            'name' => 'Nueva Jugadora', 'email' => 'nueva@example.com', 'password' => 'clave-segura-123',
+            'password_confirmation' => 'clave-segura-123', 'club' => $this->club->slug, 'category' => '5ª',
+        ])->assertRedirect();
+        $u = User::where('email', 'nueva@example.com')->first();
+        $this->assertSame('5ª', $u->membershipIn($this->club)->category);
+
+        // Con el ajuste apagado no se pide ni se guarda
+        $this->setting('ask_player_category', false);
+        auth()->logout();
+        $this->post('/register', [
+            'name' => 'Otra', 'email' => 'otra@example.com', 'password' => 'clave-segura-123',
+            'password_confirmation' => 'clave-segura-123', 'club' => $this->club->slug, 'category' => '3ª',
+        ]);
+        $this->assertNull(User::where('email', 'otra@example.com')->first()->membershipIn($this->club)->category);
+    }
+
+    public function test_first_public_registration_declares_category_and_is_checked(): void
+    {
+        $cat = $this->category('4ª');
+        $this->tournament->update(['is_public' => true]);
+        $me = $this->player('Yo');
+        $me->forceFill(['email_verified_at' => now()])->save();
+
+        $this->actingAs($me)->get("/c/{$this->club->slug}/torneos/{$this->tournament->slug}")
+            ->assertInertia(fn ($p) => $p->where('ask_category', true));
+
+        // Declara 3ª y busca pareja en 4ª: sigue siendo posible (con un 5ª o menor)
+        $this->actingAs($me)->post("/c/{$this->club->slug}/torneos/{$this->tournament->slug}/inscribirme", [
+            'category_id' => $cat->id, 'looking_for_partner' => true, 'player_category' => '3ª',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('3ª', $me->fresh()->membershipIn($this->club)->category);
+    }
+}

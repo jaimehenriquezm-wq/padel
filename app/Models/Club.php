@@ -55,6 +55,11 @@ class Club extends Model
         'reminder_hours' => 3,
         'min_staff_on_duty' => 1,
         'players_per_court' => 4,
+        // Torneos y ranking (ver App\Services\Tournament\EligibilityService y RankingService).
+        'titles_to_promote' => 2,
+        'category_eligibility' => 'average',
+        'ask_player_category' => true,
+        'ranking_size_scale' => [['min_teams' => 2, 'percent' => 40], ['min_teams' => 6, 'percent' => 70], ['min_teams' => 12, 'percent' => 100]],
     ];
 
     protected $guarded = ['id'];

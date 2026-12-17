@@ -7,7 +7,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { todayIso } from '@/lib/format';
 import type { Tournament } from '@/types';
 import { useForm } from '@inertiajs/react';
-import { Loader2 } from 'lucide-react';
+import { ImagePlus, Loader2, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import type { Options } from './types';
 
 /** Crea (sin `tournament`) o edita un torneo. */
@@ -35,15 +36,22 @@ export function TournamentFormDialog({
         registration_closes_at: t?.registration_closes_at ?? '',
         is_public: t?.is_public ?? true,
         awards_ranking: t?.awards_ranking ?? true,
+        allow_unavailability: t?.allow_unavailability ?? true,
         prizes: t?.prizes ?? '',
+        payment_info: t?.payment_info ?? '',
         rules: t?.rules ?? '',
+        venue: t?.venue ?? '',
+        cover: null as File | null,
+        remove_cover: false as boolean,
     });
     const { data, setData, errors, processing } = form;
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         if (t) {
-            form.put(route('admin.tournaments.update', { tournament: t.slug }), {
+            // Con flyer el envío es multipart: PUT se simula con _method (Laravel no lee archivos en PUT).
+            form.transform((d) => ({ ...d, _method: 'put' }));
+            form.post(route('admin.tournaments.update', { tournament: t.slug }), {
                 preserveScroll: true,
                 preserveState: true,
                 onSuccess: () => onOpenChange(false),
@@ -113,6 +121,20 @@ export function TournamentFormDialog({
                             </Field>
                         )}
                     </div>
+                    <Field label="Lugar" error={errors.venue} hint="Club o dirección donde se juega. Vacío = en el club.">
+                        <Input
+                            value={data.venue}
+                            onChange={(e) => setData('venue', e.target.value)}
+                            placeholder="Ej.: Club Padelíssimo, Av. Los Leones 123"
+                        />
+                    </Field>
+                    <FlyerField
+                        current={t?.cover && !data.remove_cover ? t.cover : null}
+                        file={data.cover}
+                        error={errors.cover}
+                        onFile={(f) => setData((d) => ({ ...d, cover: f, remove_cover: false }))}
+                        onRemove={() => setData((d) => ({ ...d, cover: null, remove_cover: true }))}
+                    />
                     <Field label="Descripción" error={errors.description}>
                         <Textarea
                             rows={3}
@@ -139,6 +161,14 @@ export function TournamentFormDialog({
                             />
                         </Field>
                     </div>
+                    <Field label="¿Cómo se paga la inscripción?" error={errors.payment_info} hint="Lo verá el jugador al inscribirse.">
+                        <Textarea
+                            rows={2}
+                            value={data.payment_info}
+                            onChange={(e) => setData('payment_info', e.target.value)}
+                            placeholder="Ej.: En el club antes del primer partido, o transferencia a…"
+                        />
+                    </Field>
                     <div className="grid gap-3 sm:grid-cols-2">
                         <ToggleRow
                             label="Visible en el sitio del club"
@@ -151,6 +181,12 @@ export function TournamentFormDialog({
                             hint="Se asignan al finalizar el torneo."
                             checked={data.awards_ranking}
                             onChange={(v) => setData('awards_ranking', v)}
+                        />
+                        <ToggleRow
+                            label="Restricciones horarias"
+                            hint="Las parejas indican al inscribirse los horarios en que no pueden jugar; la programación los respeta."
+                            checked={data.allow_unavailability}
+                            onChange={(v) => setData('allow_unavailability', v)}
                         />
                     </div>
                     <DialogFooter className="gap-2 pt-2">
@@ -165,6 +201,59 @@ export function TournamentFormDialog({
                 </form>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** Flyer del torneo: se muestra grande en la página pública. */
+function FlyerField({
+    current,
+    file,
+    error,
+    onFile,
+    onRemove,
+}: {
+    current: string | null;
+    file: File | null;
+    error?: string;
+    onFile: (f: File | null) => void;
+    onRemove: () => void;
+}) {
+    const [preview, setPreview] = useState<string | null>(null);
+    useEffect(() => {
+        if (!file) {
+            setPreview(null);
+            return;
+        }
+        const url = URL.createObjectURL(file);
+        setPreview(url);
+        return () => URL.revokeObjectURL(url);
+    }, [file]);
+    const shown = preview ?? current;
+    return (
+        <Field label="Flyer" error={error} hint="Imagen de hasta 4 MB. Se ve grande en la página del torneo.">
+            <div className="flex items-center gap-3">
+                {shown ? (
+                    <img src={shown} alt="Flyer" className="h-24 w-20 rounded-lg border object-cover" />
+                ) : (
+                    <span className="bg-muted text-muted-foreground flex h-24 w-20 items-center justify-center rounded-lg border">
+                        <ImagePlus className="size-5" />
+                    </span>
+                )}
+                <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" size="sm" asChild>
+                        <label className="cursor-pointer">
+                            <ImagePlus /> {shown ? 'Cambiar flyer' : 'Subir flyer'}
+                            <input type="file" accept="image/*" className="hidden" onChange={(e) => onFile(e.target.files?.[0] ?? null)} />
+                        </label>
+                    </Button>
+                    {shown && (
+                        <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
+                            <Trash2 /> Quitar
+                        </Button>
+                    )}
+                </div>
+            </div>
+        </Field>
     );
 }
 

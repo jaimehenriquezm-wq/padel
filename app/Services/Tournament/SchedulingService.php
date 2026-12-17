@@ -3,173 +3,245 @@
 namespace App\Services\Tournament;
 
 use App\Enums\BlockReason;
+use App\Enums\CourtStatus;
 use App\Enums\MatchStage;
 use App\Enums\MatchStatus;
 use App\Exceptions\BusinessRuleException;
+use App\Models\AuditLog;
 use App\Models\Court;
 use App\Models\CourtBlock;
 use App\Models\Tournament;
 use App\Models\TournamentCategory;
 use App\Models\TournamentMatch;
+use App\Models\User;
 use App\Services\ReservationService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Programa partidos en canchas y horarios: recorre los turnos disponibles en orden y asigna
- * cada partido al primer turno libre sin que un jugador juegue dos partidos a la vez,
- * con un descanso mínimo entre partidos. Bloquea la cancha en la grilla de reservas.
+ * Programa partidos en canchas y horarios. Recorre las jornadas elegidas (una o varias por día) en orden y asigna
+ * cada partido al primer turno libre respetando: cancha libre (reservas y bloqueos), jugadores sin otro partido
+ * (más el descanso), partidos de origen terminados antes, restricciones horarias de ambas parejas y bloques libres.
+ * Bloquea la cancha en la grilla de reservas (salvo en canchas temporales de otros clubes).
+ * Lo que no cabe queda sin horario, con sugerencias para resolverlo (SuggestionService).
  */
 class SchedulingService
 {
     /** Orden de las fases al programar: grupos y rondas primero, luego la llave (y su consolación, ronda a ronda). */
     protected const STAGE_ORDER = ['group' => 0, 'americano' => 0, 'knockout' => 1, 'consolation' => 1];
 
-    public function __construct(protected ReservationService $reservations) {}
+    /** Sugerencias que se calculan al programar (las demás se piden por partido). */
+    protected const SUGGEST_LIMIT = 12;
+
+    public function __construct(
+        protected ReservationService $reservations,
+        protected AvailabilityService $availability,
+    ) {}
 
     /**
+     * Forma corta: una sola jornada.
+     *
      * @param  array<int>  $courtIds
-     * @return array{scheduled:int, unscheduled:int}
+     * @return array{scheduled:int, unscheduled:int, unplaced:list<array>}
      */
     public function schedule(Tournament $tournament, array $courtIds, string $date, string $from, string $to, int $slotMinutes = 60, int $restMinutes = 0, ?array $categoryIds = null): array
     {
-        $courts = Court::withoutGlobalScopes()->where('club_id', $tournament->club_id)->whereIn('id', $courtIds)->ordered()->get();
-        if ($courts->isEmpty()) {
-            throw new BusinessRuleException('Elige al menos una cancha.');
-        }
-        $start = CarbonImmutable::parse("$date $from");
-        $end = CarbonImmutable::parse("$date $to");
-        if ($end->lte($start)) {
-            $end = $end->addDay();
-        }
+        return $this->plan($tournament, [
+            'court_ids' => $courtIds, 'days' => [['date' => $date, 'from' => $from, 'to' => $to]],
+            'slot_minutes' => $slotMinutes, 'rest_minutes' => $restMinutes, 'category_ids' => $categoryIds, 'free_blocks' => [],
+        ]);
+    }
+
+    /**
+     * @param  array{court_ids:array<int>, days:list<array{date:string,from:string,to:string}>, slot_minutes:int, rest_minutes?:int,
+     *               category_ids?:?array<int>, free_blocks?:list<array{date:string,from:string,to:string}>}  $o
+     * @return array{scheduled:int, unscheduled:int, unplaced:list<array{match_id:int, label:string, suggestions:list<array>}>}
+     */
+    public function plan(Tournament $tournament, array $o, bool $withSuggestions = true): array
+    {
+        $o = $this->cleanOptions($tournament, $o);
+        $board = $this->board($tournament, $o);
 
         // Sólo categorías de este torneo, aunque el formulario mande otras.
         $ownIds = TournamentCategory::withoutGlobalScopes()->where('tournament_id', $tournament->id)->pluck('id');
-        $targetIds = $categoryIds ? $ownIds->intersect(array_map('intval', $categoryIds))->values() : $ownIds;
+        $targetIds = $o['category_ids'] ? $ownIds->intersect($o['category_ids'])->values() : $ownIds;
         if ($targetIds->isEmpty()) {
             throw new BusinessRuleException('Elige al menos una categoría del torneo.');
         }
 
-        $all = TournamentMatch::withoutGlobalScopes()->whereIn('tournament_category_id', $ownIds)->get();
-        // Partidos que alimentan a cada partido (ganador o perdedor) y hora de término de los ya programados.
-        $feeders = [];
-        $endOf = [];
-        foreach ($all as $f) {
-            foreach ([$f->next_match_id, $f->loser_next_match_id] as $to) {
-                if ($to) {
-                    $feeders[$to][] = $f;
-                }
-            }
-            if ($f->scheduled_at) {
-                $endOf[$f->id] = CarbonImmutable::parse($f->scheduled_at)->addMinutes($f->duration_minutes ?: $slotMinutes);
-            }
-        }
-
-        $matches = TournamentMatch::withoutGlobalScopes()->with('category')
-            ->whereIn('tournament_category_id', $targetIds)
-            ->whereNull('scheduled_at')
-            ->whereNotIn('status', [MatchStatus::Bye->value, MatchStatus::Finished->value, MatchStatus::Walkover->value,
-                MatchStatus::Retired->value, MatchStatus::InPlay->value])
-            ->get()
+        $queue = collect($board->matches)
+            ->filter(fn (TournamentMatch $m) => $targetIds->contains($m->tournament_category_id) && $this->schedulable($m))
             ->sortBy(fn (TournamentMatch $m) => [self::STAGE_ORDER[$m->stage->value] ?? 9, $m->round, $m->stage === MatchStage::Consolation ? 1 : 0, $m->tournament_category_id, $m->position])
-            ->values();
-
-        // Ocupación existente de jugadores (partidos ya programados ese día)
-        $busy = [];
-        $all->filter(fn ($m) => $m->scheduled_at && $m->scheduled_at->toDateString() === $start->toDateString())
-            ->each(function ($m) use (&$busy) {
-                foreach ($m->allPlayerIds() as $p) {
-                    $busy[$p][] = [$m->scheduled_at, $m->scheduled_at->copy()->addMinutes($m->duration_minutes)];
-                }
-            });
-
-        // Un partido no puede empezar antes de que terminen (más el descanso) los partidos que lo alimentan.
-        $feedersDone = function (TournamentMatch $m, CarbonImmutable $t) use (&$feeders, &$endOf, $restMinutes): bool {
-            foreach ($feeders[$m->id] ?? [] as $f) {
-                if ($f->isDone()) {
-                    continue;
-                }
-                $end = $endOf[$f->id] ?? null;
-                if (! $end || $t->lt($end->addMinutes($restMinutes))) {
-                    return false;
-                }
-            }
-
-            return true;
-        };
+            ->values()->all();
 
         $scheduled = 0;
-        $queue = $matches->all();
-        DB::transaction(function () use (&$queue, &$scheduled, &$busy, &$endOf, $feedersDone, $courts, $start, $end, $slotMinutes, $restMinutes, $tournament) {
-            for ($t = $start; $t->addMinutes($slotMinutes)->lte($end) && $queue; $t = $t->addMinutes($slotMinutes)) {
-                $slotEnd = $t->addMinutes($slotMinutes);
-                foreach ($courts as $court) {
-                    if (! $this->reservations->isAvailable($court, $t, $slotEnd)) {
+        DB::transaction(function () use (&$queue, &$scheduled, $board, $tournament, $o) {
+            foreach ($board->slotTimes() as $t) {
+                if (! $queue) {
+                    break;
+                }
+                $end = $t->addMinutes($board->slot);
+                if ($board->inFreeBlock($t, $end)) {
+                    continue;
+                }
+                foreach ($board->courts as $court) {
+                    if (! $board->courtFree($court, $t, $end)) {
                         continue;
                     }
                     foreach ($queue as $k => $m) {
-                        $players = $m->allPlayerIds();
                         // Partidos de llave sin equipos aún: se programan igual, después de sus partidos de origen.
-                        if (! $feedersDone($m, $t) || $this->conflicts($players, $t, $slotEnd, $busy, $restMinutes)) {
+                        if (! $board->feedersDone($m, $t) || ! $board->playersFree($m->allPlayerIds(), $t, $end)
+                            || $board->restrictionConflicts($m, $t, $end)) {
                             continue;
                         }
-                        $block = CourtBlock::create([
-                            'club_id' => $tournament->club_id,
-                            'court_id' => $court->id,
-                            'starts_at' => $t,
-                            'ends_at' => $slotEnd,
-                            'reason' => BlockReason::Tournament,
-                            'notes' => $tournament->name.' · '.$m->category->name,
-                            'tournament_id' => $tournament->id,
-                        ]);
-                        $ready = $m->playerIds(1) && $m->playerIds(2);
-                        $m->update([
-                            'court_id' => $court->id,
-                            'scheduled_at' => $t,
-                            'duration_minutes' => $slotMinutes,
-                            'court_block_id' => $block->id,
-                            'status' => $m->isDone() ? $m->status : ($ready ? MatchStatus::Scheduled : MatchStatus::Pending),
-                        ]);
-                        foreach ($players as $p) {
-                            $busy[$p][] = [$t, $slotEnd];
-                        }
-                        $endOf[$m->id] = $slotEnd;
+                        $this->persist($m, $court, $t, $board->slot, $tournament);
+                        $board->occupy($m, $court->id, $t, $end);
                         unset($queue[$k]);
                         $scheduled++;
                         break;
                     }
                 }
             }
+            $tournament->update(['schedule_options' => $o]);
         });
 
-        return ['scheduled' => $scheduled, 'unscheduled' => count($queue)];
+        $board->forgetCells();
+        $unplaced = [];
+        $suggester = app(SuggestionService::class);
+        foreach (array_values($queue) as $i => $m) {
+            $unplaced[] = [
+                'match_id' => $m->id,
+                'label' => $this->matchLabel($m),
+                'suggestions' => $withSuggestions && $i < self::SUGGEST_LIMIT ? $suggester->forMatch($board, $m) : null,
+            ];
+        }
+
+        return ['scheduled' => $scheduled, 'unscheduled' => count($queue), 'unplaced' => $unplaced];
     }
 
-    /** Asigna cancha y hora a un partido a mano (mueve su bloqueo). */
-    public function assign(TournamentMatch $match, int $courtId, string $datetime, ?int $minutes = null): TournamentMatch
+    /** Arma el estado de programación con las opciones dadas (o las últimas usadas en el torneo). */
+    public function board(Tournament $tournament, ?array $o = null): ScheduleBoard
     {
-        $court = Court::withoutGlobalScopes()->where('club_id', $match->club_id)->findOrFail($courtId);
+        $o = $this->cleanOptions($tournament, $o ?? $this->options($tournament));
+        $courts = $this->courtsFor($tournament, $o['court_ids']);
+        if ($courts->isEmpty()) {
+            throw new BusinessRuleException('Elige al menos una cancha.');
+        }
+
+        return new ScheduleBoard($tournament, $courts, $o['slot_minutes'], $o['rest_minutes'], $o['days'], $o['free_blocks'],
+            $this->reservations, $this->availability);
+    }
+
+    /** Últimas opciones de programación del torneo o, si no hay, una jornada por día de 09:00 a 22:00 con todas las canchas. */
+    public function options(Tournament $tournament): array
+    {
+        $saved = $tournament->schedule_options ?? [];
+
+        return [
+            'court_ids' => $saved['court_ids'] ?? $this->courtsFor($tournament)->pluck('id')->all(),
+            'days' => $saved['days'] ?? array_map(fn ($d) => ['date' => $d, 'from' => '09:00', 'to' => '22:00'], $tournament->days()),
+            'slot_minutes' => (int) ($saved['slot_minutes'] ?? 90),
+            'rest_minutes' => (int) ($saved['rest_minutes'] ?? 0),
+            'category_ids' => $saved['category_ids'] ?? null,
+            'free_blocks' => $saved['free_blocks'] ?? [],
+        ];
+    }
+
+    /**
+     * Canchas que puede usar el torneo: las activas del club y las temporales de otros clubes agregadas a este torneo.
+     *
+     * @return Collection<int, Court>
+     */
+    public function courtsFor(Tournament $tournament, ?array $ids = null): Collection
+    {
+        $own = Court::withoutGlobalScopes()->where('club_id', $tournament->club_id)->whereNull('deleted_at')
+            ->where('status', CourtStatus::Active->value)
+            ->where(fn ($q) => $q->whereNull('tournament_id')->orWhere('tournament_id', $tournament->id))
+            ->when($ids !== null, fn ($q) => $q->whereIn('id', array_map('intval', $ids)))
+            ->orderByRaw('tournament_id is not null')->orderBy('sort')->orderBy('name')->get();
+
+        return $own->values();
+    }
+
+    /**
+     * Asigna cancha y hora a un partido a mano (mueve su bloqueo).
+     * Rechaza si un jugador ya juega a esa hora; si choca con una restricción horaria, sólo con $force («Lo acordé con la pareja»).
+     */
+    public function assign(TournamentMatch $match, int $courtId, string $datetime, ?int $minutes = null, bool $force = false): TournamentMatch
+    {
+        $tournament = $match->category->tournament;
+        $court = $this->courtsFor($tournament)->firstWhere('id', $courtId)
+            ?? Court::withoutGlobalScopes()->where('club_id', $match->club_id)->whereNull('tournament_id')->find($courtId);
+        if (! $court) {
+            throw new BusinessRuleException('Esa cancha no está disponible para este torneo.');
+        }
         $start = CarbonImmutable::parse($datetime);
         $minutes ??= $match->duration_minutes ?: 60;
         $end = $start->addMinutes($minutes);
 
-        return DB::transaction(function () use ($match, $court, $start, $end, $minutes) {
+        // Jugadores con otro partido del torneo a esa hora.
+        $board = new ScheduleBoard($tournament, collect([$court]), $minutes, 0, [], [], $this->reservations, $this->availability);
+        $fresh = $board->matches[$match->id] ?? $match;
+        foreach ($fresh->allPlayerIds() as $p) {
+            if (! $board->playersFree([$p], $start, $end, [$match->id])) {
+                $other = collect($board->busy[$p])->first(fn ($b) => $b[2] !== $match->id && $start->lt($b[1]) && $end->gt($b[0]));
+                $om = $other ? $board->matches[$other[2]] : null;
+                $name = User::find($p)?->name ?? 'Un jugador';
+                throw new BusinessRuleException("{$name} ya juega a esa hora".($om
+                    ? ': '.$this->matchLabel($om).' ('.$om->scheduled_at->format('H:i').($om->court ? ' en '.$om->court->label() : '').').'
+                    : '.'));
+            }
+        }
+
+        $conflicts = $board->restrictionConflicts($fresh, $start, $end);
+        if ($conflicts && ! $force) {
+            $r = reset($conflicts);
+            $item = $this->availability->conflict($r->unavailability, $start, $end);
+            throw new BusinessRuleException("{$r->name()} no puede jugar a esa hora ({$this->availability->describeOne($item)}). "
+                .'Si lo acordaste con la pareja, marca «Lo acordé con la pareja».');
+        }
+
+        return DB::transaction(function () use ($match, $court, $start, $end, $minutes, $board, $conflicts, $tournament) {
             if ($match->court_block_id) {
                 CourtBlock::withoutGlobalScopes()->whereKey($match->court_block_id)->delete();
+                $match->court_block_id = null;
             }
-            $this->reservations->assertAvailable($court, $start, $end);
-            $block = CourtBlock::create([
-                'club_id' => $match->club_id, 'court_id' => $court->id, 'starts_at' => $start, 'ends_at' => $end,
-                'reason' => BlockReason::Tournament, 'notes' => $match->category->tournament->name.' · '.$match->category->name,
-                'tournament_id' => $match->category->tournament_id,
-            ]);
-            $ready = $match->playerIds(1) && $match->playerIds(2);
-            $match->update([
-                'court_id' => $court->id, 'scheduled_at' => $start, 'duration_minutes' => $minutes, 'court_block_id' => $block->id,
-                'status' => $match->isDone() ? $match->status : ($ready ? MatchStatus::Scheduled : MatchStatus::Pending),
-            ]);
+            if ($court->isTemporary()) {
+                if (! $board->courtFree($court, $start, $end, [$match->id])) {
+                    throw new BusinessRuleException("La cancha {$court->label()} ya tiene otro partido a esa hora.");
+                }
+            } else {
+                $this->reservations->assertAvailable($court, $start, $end);
+            }
+            $this->persist($match, $court, $start, $minutes, $tournament);
+            if ($conflicts) {
+                AuditLog::record('match.scheduled_forced', $match, 'Programado fuera de la disponibilidad de '
+                    .collect($conflicts)->map->name()->implode(' y ').' (lo acordaron con la pareja): '
+                    .$this->matchLabel($match).' · '.$start->format('d/m H:i').' en '.$court->label());
+            }
 
             return $match;
+        });
+    }
+
+    /** Intercambio sugerido: el otro partido pasa a un turno libre y este toma su turno. */
+    public function swap(TournamentMatch $match, TournamentMatch $other, int $otherCourtId, string $otherAt): void
+    {
+        if (! $other->scheduled_at || ! $other->court_id || $other->isDone() || $other->status === MatchStatus::InPlay) {
+            throw new BusinessRuleException('La programación cambió: vuelve a pedir las sugerencias.');
+        }
+        if ($other->category->tournament_id !== $match->category->tournament_id) {
+            abort(404);
+        }
+        $slotCourt = $other->court_id;
+        $slotAt = $other->scheduled_at->format('Y-m-d H:i');
+        $minutes = $other->duration_minutes ?: 60;
+        DB::transaction(function () use ($match, $other, $otherCourtId, $otherAt, $slotCourt, $slotAt, $minutes) {
+            $this->unschedule($other);
+            $this->assign($match->fresh(), $slotCourt, $slotAt, $minutes);
+            $this->assign($other->fresh(), $otherCourtId, $otherAt, $minutes);
+            AuditLog::record('match.swapped', $match, 'Intercambio de horario: '.$this->matchLabel($match).' toma el turno de '.$this->matchLabel($other));
         });
     }
 
@@ -182,16 +254,98 @@ class SchedulingService
             'status' => $match->isDone() ? $match->status : MatchStatus::Pending]);
     }
 
-    protected function conflicts(array $players, CarbonImmutable $start, CarbonImmutable $end, array $busy, int $rest): bool
+    /** Agrega una cancha de otro club que sólo existe para este torneo. */
+    public function addVenueCourt(Tournament $tournament, string $name, string $venue): Court
     {
-        foreach ($players as $p) {
-            foreach ($busy[$p] ?? [] as [$s, $e]) {
-                if ($start->lt($e->copy()->addMinutes($rest)) && $end->gt($s->copy()->subMinutes($rest))) {
-                    return true;
+        $sort = 1000 + $tournament->venueCourts()->count();
+
+        return Court::create([
+            'club_id' => $tournament->club_id, 'tournament_id' => $tournament->id, 'name' => trim($name), 'venue' => trim($venue),
+            'sort' => $sort, 'durations' => [60, 90, 120], 'status' => CourtStatus::Active,
+        ]);
+    }
+
+    /** Quita una cancha temporal: sólo si no tiene partidos asignados. */
+    public function removeVenueCourt(Court $court): void
+    {
+        if (! $court->isTemporary()) {
+            throw new BusinessRuleException('Sólo se pueden quitar aquí las canchas de otros clubes.');
+        }
+        if (TournamentMatch::withoutGlobalScopes()->where('court_id', $court->id)->exists()) {
+            throw new BusinessRuleException("La cancha {$court->label()} tiene partidos asignados: cámbialos de cancha antes de quitarla.");
+        }
+        $court->forceDelete();
+    }
+
+    /** «4ª · Grupo A · Fecha 1 · Pérez / Soto vs Rojas / Díaz» */
+    public function matchLabel(TournamentMatch $m): string
+    {
+        return collect([$m->category?->name, $m->roundLabel(), $m->teamName(1).' vs '.$m->teamName(2)])->filter()->implode(' · ');
+    }
+
+    public function schedulable(TournamentMatch $m): bool
+    {
+        return ! $m->scheduled_at && ! in_array($m->status, [MatchStatus::Bye, MatchStatus::Finished, MatchStatus::Walkover,
+            MatchStatus::Retired, MatchStatus::InPlay], true);
+    }
+
+    /** Guarda el horario del partido y, en canchas propias, bloquea la grilla de reservas. */
+    protected function persist(TournamentMatch $m, Court $court, CarbonImmutable $start, int $minutes, Tournament $tournament): void
+    {
+        $blockId = null;
+        if (! $court->isTemporary()) {
+            $blockId = CourtBlock::create([
+                'club_id' => $tournament->club_id,
+                'court_id' => $court->id,
+                'starts_at' => $start,
+                'ends_at' => $start->addMinutes($minutes),
+                'reason' => BlockReason::Tournament,
+                'notes' => $tournament->name.' · '.$m->category->name,
+                'tournament_id' => $tournament->id,
+            ])->id;
+        }
+        $ready = $m->playerIds(1) && $m->playerIds(2);
+        $m->update([
+            'court_id' => $court->id,
+            'scheduled_at' => $start,
+            'duration_minutes' => $minutes,
+            'court_block_id' => $blockId,
+            'status' => $m->isDone() ? $m->status : ($ready ? MatchStatus::Scheduled : MatchStatus::Pending),
+        ]);
+    }
+
+    /** Normaliza las opciones: horas HH:MM, jornadas válidas y ordenadas. */
+    protected function cleanOptions(Tournament $tournament, array $o): array
+    {
+        $range = function (array $list, string $what) {
+            $out = [];
+            foreach ($list as $d) {
+                if (blank($d['date'] ?? null) || blank($d['from'] ?? null) || blank($d['to'] ?? null)) {
+                    continue;
                 }
+                $from = substr((string) $d['from'], 0, 5);
+                $to = substr((string) $d['to'], 0, 5);
+                if ($from === $to) {
+                    throw new BusinessRuleException("Revisa {$what}: «desde» y «hasta» no pueden ser iguales.");
+                }
+                $out[] = ['date' => CarbonImmutable::parse($d['date'])->format('Y-m-d'), 'from' => $from, 'to' => $to];
             }
+            usort($out, fn ($a, $b) => [$a['date'], $a['from']] <=> [$b['date'], $b['from']]);
+
+            return $out;
+        };
+        $days = $range($o['days'] ?? [], 'las jornadas');
+        if (! $days) {
+            throw new BusinessRuleException('Agrega al menos una jornada (día, desde y hasta).');
         }
 
-        return false;
+        return [
+            'court_ids' => array_values(array_map('intval', $o['court_ids'] ?? [])),
+            'days' => $days,
+            'slot_minutes' => max(15, (int) ($o['slot_minutes'] ?? 60)),
+            'rest_minutes' => max(0, (int) ($o['rest_minutes'] ?? 0)),
+            'category_ids' => isset($o['category_ids']) && $o['category_ids'] ? array_values(array_map('intval', $o['category_ids'])) : null,
+            'free_blocks' => $range($o['free_blocks'] ?? [], 'los bloques libres'),
+        ];
     }
 }

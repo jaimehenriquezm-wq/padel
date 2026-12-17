@@ -7,6 +7,7 @@ export interface IndividualRow {
     short: string;
     played: number;
     won: number;
+    drawn?: number;
     points_for: number;
     points_against: number;
     diff: number;
@@ -32,7 +33,13 @@ export interface CategoryData extends Category {
     has_draw: boolean;
     group_stage_done: boolean;
     has_knockout: boolean;
+    /** Grupos + llave: cuántos clasificados, cuántos pasan directo y cuántos juegan la previa. */
+    knockout_preview: { qualifiers: number; byes: number; playing: number; first_round: string; bye_round: string | null; text: string } | null;
+    /** Orden de desempates en uso (el de la categoría o el por defecto del formato). */
+    tiebreakers: string[];
     spots_left: number;
+    /** Puntos de ranking del campeón con los inscritos actuales (escala por tamaño del club). */
+    champion_points?: { points: number; base: number; percent: number; teams: number } | null;
     draws: { id: number; type: string; performer: string | null; at: string }[];
 }
 
@@ -41,7 +48,27 @@ export type Options = Record<string, string>;
 export interface ShowProps {
     tournament: Tournament;
     categories: CategoryData[];
-    courts: { id: number; name: string }[];
+    /** Canchas del club y canchas temporales de otros clubes («Cancha 1 · Club Norte»). */
+    courts: { id: number; name: string; venue?: string | null }[];
+    /** Canchas de otros clubes agregadas a este torneo. */
+    venue_courts?: { id: number; name: string; venue: string | null; matches: number }[];
+    /** Últimas opciones de programación (o las por defecto). */
+    schedule_options?: {
+        court_ids: number[];
+        days: { date: string; from: string; to: string }[];
+        slot_minutes: number;
+        rest_minutes: number;
+        category_ids: number[] | null;
+        free_blocks: { date: string; from: string; to: string }[];
+    };
+    /** Partidos que quedaron sin horario en la última programación, con sugerencias. */
+    schedule_report?:
+        | {
+              match_id: number;
+              label: string;
+              suggestions: { type: 'ask' | 'swap' | 'outside'; text: string; apply: Record<string, string | number | boolean> }[] | null;
+          }[]
+        | null;
     formats: Options;
     genders: Options;
     types: Options;
@@ -49,6 +76,8 @@ export interface ShowProps {
     methods: Option[];
     public_url: string;
     tv_url: string;
+    /** Hora del servidor, para los cronómetros de los americanos por tiempo. */
+    server_now?: string;
 }
 
 export const ACTIVE_REG = ['pending', 'confirmed'];

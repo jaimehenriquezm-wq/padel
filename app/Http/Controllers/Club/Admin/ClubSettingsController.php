@@ -6,8 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Club;
 use App\Models\RankingPointRule;
+use App\Services\Tournament\EligibilityService;
 use App\Support\CurrentClub;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 /** Ficha pública del club, políticas de reserva y tabla de puntos del ranking. */
@@ -53,12 +57,17 @@ class ClubSettingsController extends Controller
             'regulations' => ['nullable', 'string', 'max:10000'],
             'online_booking_enabled' => ['boolean'],
             'settings' => ['array'],
-            'settings.*' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            ...collect(Club::DEFAULT_SETTINGS)->filter(fn ($v) => is_int($v))
+                ->mapWithKeys(fn ($v, $k) => ["settings.$k" => ['nullable', 'integer', 'min:0', 'max:1000']])->all(),
+            'settings.titles_to_promote' => ['nullable', 'integer', 'min:0', 'max:20'],
+            'settings.category_eligibility' => ['nullable', Rule::in(EligibilityService::MODES)],
+            'settings.ask_player_category' => ['nullable', 'boolean'],
+            'settings.ranking_size_scale' => ['nullable'],
             'ranking_rules' => ['array'],
             'logo' => ['nullable', 'image', 'max:2048'],
             'cover' => ['nullable', 'image', 'max:4096'],
         ]);
-        $settings = array_intersect_key(array_map('intval', array_filter($data['settings'] ?? [], fn ($v) => $v !== null)), Club::DEFAULT_SETTINGS);
+        $settings = $this->settings($data['settings'] ?? []);
         $club->update(collect($data)->except(['settings', 'ranking_rules', 'logo', 'cover'])->all() + ['settings' => array_merge($club->settings ?? [], $settings)]);
 
         foreach ($data['ranking_rules'] ?? [] as $type => $stages) {
@@ -75,6 +84,47 @@ class ClubSettingsController extends Controller
         AuditLog::record('club.updated', $club, 'Ficha y políticas del club actualizadas');
 
         return back()->with('success', 'Datos del club guardados.');
+    }
+
+    /**
+     * Ajustes del club: los numéricos como enteros; los de torneos con su propio formato.
+     * La escala de ranking llega como JSON (así una lista vacía también se puede guardar).
+     */
+    protected function settings(array $input): array
+    {
+        $out = [];
+        foreach (Club::DEFAULT_SETTINGS as $key => $default) {
+            if (! array_key_exists($key, $input) || $input[$key] === null) {
+                continue;
+            }
+            $value = $input[$key];
+            $out[$key] = match (true) {
+                $key === 'ranking_size_scale' => $this->scale($value),
+                is_bool($default) => filter_var($value, FILTER_VALIDATE_BOOLEAN),
+                is_int($default) => (int) $value,
+                default => (string) $value,
+            };
+        }
+
+        return $out;
+    }
+
+    /** @return array<int, array{min_teams: int, percent: int}> */
+    protected function scale(mixed $value): array
+    {
+        $rows = is_string($value) ? json_decode($value, true) : $value;
+        $v = Validator::make(['rows' => is_array($rows) ? array_values($rows) : null], [
+            'rows' => ['present', 'array', 'max:10'],
+            'rows.*.min_teams' => ['required', 'integer', 'min:1', 'max:256'],
+            'rows.*.percent' => ['required', 'integer', 'min:0', 'max:200'],
+        ], [], ['rows.*.min_teams' => 'parejas mínimas', 'rows.*.percent' => 'porcentaje']);
+        if ($v->fails() || ! is_array($rows)) {
+            throw ValidationException::withMessages(['settings.ranking_size_scale' => $v->errors()->first() ?: 'La escala de puntos no es válida.']);
+        }
+        $rows = $v->validated()['rows'];
+
+        return collect($rows)->map(fn ($r) => ['min_teams' => (int) $r['min_teams'], 'percent' => (int) $r['percent']])
+            ->unique('min_teams')->sortBy('min_teams')->values()->all();
     }
 
     public function audit(Request $request)

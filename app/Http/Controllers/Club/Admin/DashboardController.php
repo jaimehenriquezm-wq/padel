@@ -75,7 +75,7 @@ class DashboardController extends Controller
             ]),
             'upcoming' => Tournament::where('status', 'draft')->orderBy('starts_on')->limit(4)->get()->map(fn ($t) => Present::tournament($t)),
             'matches_today' => $matchesToday->map(fn (TournamentMatch $m) => [
-                'id' => $m->id, 'time' => $m->scheduled_at?->format('H:i'), 'court' => $m->court?->name,
+                'id' => $m->id, 'time' => $m->scheduled_at?->format('H:i'), 'court' => $m->court?->label(),
                 'tournament' => $m->category?->tournament?->name, 'tournament_slug' => $m->category?->tournament?->slug,
                 'category' => $m->category?->name, 'team1' => $m->teamName(1), 'team2' => $m->teamName(2),
                 'status' => $m->status->getLabel(), 'finished' => $m->isDone(),

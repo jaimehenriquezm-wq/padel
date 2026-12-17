@@ -32,7 +32,11 @@ class DrawService
         protected StandingsService $standings,
     ) {}
 
-    public function generate(TournamentCategory $category, ?User $actor = null, ?int $courts = null): Draw
+    /**
+     * @param  int|null  $courts  canchas disponibles (americanos)
+     * @param  array<int>  $courtIds  canchas reales en orden: «Cancha 1» es la primera (americanos)
+     */
+    public function generate(TournamentCategory $category, ?User $actor = null, ?int $courts = null, array $courtIds = []): Draw
     {
         if ($category->matches()->exists()) {
             throw new BusinessRuleException('Esta categoría ya tiene cuadro. Bórralo primero si quieres volver a sortear.');
@@ -46,11 +50,16 @@ class DrawService
             throw new BusinessRuleException('Hay inscritos sin pareja. Arma las parejas antes de sortear.');
         }
 
-        $draw = DB::transaction(function () use ($category, $teams, $actor, $courts) {
+        $draw = DB::transaction(function () use ($category, $teams, $actor, $courts, $courtIds) {
+            if ($category->isPointsBased()) {
+                $courtIds = array_values(array_unique(array_map('intval', $courtIds)));
+                $category->update(['match_format' => array_merge($category->match_format ?? [], ['court_ids' => $courtIds])]);
+                $courts = $courtIds ? count($courtIds) : $courts;
+            }
             $result = match ($category->format) {
                 CategoryFormat::Knockout => $this->buildKnockout($category, $teams),
                 CategoryFormat::GroupsKnockout => $this->buildGroups($category, $teams),
-                CategoryFormat::RoundRobin, CategoryFormat::FixedAmericano => $this->buildRoundRobin($category, $teams),
+                CategoryFormat::RoundRobin, CategoryFormat::FixedAmericano => $this->buildRoundRobin($category, $teams, $courts),
                 CategoryFormat::Americano => $this->buildAmericano($category, $teams, $courts),
                 CategoryFormat::Mexicano => $this->buildMexicanoRound($category, 1, $courts),
             };
@@ -225,10 +234,26 @@ class DrawService
 
     // ── Grupos ────────────────────────────────────────────────────────
 
+    /**
+     * Tamaños de grupo: con n equipos y tamaño base s se arman max(1, ⌊n/s⌋) grupos y los que sobran se reparten
+     * de a uno, empezando por el grupo A (s = 3: 7 → 4+3, 8 → 4+4, 10 → 4+3+3, 11 → 4+4+3; 5 → un grupo de 5).
+     *
+     * @return array<int, int>
+     */
+    public static function groupSizes(int $teams, int $size): array
+    {
+        $size = max(2, $size);
+        $count = max(1, intdiv($teams, $size));
+        $base = intdiv($teams, $count);
+        $extra = $teams % $count;
+
+        return array_map(fn ($g) => $base + ($g < $extra ? 1 : 0), range(0, $count - 1));
+    }
+
     protected function buildGroups(TournamentCategory $category, Collection $teams): array
     {
-        $size = max(3, (int) $category->group_size);
-        $groupCount = max(1, (int) ceil($teams->count() / $size));
+        $sizes = self::groupSizes($teams->count(), max(3, (int) $category->group_size));
+        $groupCount = count($sizes);
         $letters = range('A', 'Z');
         $groups = [];
         for ($g = 0; $g < $groupCount; $g++) {
@@ -239,19 +264,31 @@ class DrawService
                 'sort' => $g,
             ]);
         }
-        // Reparto en serpentina: las cabezas de serie quedan en grupos distintos.
+        // Reparto en serpentina (A B C, C B A, …): las cabezas de serie quedan en grupos distintos.
+        // Un grupo lleno se salta, así los grupos con un equipo más son los primeros.
         $members = array_fill(0, $groupCount, []);
-        foreach ($teams->values() as $i => $team) {
-            $row = intdiv($i, $groupCount);
-            $col = $i % $groupCount;
-            $g = $row % 2 === 0 ? $col : $groupCount - 1 - $col;
-            $members[$g][] = $team;
-            $team->update(['seed' => $i + 1]);
+        $row = 0;
+        $team = $teams->values();
+        $i = 0;
+        while ($i < $team->count()) {
+            $cols = range(0, $groupCount - 1);
+            foreach ($row % 2 === 0 ? $cols : array_reverse($cols) as $g) {
+                if ($i >= $team->count()) {
+                    break;
+                }
+                if (count($members[$g]) >= $sizes[$g]) {
+                    continue;
+                }
+                $members[$g][] = $team[$i];
+                $team[$i]->update(['seed' => $i + 1]);
+                $i++;
+            }
+            $row++;
         }
         $out = [];
         foreach ($groups as $g => $group) {
-            foreach ($members[$g] as $k => $team) {
-                $group->registrations()->attach($team->id, ['sort' => $k]);
+            foreach ($members[$g] as $k => $t) {
+                $group->registrations()->attach($t->id, ['sort' => $k]);
             }
             $this->createRoundRobinMatches($category, collect($members[$g]), $group);
             $out[$group->name] = collect($members[$g])->map(fn ($t) => $t->name())->all();
@@ -260,7 +297,7 @@ class DrawService
         return ['groups' => $out];
     }
 
-    protected function buildRoundRobin(TournamentCategory $category, Collection $teams): array
+    protected function buildRoundRobin(TournamentCategory $category, Collection $teams, ?int $courts = null): array
     {
         $group = TournamentGroup::create([
             'club_id' => $category->club_id, 'tournament_category_id' => $category->id, 'name' => 'Tabla general', 'sort' => 0,
@@ -268,16 +305,35 @@ class DrawService
         foreach ($teams->values() as $k => $team) {
             $group->registrations()->attach($team->id, ['sort' => $k]);
         }
-        $this->createRoundRobinMatches($category, $teams, $group);
+        $this->createRoundRobinMatches($category, $teams, $group, $category->format === CategoryFormat::FixedAmericano ? ($courts ?? 0) : null);
 
         return ['teams' => $teams->map(fn ($t) => $t->name())->all()];
     }
 
-    protected function createRoundRobinMatches(TournamentCategory $category, Collection $teams, TournamentGroup $group): void
+    /**
+     * Partidos de todos contra todos. En el americano por parejas fijas ($courts no nulo) cada partido lleva su
+     * «Cancha N», que rota ronda a ronda; el orden de los partidos se elige para que las parejas no repitan cancha.
+     */
+    protected function createRoundRobinMatches(TournamentCategory $category, Collection $teams, TournamentGroup $group, ?int $courts = null): void
     {
         $byId = $teams->keyBy('id');
-        foreach (RoundRobin::rounds($teams->pluck('id')->all()) as $r => $matches) {
+        $rounds = RoundRobin::rounds($teams->pluck('id')->all());
+        $k = $courts === null ? 0 : max(1, min($courts ?: PHP_INT_MAX, max(array_map('count', $rounds ?: [[]]))));
+        $lastCourt = $history = [];
+        foreach ($rounds as $r => $matches) {
+            if ($k) {
+                [$order] = AmericanoScheduler::orderForCourts($matches, $lastCourt, $r + 1, $k, $history);
+                $matches = array_map(fn ($i) => $matches[$i], $order);
+                $lastCourt = [];
+            }
             foreach ($matches as $p => [$a, $b]) {
+                $number = $k ? AmericanoScheduler::courtFor($r + 1, $p + 1, $k) : null;
+                if ($k) {
+                    foreach ([$a, $b] as $team) {
+                        $lastCourt[$team] = $number;
+                        $history[$team][$number] = ($history[$team][$number] ?? 0) + 1;
+                    }
+                }
                 $m = TournamentMatch::create([
                     'club_id' => $category->club_id,
                     'tournament_category_id' => $category->id,
@@ -285,6 +341,7 @@ class DrawService
                     'tournament_group_id' => $group->id,
                     'round' => $r + 1,
                     'position' => $p + 1,
+                    'court_number' => $number,
                     'status' => MatchStatus::Pending,
                 ]);
                 $this->assignTeam($m, 1, $a, $byId[$a] ?? null);
@@ -306,17 +363,8 @@ class DrawService
             throw new BusinessRuleException('Faltan partidos de la fase de grupos.');
         }
 
-        $q = max(1, (int) $category->qualifiers_per_group);
-        $byPosition = [];
-        $groupOf = [];
-        foreach ($category->groups()->get() as $group) {
-            foreach (array_slice($this->standings->forGroup($group), 0, $q) as $row) {
-                $byPosition[$row['position']][] = $row['registration_id'];
-                $groupOf[$row['registration_id']] = $group->name;
-            }
-        }
-        ksort($byPosition);
-        $seeded = array_merge(...array_values($byPosition)); // 1º de cada grupo, luego 2º, …
+        // 1º de cada grupo, luego 2º, …; dentro de cada posición, por rendimiento: el mejor 1º pasa directo si hay byes.
+        ['seeded' => $seeded, 'groupOf' => $groupOf] = $this->standings->qualifiers($category);
 
         $draw = DB::transaction(function () use ($category, $seeded, $groupOf, $actor) {
             $pairs = $this->bracket->firstRound($seeded, $groupOf);
@@ -339,6 +387,55 @@ class DrawService
         return $draw;
     }
 
+    /**
+     * Cómo queda la llave final de una categoría con grupos: cuántos clasificados, cuántos pasan directo
+     * y cuántos juegan la previa. Antes del sorteo se estima con los inscritos activos.
+     *
+     * @return array{qualifiers:int, size:int, byes:int, playing:int, first_round:string, bye_round:?string, text:string}|null
+     */
+    public function knockoutPreview(TournamentCategory $category): ?array
+    {
+        if ($category->format !== CategoryFormat::GroupsKnockout) {
+            return null;
+        }
+        $q = max(1, (int) $category->qualifiers_per_group);
+        $groups = $category->groups()->withCount('registrations')->get();
+        $sizes = $groups->isNotEmpty()
+            ? $groups->pluck('registrations_count')->all()
+            : ($category->activeRegistrations()->count() >= 2
+                ? self::groupSizes($category->activeRegistrations()->count(), max(3, (int) $category->group_size))
+                : []);
+        $n = array_sum(array_map(fn ($s) => min($q, $s), $sizes));
+        if ($n < 2) {
+            return null;
+        }
+        $size = BracketBuilder::sizeFor($n);
+        $byes = $size - $n;
+        $rounds = (int) log($size, 2);
+        $first = self::roundName($rounds - 1);
+        $second = $rounds >= 2 ? self::roundName($rounds - 2) : null;
+        $groupsText = count($sizes) === 1 ? '1 grupo' : count($sizes).' grupos';
+        $text = $byes === 0
+            ? "Con {$n} clasificados ({$groupsText}) la llave queda completa: todos parten en ".mb_strtolower($first).'.'
+            : "Con {$n} clasificados: {$byes} ".($byes === 1 ? 'pasa' : 'pasan').' directo a '.mb_strtolower($second)
+                .' y '.($n - $byes).' parejas juegan la previa.';
+
+        return ['qualifiers' => $n, 'size' => $size, 'byes' => $byes, 'playing' => $n - $byes, 'first_round' => $first, 'bye_round' => $byes ? $second : null, 'text' => $text];
+    }
+
+    /** Nombre de una ronda de llave según cuántas faltan para la final (0 = final). */
+    public static function roundName(int $fromEnd): string
+    {
+        return match ($fromEnd) {
+            0 => 'Final',
+            1 => 'Semifinal',
+            2 => 'Cuartos de final',
+            3 => 'Octavos de final',
+            4 => 'Dieciseisavos de final',
+            default => 'Ronda de '.(2 ** ($fromEnd + 1)),
+        };
+    }
+
     // ── Americano y mexicano ──────────────────────────────────────────
 
     protected function buildAmericano(TournamentCategory $category, Collection $teams, ?int $courts): array
@@ -346,6 +443,7 @@ class DrawService
         $players = $teams->pluck('player1_id')->all();
         $rounds = $category->rounds ?: min(count($players) - 1, 7);
         $schedule = $this->americano->generate($players, $rounds, $courts);
+        $k = max(1, count($schedule[0]['matches'] ?? []));
         $names = User::whereIn('id', $players)->get()->keyBy('id');
 
         $out = [];
@@ -357,6 +455,7 @@ class DrawService
                     'stage' => MatchStage::Americano,
                     'round' => $r + 1,
                     'position' => $p + 1,
+                    'court_number' => AmericanoScheduler::courtFor($r + 1, $p + 1, $k),
                     'team1_player1_id' => $t1[0], 'team1_player2_id' => $t1[1],
                     'team2_player1_id' => $t2[0], 'team2_player2_id' => $t2[1],
                     'status' => MatchStatus::Pending,
@@ -407,6 +506,7 @@ class DrawService
                 'stage' => MatchStage::Americano,
                 'round' => $round,
                 'position' => $p + 1,
+                'court_number' => $p + 1, // mexicano: la cancha 1 es la de los mejores de la tabla
                 'team1_player1_id' => $a, 'team1_player2_id' => $d,
                 'team2_player1_id' => $b, 'team2_player2_id' => $c,
                 'status' => MatchStatus::Pending,
@@ -423,6 +523,7 @@ class DrawService
         if ($category->rounds && $round > $category->rounds) {
             throw new BusinessRuleException("El mexicano ya completó sus {$category->rounds} rondas.");
         }
+        $courts ??= count(($category->match_format ?? [])['court_ids'] ?? []) ?: null;
         $result = DB::transaction(fn () => $this->buildMexicanoRound($category, $round, $courts));
 
         return Draw::create([

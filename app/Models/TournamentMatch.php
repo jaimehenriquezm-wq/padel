@@ -40,7 +40,8 @@ class TournamentMatch extends Model
 
     public function court(): BelongsTo
     {
-        return $this->belongsTo(Court::class)->withTrashed();
+        // Incluye las canchas temporales de otros clubes que usa el torneo.
+        return $this->belongsTo(Court::class)->withTrashed()->withoutGlobalScope(Court::PERMANENT);
     }
 
     public function team1(): BelongsTo
@@ -104,6 +105,42 @@ class TournamentMatch extends Model
     public function allPlayerIds(): array
     {
         return array_merge($this->playerIds(1), $this->playerIds(2));
+    }
+
+    /** Partido terminado sin ganador (americano por tiempo o a puntos con marcador igualado). */
+    public function isDraw(): bool
+    {
+        return $this->status === MatchStatus::Finished && ! $this->winner;
+    }
+
+    /**
+     * Cancha que se muestra: la cancha programada; si no hay, la «Cancha N» del americano
+     * (con el nombre de la cancha real si la categoría tiene canchas asignadas).
+     */
+    public function courtLabel(): ?string
+    {
+        if ($this->court_id && $this->court) {
+            return $this->court->label();
+        }
+        if (! $this->court_number) {
+            return null;
+        }
+
+        return self::courtNamesFor($this->tournament_category_id)[$this->court_number - 1] ?? 'Cancha '.$this->court_number;
+    }
+
+    /** Canchas reales asignadas a la categoría, en orden (Cancha 1 → la primera). Se calcula una vez por categoría. */
+    protected static function courtNamesFor(int $categoryId): array
+    {
+        return once(function () use ($categoryId) {
+            $ids = array_map('intval', (array) ((TournamentCategory::withoutGlobalScopes()->find($categoryId)?->match_format ?? [])['court_ids'] ?? []));
+            if (! $ids) {
+                return [];
+            }
+            $courts = Court::withoutGlobalScopes()->withTrashed()->whereIn('id', $ids)->pluck('name', 'id');
+
+            return array_values(array_filter(array_map(fn ($id) => $courts[$id] ?? null, $ids)));
+        });
     }
 
     public function isDone(): bool

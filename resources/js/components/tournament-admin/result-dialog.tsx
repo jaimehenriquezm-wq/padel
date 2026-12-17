@@ -1,6 +1,7 @@
 import { EnumBadge, LiveBadge } from '@/components/padel/enum-badge';
 import { NativeSelect } from '@/components/padel/field';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -65,6 +66,12 @@ function ResultBody({
 
     const [courtId, setCourtId] = useState<string>(match.court_id ? String(match.court_id) : '');
     const [when, setWhen] = useState<string>(match.scheduled_at ? match.scheduled_at.slice(0, 16) : '');
+    // «Lo acordé con la pareja»: programa aunque choque con una restricción horaria (queda en la auditoría).
+    const [force, setForce] = useState(false);
+    const restrictions = [match.team1, match.team2]
+        .map((t) => category.registrations.find((r) => r.id === t.registration_id))
+        .filter((r) => r?.unavailability_text)
+        .map((r) => `${r!.name}: ${r!.unavailability_text!.replace(/^No puede: /, 'no puede ')}`);
 
     const teams = [match.team1, match.team2];
     const disabled = !match.ready;
@@ -108,7 +115,7 @@ function ResultBody({
     const schedule = (empty = false) => {
         router.post(
             route('admin.matches.assign', { match: match.id }),
-            empty ? { court_id: null, scheduled_at: null } : { court_id: courtId ? Number(courtId) : null, scheduled_at: when || null },
+            empty ? { court_id: null, scheduled_at: null } : { court_id: courtId ? Number(courtId) : null, scheduled_at: when || null, force },
             { ...keep, onSuccess: () => empty && (setCourtId(''), setWhen('')) },
         );
     };
@@ -258,7 +265,9 @@ function ResultBody({
                                         </table>
                                         <p className="text-muted-foreground mt-2 text-xs">
                                             {points
-                                                ? `Partido a ${mf.americano_points ?? 24} puntos.`
+                                                ? mf.mode === 'time'
+                                                    ? `Ronda de ${mf.minutes ?? 20} minutos: anota los puntos de cada lado; si quedan iguales es empate.`
+                                                    : `Partido a ${mf.americano_points ?? 24} puntos.`
                                                 : `${mf.sets === 1 ? 'Un set' : 'Al mejor de 3'} a ${mf.games_per_set} games${mf.golden_point ? ', punto de oro' : ''}${mf.sets === 3 && mf.super_tiebreak ? '; tercer set súper tie-break a 10' : ''}.`}
                                             {status === 'retired' && ' En retiro, anota el marcador hasta el abandono.'}
                                         </p>
@@ -392,6 +401,22 @@ function ResultBody({
                         </NativeSelect>
                         <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Fecha y hora" />
                     </div>
+                    {restrictions.length > 0 && (
+                        <ul className="mt-2 grid gap-0.5 text-xs text-amber-700 dark:text-amber-400">
+                            {restrictions.map((t) => (
+                                <li key={t}>{t}</li>
+                            ))}
+                        </ul>
+                    )}
+                    <label className="mt-2 flex cursor-pointer items-start gap-2 text-sm">
+                        <Checkbox checked={force} onCheckedChange={(v) => setForce(v === true)} className="mt-0.5" />
+                        <span>
+                            Lo acordé con la pareja
+                            <span className="text-muted-foreground block text-xs">
+                                Permite un horario que choca con su restricción horaria. Queda registrado en la auditoría.
+                            </span>
+                        </span>
+                    </label>
                     <div className="mt-3 flex flex-wrap justify-end gap-2">
                         {match.scheduled_at && (
                             <Button type="button" variant="ghost" size="sm" onClick={() => schedule(true)}>

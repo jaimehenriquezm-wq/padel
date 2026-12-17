@@ -6,6 +6,7 @@ use App\Enums\MatchStage;
 use App\Enums\MatchStatus;
 use App\Exceptions\BusinessRuleException;
 use App\Models\AuditLog;
+use App\Models\TournamentCategory;
 use App\Models\TournamentMatch;
 use Illuminate\Support\Facades\DB;
 
@@ -49,7 +50,8 @@ class MatchResultService
             }
             if ($match->category->isPointsBased()) {
                 $winner = $t1Games === $t2Games ? null : ($t1Games > $t2Games ? 1 : 2);
-                if ($winner === null && $match->stage !== MatchStage::Americano) {
+                // Empate: en americanos rotativos y en cualquier americano por tiempo (cuenta como jugado, sin ganador).
+                if ($winner === null && $match->stage !== MatchStage::Americano && ! $match->category->isTimed()) {
                     throw new BusinessRuleException('El partido no puede quedar empatado.');
                 }
             } else {
@@ -87,6 +89,38 @@ class MatchResultService
         $match->update(['status' => MatchStatus::InPlay, 'started_at' => now()]);
 
         return $match;
+    }
+
+    /**
+     * Americano por tiempo: «Iniciar ronda N». Pone en juego los partidos de la ronda que tienen a sus dos
+     * parejas y marca la hora de inicio, desde la que corre el cronómetro. Volver a iniciarla reinicia el cronómetro.
+     *
+     * @return int partidos iniciados
+     */
+    public function startRound(TournamentCategory $category, int $round): int
+    {
+        if (! $category->isPointsBased()) {
+            throw new BusinessRuleException('Sólo los americanos se juegan por rondas con cronómetro.');
+        }
+        $stage = $category->isIndividual() ? MatchStage::Americano : MatchStage::Group;
+        $matches = TournamentMatch::withoutGlobalScopes()->where('tournament_category_id', $category->id)
+            ->where('stage', $stage->value)->where('round', $round)->get();
+        if ($matches->isEmpty()) {
+            throw new BusinessRuleException("La ronda {$round} no existe.");
+        }
+        $open = $matches->reject(fn (TournamentMatch $m) => $m->isDone())->filter(fn (TournamentMatch $m) => $m->playerIds(1) && $m->playerIds(2));
+        if ($open->isEmpty()) {
+            throw new BusinessRuleException("La ronda {$round} ya terminó.");
+        }
+        $now = now();
+        DB::transaction(function () use ($open, $now) {
+            foreach ($open as $m) {
+                $m->update(['status' => MatchStatus::InPlay, 'started_at' => $now]);
+            }
+        });
+        AuditLog::record('round.started', $category, "Ronda {$round} iniciada: ".$category->tournament->name.' · '.$category->name);
+
+        return $open->count();
     }
 
     /** Marcador parcial en vivo (sin cerrar el partido). */

@@ -1,5 +1,6 @@
 import { matchHref, useAutoRefresh } from '@/components/club/live';
 import { EnumBadge, LiveBadge } from '@/components/padel/enum-badge';
+import { PlayerAvatar, playerHref } from '@/components/padel/player-avatar';
 import ClubLayout from '@/layouts/club-layout';
 import { dateLabel } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -7,7 +8,7 @@ import type { Category, Match, Tournament } from '@/types';
 import { Link } from '@inertiajs/react';
 import { ArrowLeft, ArrowRight, CalendarDays, Flag, History, MapPin, Play, Swords, Timer, Trophy } from 'lucide-react';
 
-type Player = { id: number; name: string; category: string | null };
+type Player = { id: number; name: string; category: string | null; photo?: string | null };
 
 interface Props {
     tournament: Tournament;
@@ -82,9 +83,17 @@ export default function MatchShow({ tournament, category, match, head_to_head }:
                                     {players.length > 0 ? (
                                         players.map((p) => (
                                             <div key={p.id} className="flex items-center gap-2">
-                                                <span className="font-display truncate text-lg leading-snug font-extrabold sm:text-2xl">
+                                                <PlayerAvatar
+                                                    name={p.name}
+                                                    photo={p.photo}
+                                                    className="hidden size-7 bg-white/10 text-[10px] text-white sm:flex"
+                                                />
+                                                <Link
+                                                    href={playerHref(p.id)}
+                                                    className="font-display truncate text-lg leading-snug font-extrabold hover:underline sm:text-2xl"
+                                                >
                                                     {p.name}
-                                                </span>
+                                                </Link>
                                                 {p.category && (
                                                     <span className="hidden shrink-0 rounded bg-white/10 px-1.5 py-px text-[10px] font-bold text-white/70 sm:inline">
                                                         {p.category}
@@ -136,6 +145,12 @@ export default function MatchShow({ tournament, category, match, head_to_head }:
                 {match.status.value === 'walkover' && (
                     <p className="mt-3 text-center text-sm font-semibold text-amber-300">Partido ganado por W.O.</p>
                 )}
+                {match.status.value === 'bye' && (
+                    <p className="mt-3 text-center text-sm font-semibold text-white/80">
+                        Pasa directo a la ronda siguiente: no tiene rival en esta ronda.
+                    </p>
+                )}
+                {match.is_draw && <p className="mt-3 text-center text-sm font-semibold text-sky-300">Empate: el partido terminó igualado.</p>}
                 {match.status.value === 'retired' && (
                     <p className="mt-3 text-center text-sm font-semibold text-amber-300">Partido terminado por retiro</p>
                 )}
@@ -155,7 +170,7 @@ export default function MatchShow({ tournament, category, match, head_to_head }:
                 {/* Datos del partido */}
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                     <Meta icon={Swords} label="Instancia" value={stageLabel} />
-                    <Meta icon={MapPin} label="Cancha" value={match.court ?? 'Por definir'} />
+                    <Meta icon={MapPin} label="Cancha" value={match.court ?? match.court_label ?? 'Por definir'} />
                     <Meta
                         icon={CalendarDays}
                         label="Programado"

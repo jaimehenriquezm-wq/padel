@@ -53,6 +53,7 @@ $clubRoutes = function () {
     Route::get('torneos/{tournament}/partidos/{match}', [Public\TournamentController::class, 'match'])->name('club.matches.show');
     Route::get('torneos/{tournament}/tv', [Public\TournamentController::class, 'tv'])->name('club.tournaments.tv');
     Route::get('ranking', [Public\RankingController::class, 'index'])->name('club.ranking');
+    Route::get('jugadores/{user}', [Public\PlayerController::class, 'show'])->whereNumber('user')->name('club.players.show');
     Route::get('reservar', [Public\BookingController::class, 'index'])->name('club.booking');
 
     // ── Cuenta del jugador / profesor ──────────────────────────────────
@@ -60,8 +61,10 @@ $clubRoutes = function () {
         Route::post('reservar', [Public\BookingController::class, 'store'])->name('club.booking.store');
         Route::get('mi-cuenta', [AccountController::class, 'show'])->name('club.account');
         Route::post('mi-cuenta/reservas/{reservation}/cancelar', [AccountController::class, 'cancel'])->name('club.account.cancel');
+        Route::get('torneos/{tournament}/buscar-pareja', [Public\TournamentPartnerController::class, 'search'])->name('club.tournaments.partners')->middleware('throttle:60,1');
         Route::post('torneos/{tournament}/inscribirme', [Public\TournamentController::class, 'register'])->name('club.tournaments.register');
         Route::post('torneos/{tournament}/inscripciones/{registration}/cancelar', [Public\TournamentController::class, 'cancel'])->name('club.tournaments.cancel');
+        Route::put('torneos/{tournament}/inscripciones/{registration}/restricciones', [Public\TournamentController::class, 'availability'])->name('club.tournaments.availability');
     });
 
     // ── Gestión interna ────────────────────────────────────────────────
@@ -119,6 +122,8 @@ $clubRoutes = function () {
         Route::get('jugadores/{user}', [Admin\MemberController::class, 'show'])->name('members.show')->middleware($can('members.view'));
         Route::put('jugadores/{user}', [Admin\MemberController::class, 'update'])->name('members.update')->middleware($can('members.manage', 'members.profiles'));
         Route::post('jugadores/{user}/invitar', [Admin\MemberController::class, 'invite'])->name('members.invite')->middleware([$can('members.manage'), 'throttle:6,1']);
+        Route::post('jugadores/{user}/subir-categoria', [Admin\MemberController::class, 'promote'])->name('members.promote')->middleware($can('members.manage'));
+        Route::post('jugadores/{user}/desbloquear', [Admin\MemberController::class, 'unlock'])->name('members.unlock')->middleware($can('members.manage'));
 
         // Turnos del personal
         Route::get('turnos', [Admin\ShiftController::class, 'index'])->name('shifts.index')->middleware($can('shifts.view'));
@@ -134,6 +139,12 @@ $clubRoutes = function () {
 
         // Torneos
         Route::get('torneos', [Admin\TournamentController::class, 'index'])->name('tournaments.index')->middleware($can('tournaments.view'));
+        // Asistente para crear torneos (antes de torneos/{tournament} para que «nuevo» no se lea como un torneo).
+        Route::middleware($can('tournaments.manage'))->group(function () {
+            Route::get('torneos/nuevo', [Admin\TournamentWizardController::class, 'create'])->name('tournaments.create');
+            Route::post('torneos/asistente', [Admin\TournamentWizardController::class, 'storeWizard'])->name('tournaments.wizard');
+            Route::get('torneos/vista-previa', [Admin\TournamentWizardController::class, 'preview'])->name('tournaments.preview');
+        });
         Route::get('torneos/{tournament}', [Admin\TournamentController::class, 'show'])->name('tournaments.show')->middleware($can('tournaments.view'));
         Route::post('inscripciones/{registration}/pagos', [Admin\TournamentController::class, 'payRegistration'])->name('registrations.pay')->middleware($can('payments.collect'));
         Route::post('inscripciones/{registration}/pagos/{payment}/reembolso', [Admin\TournamentController::class, 'refundRegistration'])->name('registrations.refund')->middleware($can('payments.refund'));
@@ -153,6 +164,7 @@ $clubRoutes = function () {
             Route::post('categorias/{category}/llave', [Admin\TournamentController::class, 'knockout'])->name('categories.knockout');
             Route::post('categorias/{category}/llave/borrar', [Admin\TournamentController::class, 'resetKnockout'])->name('categories.knockout.reset');
             Route::post('categorias/{category}/ronda', [Admin\TournamentController::class, 'nextRound'])->name('categories.round');
+            Route::post('categorias/{category}/rondas/{round}/iniciar', [Admin\TournamentController::class, 'startRound'])->whereNumber('round')->name('categories.round.start');
             Route::post('inscripciones/{registration}/retirar', [Admin\TournamentController::class, 'withdraw'])->name('registrations.withdraw');
             Route::put('inscripciones/{registration}', [Admin\TournamentController::class, 'updateRegistration'])->name('registrations.update');
             Route::post('inscripciones/{registration}/pareja', [Admin\TournamentController::class, 'setPartner'])->name('registrations.partner');
@@ -160,6 +172,11 @@ $clubRoutes = function () {
             Route::post('partidos/{match}/en-vivo', [Admin\TournamentController::class, 'live'])->name('matches.live');
             Route::post('partidos/{match}/borrar-resultado', [Admin\TournamentController::class, 'clearResult'])->name('matches.clear');
             Route::post('partidos/{match}/horario', [Admin\TournamentController::class, 'assign'])->name('matches.assign');
+            Route::get('partidos/{match}/sugerencias', [Admin\TournamentController::class, 'suggestions'])->name('matches.suggestions');
+            Route::post('partidos/{match}/sugerencia', [Admin\TournamentController::class, 'applySuggestion'])->name('matches.suggestion');
+            Route::post('torneos/{tournament}/canchas', [Admin\TournamentController::class, 'storeVenueCourt'])->name('tournaments.courts.store');
+            Route::delete('torneos/{tournament}/canchas/{court}', [Admin\TournamentController::class, 'destroyVenueCourt'])->name('tournaments.courts.destroy');
+            Route::put('inscripciones/{registration}/restricciones', [Admin\TournamentController::class, 'updateAvailability'])->name('registrations.availability');
         });
 
         // Profesores y sanciones

@@ -30,7 +30,7 @@ class PartnerClubController extends Controller
         return Inertia::render('admin/partner-clubs/index', [
             'partners' => $partners->map(fn (Club $c) => [
                 'id' => $c->id, 'name' => $c->name, 'slug' => $c->slug, 'city' => $c->city, 'logo' => $c->logoUrl(), 'color' => $c->primary_color,
-                'courts' => Court::withoutGlobalScopes()->where('club_id', $c->id)->count(),
+                'courts' => Court::withoutGlobalScopes()->where('club_id', $c->id)->whereNull('tournament_id')->whereNull('deleted_at')->count(),
                 'tournaments' => (int) ($counts[$c->id]->total ?? 0),
                 'active_tournaments' => (int) ($counts[$c->id]->active ?? 0),
                 'admin_url' => route('admin.tournaments.index', ['club' => $c->slug]),

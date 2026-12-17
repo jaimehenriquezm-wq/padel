@@ -1,3 +1,5 @@
+import { useAutoRefresh } from '@/components/club/live';
+import { MyMatches, type MyMatchesBlock } from '@/components/club/my-matches';
 import { ConfirmAction } from '@/components/padel/confirm-action';
 import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge } from '@/components/padel/enum-badge';
@@ -35,6 +37,8 @@ interface Props {
     balance: number;
     sanction: Sanction | null;
     free_cancel_hours: number;
+    /** «Mis partidos» de los torneos en curso o con inscripciones abiertas. */
+    my_matches?: MyMatchesBlock[];
     coach: {
         agenda: Reservation[];
         month: { classes: number; amount: number };
@@ -42,7 +46,24 @@ interface Props {
     } | null;
 }
 
-export default function Account({ member, upcoming, past, registrations, ranking, balance, sanction, free_cancel_hours, coach }: Props) {
+export default function Account({
+    member,
+    upcoming,
+    past,
+    registrations,
+    ranking,
+    balance,
+    sanction,
+    free_cancel_hours,
+    coach,
+    my_matches = [],
+}: Props) {
+    // Se actualiza solo mientras haya partidos por jugar (horarios y resultados del día).
+    useAutoRefresh(
+        ['my_matches'],
+        30000,
+        my_matches.some((b) => b.drawn && (b.next !== null || b.upcoming.length > 0)),
+    );
     const { auth, club } = usePage<SharedData>().props;
     const user = auth.user!;
 
@@ -141,6 +162,9 @@ export default function Account({ member, upcoming, past, registrations, ranking
                         <div className="text-muted-foreground text-xs">{balance > 0 ? 'Pendiente de pago en el club' : 'Estás al día'}</div>
                     </div>
                 </div>
+
+                {/* Mis partidos de los torneos en que juego */}
+                <MyMatches blocks={my_matches} showTournament />
 
                 <div className="grid gap-8 lg:grid-cols-5">
                     <div className="space-y-8 lg:col-span-3">

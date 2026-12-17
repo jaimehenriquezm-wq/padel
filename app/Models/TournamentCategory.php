@@ -20,13 +20,24 @@ class TournamentCategory extends Model
         'golden_point' => true,
         'super_tiebreak' => true, // tercer set como súper tie-break a 10
         'americano_points' => 24, // americano/mexicano: puntos por partido
+        'mode' => 'points',       // americanos: 'points' (a N puntos) | 'time' (rondas por tiempo)
+        'minutes' => 20,          // americanos por tiempo: minutos por ronda
     ];
 
     public const DEFAULT_TIEBREAKERS = ['wins', 'head_to_head', 'set_diff', 'game_diff', 'games_for'];
 
+    /** Americanos: ganados → diferencia de puntos → enfrentamiento directo → puntos a favor. */
+    public const AMERICANO_TIEBREAKERS = ['wins', 'game_diff', 'head_to_head', 'games_for'];
+
+    /** Criterios de desempate disponibles. */
+    public const TIEBREAKER_RULES = ['wins', 'points', 'head_to_head', 'set_diff', 'game_diff', 'games_for'];
+
+    /** Tamaño base de grupo para categorías nuevas: grupos de 3 y, si no cuadra, algunos de 4. */
+    public const DEFAULT_GROUP_SIZE = 3;
+
     protected $guarded = ['id'];
 
-    protected $attributes = ['gender' => 'open', 'status' => 'registration', 'group_size' => 4, 'qualifiers_per_group' => 2, 'capacity' => 16, 'price' => 0, 'has_consolation' => false];
+    protected $attributes = ['gender' => 'open', 'status' => 'registration', 'group_size' => self::DEFAULT_GROUP_SIZE, 'qualifiers_per_group' => 2, 'capacity' => 16, 'price' => 0, 'has_consolation' => false];
 
     protected function casts(): array
     {
@@ -76,7 +87,35 @@ class TournamentCategory extends Model
 
     public function tiebreakerOrder(): array
     {
-        return $this->tiebreakers ?: self::DEFAULT_TIEBREAKERS;
+        $order = array_values(array_intersect($this->tiebreakers ?: [], self::TIEBREAKER_RULES));
+
+        return $order ?: self::defaultTiebreakers($this->format);
+    }
+
+    public static function defaultTiebreakers(?CategoryFormat $format): array
+    {
+        return in_array($format, [CategoryFormat::Americano, CategoryFormat::Mexicano, CategoryFormat::FixedAmericano], true)
+            ? self::AMERICANO_TIEBREAKERS
+            : self::DEFAULT_TIEBREAKERS;
+    }
+
+    /** Nombre en español de cada criterio de desempate (en americanos se habla de puntos, no de games). */
+    public static function tiebreakerLabels(bool $pointsBased): array
+    {
+        return [
+            'wins' => 'Partidos ganados',
+            'points' => $pointsBased ? 'Puntos totales' : 'Puntos de tabla',
+            'head_to_head' => 'Enfrentamiento directo',
+            'set_diff' => 'Diferencia de sets',
+            'game_diff' => $pointsBased ? 'Diferencia de puntos' : 'Diferencia de games',
+            'games_for' => $pointsBased ? 'Puntos a favor' : 'Games a favor',
+        ];
+    }
+
+    /** Americano por tiempo: las rondas duran «minutes» minutos y pueden terminar empatadas. */
+    public function isTimed(): bool
+    {
+        return $this->isPointsBased() && $this->matchFormat('mode') === 'time';
     }
 
     public function isIndividual(): bool

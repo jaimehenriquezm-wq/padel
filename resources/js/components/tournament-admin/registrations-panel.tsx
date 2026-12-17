@@ -10,17 +10,20 @@ import { useCan } from '@/layouts/admin-layout';
 import { clp, initials } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Option, Registration } from '@/types';
-import { router, useForm } from '@inertiajs/react';
-import { Banknote, Handshake, Loader2, LogOut, Undo2, UserPlus, Users } from 'lucide-react';
+import { router, useForm, usePage } from '@inertiajs/react';
+import { Banknote, Clock, Handshake, Loader2, LogOut, Undo2, UserPlus, Users } from 'lucide-react';
 import { useState } from 'react';
+import { AvailabilityDialog } from './availability-dialog';
 import { ToggleRow } from './tournament-form-dialog';
-import { ACTIVE_REG, type AdminRegistration, type CategoryData, keep } from './types';
+import { ACTIVE_REG, type AdminRegistration, type CategoryData, keep, type ShowProps } from './types';
 
 export function RegistrationsPanel({ category, methods }: { category: CategoryData; methods: Option[] }) {
     const [adding, setAdding] = useState(false);
     const [paying, setPaying] = useState<Registration | null>(null);
     const [refunding, setRefunding] = useState<AdminRegistration | null>(null);
     const [pairing, setPairing] = useState<AdminRegistration | null>(null);
+    const [restricting, setRestricting] = useState<AdminRegistration | null>(null);
+    const { tournament } = usePage().props as unknown as ShowProps;
     const regs = category.registrations;
     const active = regs.filter((r) => ACTIVE_REG.includes(r.status.value));
     const singles = regs.filter((r) => ACTIVE_REG.includes(r.status.value) && r.looking_for_partner && !r.player2);
@@ -47,6 +50,15 @@ export function RegistrationsPanel({ category, methods }: { category: CategoryDa
                     <div className="text-muted-foreground mt-1.5 text-xs">
                         {category.spots_left > 0 ? `Quedan ${category.spots_left} cupos` : 'Categoría llena: las nuevas van a lista de espera'}
                     </div>
+                    {category.champion_points && (
+                        <div
+                            className="text-muted-foreground mt-1 text-xs"
+                            title={`${category.champion_points.percent} % de ${category.champion_points.base} puntos`}
+                        >
+                            El campeón suma <strong className="text-foreground">{category.champion_points.points} pts</strong> de ranking
+                            {category.champion_points.percent !== 100 && ` (${category.champion_points.percent} %)`}
+                        </div>
+                    )}
                 </div>
                 <div className="bg-card rounded-2xl border p-4">
                     <div className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Recaudado</div>
@@ -111,6 +123,7 @@ export function RegistrationsPanel({ category, methods }: { category: CategoryDa
                                 onPay={() => setPaying(r)}
                                 onRefund={() => setRefunding(r)}
                                 onPair={() => setPairing(r)}
+                                onRestrict={() => setRestricting(r)}
                             />
                         ))}
                     </ul>
@@ -121,6 +134,7 @@ export function RegistrationsPanel({ category, methods }: { category: CategoryDa
             <PayDialog reg={paying} onClose={() => setPaying(null)} methods={methods} />
             <RefundDialog reg={refunding} onClose={() => setRefunding(null)} />
             <PartnerDialog reg={pairing} onClose={() => setPairing(null)} />
+            <AvailabilityDialog reg={restricting} days={tournament.days ?? [tournament.starts_on]} onClose={() => setRestricting(null)} />
         </div>
     );
 }
@@ -131,12 +145,14 @@ function RegistrationRow({
     onPay,
     onRefund,
     onPair,
+    onRestrict,
 }: {
     r: AdminRegistration;
     canPair: boolean;
     onPay: () => void;
     onRefund: () => void;
     onPair: () => void;
+    onRestrict: () => void;
 }) {
     const can = useCan();
     const withdrawn = r.status.value === 'withdrawn';
@@ -184,6 +200,16 @@ function RegistrationRow({
                         {r.full_name}
                         {r.looking_for_partner && !r.player2 && <span className="ml-1 font-semibold text-sky-600">· Busca pareja</span>}
                     </div>
+                    {r.unavailability_text && (
+                        <button
+                            type="button"
+                            onClick={onRestrict}
+                            className="mt-0.5 flex max-w-full items-center gap-1 truncate text-left text-xs font-medium text-amber-700 hover:underline dark:text-amber-400"
+                            title="Editar restricciones horarias"
+                        >
+                            <Clock className="size-3 shrink-0" /> <span className="truncate">{r.unavailability_text}</span>
+                        </button>
+                    )}
                     <div className="mt-1 flex flex-wrap items-center gap-1.5 md:hidden">
                         <EnumBadge value={r.status} />
                         <span className={cn('tabular text-xs font-semibold', r.balance > 0 ? 'text-amber-600' : 'text-emerald-600')}>
@@ -201,10 +227,22 @@ function RegistrationRow({
                     {r.balance > 0 ? `Saldo ${clp(r.balance)}` : r.price > 0 ? 'Pagado' : 'Sin costo'}
                 </div>
             </div>
-            <div className="flex w-auto items-center justify-end gap-1 md:w-28">
+            <div className="flex w-auto items-center justify-end gap-1 md:min-w-28">
                 {canPair && !withdrawn && r.looking_for_partner && !r.player2 && (
                     <Button size="sm" variant="outline" onClick={onPair} className="h-8 px-2.5" title="Asignar pareja">
                         <Handshake /> <span className="hidden sm:inline">Pareja</span>
+                    </Button>
+                )}
+                {!withdrawn && (
+                    <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={onRestrict}
+                        className={cn('size-8', r.unavailability_text ? 'text-amber-600' : 'text-muted-foreground')}
+                        title="Restricciones horarias"
+                        aria-label="Restricciones horarias"
+                    >
+                        <Clock />
                     </Button>
                 )}
                 {!withdrawn && r.balance > 0 && can('payments.collect') && (

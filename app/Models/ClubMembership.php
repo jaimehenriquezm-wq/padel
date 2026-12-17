@@ -27,6 +27,7 @@ class ClubMembership extends Pivot
             'member_until' => 'date',
             'active' => 'boolean',
             'invited_at' => 'datetime',
+            'unlocked_levels' => 'array',
         ];
     }
 

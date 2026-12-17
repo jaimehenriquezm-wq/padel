@@ -18,10 +18,13 @@ use App\Models\User;
 use App\Services\BalanceService;
 use App\Services\ClubSetupService;
 use App\Services\InvitationService;
+use App\Services\PlayerCategoryService;
 use App\Services\ProfileService;
 use App\Services\RankingService;
 use App\Services\SanctionGuard;
+use App\Services\Tournament\EligibilityService;
 use App\Support\CurrentClub;
+use App\Support\PlayerCategory;
 use App\Support\Present;
 use App\Support\WhatsApp;
 use Illuminate\Http\Request;
@@ -59,6 +62,7 @@ class MemberController extends Controller
                 'coaches' => ClubMembership::where('club_id', $club->id)->whereJsonContains('roles', 'profesor')->count(),
                 'sanctioned' => count(array_unique($sanctioned)),
             ],
+            'promotions' => app(RankingService::class)->promotionSuggestions($club),
         ]);
     }
 
@@ -156,6 +160,12 @@ class MemberController extends Controller
                 'contact_lock' => $lock = $user->contactLockReasonFor($club),
                 'email_locked' => ! $lock && $user->email && $user->managesOwnAccount(),
                 'can_invite' => app(InvitationService::class)->canInvite($user),
+                'photo' => $user->photoUrl(),
+                'locks' => ($eligibility = app(EligibilityService::class))->locks($club, $user),
+                'titles' => collect($eligibility->titlesByLevel($club, $user->id))
+                    ->map(fn ($n, $level) => ['level' => PlayerCategory::label($level), 'titles' => $n])->values(),
+                'unlocked_levels' => array_map(fn ($l) => PlayerCategory::label((int) $l), $membership->unlocked_levels ?? []),
+                'profile_url' => route('club.players.show', $user),
             ],
             'stats' => [
                 'reservations' => Reservation::where('user_id', $user->id)->whereNotIn('status', ['cancelled'])->count(),
@@ -229,7 +239,11 @@ class MemberController extends Controller
                 }
                 $user->save();
             }
-            $update = collect($data)->only(['category', 'side', 'is_member', 'member_until', 'notes', 'active'])->all();
+            $update = collect($data)->only(['side', 'is_member', 'member_until', 'notes', 'active'])->all();
+            // La categoría define en qué torneos puede jugar: el cambio se audita y se avisa al jugador.
+            if (array_key_exists('category', $data)) {
+                app(PlayerCategoryService::class)->change($membership, $data['category']);
+            }
             if (array_key_exists('active', $update) && (bool) $update['active'] !== (bool) $membership->active) {
                 AuditLog::record($update['active'] ? 'member.reactivated' : 'member.deactivated', $membership,
                     "{$user->name} ".($update['active'] ? 'reactivado' : 'desactivado').' en el club');
@@ -249,6 +263,28 @@ class MemberController extends Controller
         $user->forgetMembershipCache();
 
         return back()->with('success', 'Ficha actualizada.');
+    }
+
+    /** Sube al jugador a la categoría anterior al nivel en que quedó bloqueado por títulos. */
+    public function promote(Request $request, User $user, PlayerCategoryService $categories)
+    {
+        $membership = $user->membershipIn($this->current->get());
+        abort_unless($membership, 404);
+        $data = $request->validate(['level' => ['required', 'integer', 'min:2', 'max:'.PlayerCategory::MAX]]);
+        $target = $categories->promote($membership, (int) $data['level']);
+
+        return back()->with('success', "{$user->name} ahora es de {$target}. Le avisamos por correo.");
+    }
+
+    /** Permite que siga jugando un nivel pese a los títulos ganados. */
+    public function unlock(Request $request, User $user, PlayerCategoryService $categories)
+    {
+        $membership = $user->membershipIn($this->current->get());
+        abort_unless($membership, 404);
+        $data = $request->validate(['level' => ['required', 'integer', 'min:1', 'max:'.PlayerCategory::MAX]]);
+        $categories->unlock($membership, (int) $data['level']);
+
+        return back()->with('success', "{$user->name} puede seguir jugando ".PlayerCategory::label((int) $data['level']).'.');
     }
 
     /** Valida el cambio de perfiles de personal (permiso para asignar, sin escalar privilegios, siempre un dueño). */

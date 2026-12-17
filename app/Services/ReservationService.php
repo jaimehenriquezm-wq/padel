@@ -164,7 +164,8 @@ class ReservationService
             throw new BusinessRuleException("La cancha {$court->name} no está disponible ({$court->status->getLabel()}).");
         }
         $club = $court->club;
-        if (! $this->schedule->isWithinHours($club, $start, $end)) {
+        // Una cancha temporal de otro club (sólo para un torneo) no tiene horario de apertura propio.
+        if (! $court->isTemporary() && ! $this->schedule->isWithinHours($club, $start, $end)) {
             throw new BusinessRuleException('El horario está fuera del horario de apertura del club.');
         }
 
@@ -466,7 +467,8 @@ class ReservationService
 
     protected function court(Club $club, int $courtId): Court
     {
-        $court = Court::withoutGlobalScopes()->where('club_id', $club->id)->find($courtId);
+        // Las canchas temporales de torneos no se reservan.
+        $court = Court::withoutGlobalScopes()->where('club_id', $club->id)->whereNull('tournament_id')->find($courtId);
         if (! $court) {
             throw new BusinessRuleException('La cancha no existe en este club.');
         }

@@ -9,6 +9,7 @@ use App\Models\Court;
 use App\Models\OpeningHour;
 use App\Models\Rate;
 use App\Models\SpecialDay;
+use App\Support\CurrentClub;
 use App\Support\Present;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -104,7 +105,8 @@ class CourtController extends Controller
     {
         return $request->validate([
             'name' => ['required', 'string', 'max:60'],
-            'court_id' => ['nullable', 'integer', 'exists:courts,id'],
+            // Sólo canchas propias del club (no las temporales de otros clubes que agrega un torneo).
+            'court_id' => ['nullable', 'integer', Rule::exists('courts', 'id')->where('club_id', app(CurrentClub::class)->id())->whereNull('tournament_id')],
             'weekdays' => ['required', 'array', 'min:1'],
             'weekdays.*' => ['integer', 'between:1,7'],
             'starts_at' => ['required', 'date_format:H:i'],

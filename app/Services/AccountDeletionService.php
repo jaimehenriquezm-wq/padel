@@ -7,6 +7,7 @@ use App\Models\ClubMembership;
 use App\Models\CoachProfile;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -52,7 +53,11 @@ class AccountDeletionService
             DB::table('sessions')->where('user_id', $user->id)->delete();
             ClubMembership::where('user_id', $user->id)->delete();
             CoachProfile::withoutGlobalScopes()->where('user_id', $user->id)->delete();
+            if ($user->photo_path) {
+                rescue(fn () => Storage::disk('public')->delete($user->photo_path), report: false);
+            }
             $user->forceFill([
+                'photo_path' => null,
                 'name' => self::ANONYMOUS_NAME,
                 'email' => null,
                 'phone' => null,

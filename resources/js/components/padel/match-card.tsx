@@ -23,7 +23,7 @@ function TeamRow({ match, side, compact }: { match: Match; side: 1 | 2; compact?
                 )}
                 title={team.full}
             >
-                {bye ? 'Libre' : empty ? 'Por definir' : team.name}
+                {bye ? 'Pasa directo' : empty ? 'Por definir' : team.name}
             </div>
             {won && <Trophy className="dark:text-ball size-3.5 shrink-0 text-lime-600" />}
             <div className="flex shrink-0 gap-1">
@@ -81,7 +81,15 @@ export function MatchCard({
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
                         {live ? (
-                            <LiveBadge />
+                            <>
+                                {(match.court ?? match.court_label) && (
+                                    <span className="flex items-center gap-1 font-semibold">
+                                        <MapPin className="size-3" />
+                                        {match.court ?? match.court_label}
+                                    </span>
+                                )}
+                                <LiveBadge />
+                            </>
                         ) : (
                             <>
                                 {match.time && (
@@ -91,12 +99,14 @@ export function MatchCard({
                                         {match.time}
                                     </span>
                                 )}
-                                {match.court && (
+                                {(match.court ?? match.court_label) && (
                                     <span className="flex items-center gap-1">
                                         <MapPin className="size-3" />
-                                        {match.court}
+                                        {match.court ?? match.court_label}
                                     </span>
                                 )}
+                                {match.status.value === 'bye' && <span className="font-semibold">Pasa directo</span>}
+                                {match.is_draw && <span className="font-semibold text-sky-600">Empate</span>}
                                 {match.status.value === 'walkover' && <span className="font-semibold text-amber-600">W.O.</span>}
                                 {match.status.value === 'retired' && <span className="font-semibold text-amber-600">Retiro</span>}
                             </>

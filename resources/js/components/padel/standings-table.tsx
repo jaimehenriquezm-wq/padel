@@ -1,5 +1,7 @@
+import { PlayerNames, playerHref } from '@/components/padel/player-avatar';
 import { cn } from '@/lib/utils';
 import type { StandingRow } from '@/types';
+import { Link } from '@inertiajs/react';
 
 /** Tabla de posiciones de un grupo (parejas). Marca a los clasificados. */
 export function StandingsTable({
@@ -7,12 +9,20 @@ export function StandingsTable({
     qualifiers = 0,
     title,
     className,
+    linkPlayers = false,
+    pointsBased = false,
 }: {
     rows: StandingRow[];
     qualifiers?: number;
     title?: React.ReactNode;
     className?: string;
+    /** Páginas públicas: cada nombre enlaza al perfil del jugador (requiere `players` en las filas). */
+    linkPlayers?: boolean;
+    /** Americano por parejas fijas: no hay sets; se muestran puntos a favor/en contra y la diferencia. */
+    pointsBased?: boolean;
 }) {
+    // Empates (americano por tiempo): la columna sólo aparece si hubo alguno.
+    const draws = rows.some((r) => Number(r.drawn ?? 0) > 0);
     return (
         <div className={cn('bg-card overflow-hidden rounded-xl border', className)}>
             {title && <div className="bg-court font-display border-b px-3 py-2 text-sm font-bold text-white">{title}</div>}
@@ -27,13 +37,31 @@ export function StandingsTable({
                         <th className="w-8 py-2 text-center" title="Ganados">
                             G
                         </th>
-                        <th className="hidden w-14 py-2 text-center sm:table-cell" title="Sets a favor - en contra">
-                            Sets
-                        </th>
-                        <th className="hidden w-16 py-2 text-center sm:table-cell" title="Games a favor - en contra">
-                            Games
-                        </th>
-                        <th className="w-10 py-2 pr-3 text-right">Pts</th>
+                        {draws && (
+                            <th className="w-8 py-2 text-center" title="Empatados">
+                                E
+                            </th>
+                        )}
+                        {pointsBased ? (
+                            <>
+                                <th className="hidden w-16 py-2 text-center sm:table-cell" title="Puntos a favor - en contra">
+                                    Puntos
+                                </th>
+                                <th className="w-10 py-2 pr-3 text-right" title="Diferencia de puntos">
+                                    Dif
+                                </th>
+                            </>
+                        ) : (
+                            <>
+                                <th className="hidden w-14 py-2 text-center sm:table-cell" title="Sets a favor - en contra">
+                                    Sets
+                                </th>
+                                <th className="hidden w-16 py-2 text-center sm:table-cell" title="Games a favor - en contra">
+                                    Games
+                                </th>
+                                <th className="w-10 py-2 pr-3 text-right">Pts</th>
+                            </>
+                        )}
                     </tr>
                 </thead>
                 <tbody>
@@ -52,17 +80,32 @@ export function StandingsTable({
                                     </span>
                                 </td>
                                 <td className="max-w-0 truncate py-2 font-medium" title={(r.full_name as string) ?? r.name}>
-                                    {r.name}
+                                    {linkPlayers && r.players?.length ? <PlayerNames players={r.players} /> : r.name}
                                 </td>
                                 <td className="text-muted-foreground py-2 text-center">{r.played}</td>
                                 <td className="py-2 text-center">{r.won}</td>
-                                <td className="text-muted-foreground hidden py-2 text-center sm:table-cell">
-                                    {r.sets_for}-{r.sets_against}
-                                </td>
-                                <td className="text-muted-foreground hidden py-2 text-center sm:table-cell">
-                                    {r.games_for}-{r.games_against}
-                                </td>
-                                <td className="py-2 pr-3 text-right font-bold">{r.points}</td>
+                                {draws && <td className="text-muted-foreground py-2 text-center">{Number(r.drawn ?? 0)}</td>}
+                                {pointsBased ? (
+                                    <>
+                                        <td className="text-muted-foreground hidden py-2 text-center sm:table-cell">
+                                            {r.games_for}-{r.games_against}
+                                        </td>
+                                        <td className="py-2 pr-3 text-right font-bold">
+                                            {Number(r.games_for) - Number(r.games_against) > 0 ? '+' : ''}
+                                            {Number(r.games_for) - Number(r.games_against)}
+                                        </td>
+                                    </>
+                                ) : (
+                                    <>
+                                        <td className="text-muted-foreground hidden py-2 text-center sm:table-cell">
+                                            {r.sets_for}-{r.sets_against}
+                                        </td>
+                                        <td className="text-muted-foreground hidden py-2 text-center sm:table-cell">
+                                            {r.games_for}-{r.games_against}
+                                        </td>
+                                        <td className="py-2 pr-3 text-right font-bold">{r.points}</td>
+                                    </>
+                                )}
                             </tr>
                         );
                     })}
@@ -77,6 +120,7 @@ export function IndividualTable({
     rows,
     className,
     highlight,
+    linkPlayers = false,
 }: {
     rows: {
         user_id: number;
@@ -84,6 +128,7 @@ export function IndividualTable({
         short?: string;
         played: number;
         won: number;
+        drawn?: number;
         points_for: number;
         points_against: number;
         diff: number;
@@ -91,7 +136,10 @@ export function IndividualTable({
     }[];
     className?: string;
     highlight?: number | null;
+    /** Páginas públicas: el nombre enlaza al perfil del jugador. */
+    linkPlayers?: boolean;
 }) {
+    const draws = rows.some((r) => (r.drawn ?? 0) > 0);
     return (
         <div className={cn('bg-card overflow-hidden rounded-xl border', className)}>
             <table className="tabular w-full text-sm">
@@ -101,6 +149,11 @@ export function IndividualTable({
                         <th className="py-2 text-left">Jugador</th>
                         <th className="w-10 py-2 text-center">PJ</th>
                         <th className="w-10 py-2 text-center">G</th>
+                        {draws && (
+                            <th className="w-10 py-2 text-center" title="Empatados">
+                                E
+                            </th>
+                        )}
                         <th className="w-12 py-2 text-center">Dif</th>
                         <th className="w-14 py-2 pr-3 text-right">Puntos</th>
                     </tr>
@@ -124,9 +177,18 @@ export function IndividualTable({
                                     {r.position}
                                 </span>
                             </td>
-                            <td className="max-w-0 truncate py-2 font-medium">{r.name}</td>
+                            <td className="max-w-0 truncate py-2 font-medium">
+                                {linkPlayers ? (
+                                    <Link href={playerHref(r.user_id)} className="hover:text-club hover:underline">
+                                        {r.name}
+                                    </Link>
+                                ) : (
+                                    r.name
+                                )}
+                            </td>
                             <td className="text-muted-foreground py-2 text-center">{r.played}</td>
                             <td className="py-2 text-center">{r.won}</td>
+                            {draws && <td className="text-muted-foreground py-2 text-center">{r.drawn ?? 0}</td>}
                             <td
                                 className={cn(
                                     'py-2 text-center',

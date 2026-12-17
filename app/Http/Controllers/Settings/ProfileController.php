@@ -9,6 +9,7 @@ use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -46,6 +47,34 @@ class ProfileController extends Controller
         }
 
         return to_route('profile.edit')->with('success', $emailChanged ? 'Datos guardados. Te enviamos un correo para confirmar tu nueva dirección.' : 'Datos guardados.');
+    }
+
+    /** Sube la foto de perfil (se muestra cuadrada, recortada por CSS). */
+    public function photo(Request $request): RedirectResponse
+    {
+        $request->validate(['photo' => ['required', 'image', 'max:4096']], [
+            'photo.max' => 'La foto no puede pesar más de 4 MB.',
+            'photo.image' => 'El archivo debe ser una imagen.',
+        ]);
+        $user = $request->user();
+        $old = $user->photo_path;
+        $user->update(['photo_path' => $request->file('photo')->store("users/{$user->id}", 'public')]);
+        if ($old) {
+            Storage::disk('public')->delete($old);
+        }
+
+        return back()->with('success', 'Foto actualizada.');
+    }
+
+    public function destroyPhoto(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        if ($user->photo_path) {
+            Storage::disk('public')->delete($user->photo_path);
+            $user->update(['photo_path' => null]);
+        }
+
+        return back()->with('success', 'Foto quitada.');
     }
 
     /**

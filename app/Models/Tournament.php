@@ -19,7 +19,7 @@ class Tournament extends Model
 
     protected $guarded = ['id'];
 
-    protected $attributes = ['type' => 'tournament', 'status' => 'draft', 'is_public' => true, 'awards_ranking' => true];
+    protected $attributes = ['type' => 'tournament', 'status' => 'draft', 'is_public' => true, 'awards_ranking' => true, 'allow_unavailability' => true];
 
     protected static function booted(): void
     {
@@ -44,6 +44,8 @@ class Tournament extends Model
             'registration_closes_at' => 'datetime',
             'is_public' => 'boolean',
             'awards_ranking' => 'boolean',
+            'allow_unavailability' => 'boolean',
+            'schedule_options' => 'array',
             'status' => TournamentStatus::class,
             'type' => TournamentType::class,
         ];
@@ -67,6 +69,24 @@ class Tournament extends Model
     public function registrations(): HasManyThrough
     {
         return $this->hasManyThrough(TournamentRegistration::class, TournamentCategory::class);
+    }
+
+    /** Canchas temporales de otros clubes que se usan sólo en este torneo. */
+    public function venueCourts(): HasMany
+    {
+        return $this->hasMany(Court::class)->withoutGlobalScope(Court::PERMANENT)->orderBy('sort')->orderBy('id');
+    }
+
+    /** Días del torneo (Y-m-d), de starts_on a ends_on. */
+    public function days(): array
+    {
+        $days = [];
+        $end = $this->ends_on && $this->ends_on->gte($this->starts_on) ? $this->ends_on : $this->starts_on;
+        for ($d = $this->starts_on->copy(); $d->lte($end) && count($days) < 31; $d = $d->addDay()) {
+            $days[] = $d->format('Y-m-d');
+        }
+
+        return $days;
     }
 
     public function organizer(): BelongsTo

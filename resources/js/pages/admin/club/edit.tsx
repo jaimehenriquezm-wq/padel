@@ -1,6 +1,6 @@
 import { SwitchRow } from '@/components/club-admin/common';
 import { ClubLogo } from '@/components/padel/club-logo';
-import { Field } from '@/components/padel/field';
+import { Field, NativeSelect } from '@/components/padel/field';
 import { PageHeader } from '@/components/padel/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,7 +9,23 @@ import AdminLayout from '@/layouts/admin-layout';
 import { cn } from '@/lib/utils';
 import type { SharedData } from '@/types';
 import { useForm, usePage } from '@inertiajs/react';
-import { Building2, CalendarCheck, Check, Copy, ExternalLink, ImagePlus, MapPin, Medal, Palette, Phone, Save, ScrollText } from 'lucide-react';
+import {
+    Building2,
+    CalendarCheck,
+    Check,
+    Copy,
+    ExternalLink,
+    ImagePlus,
+    MapPin,
+    Medal,
+    Palette,
+    Phone,
+    Plus,
+    Save,
+    ScrollText,
+    Trash2,
+    Trophy,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 type ClubForm = {
@@ -33,7 +49,24 @@ type ClubForm = {
 };
 
 type TextKey = Exclude<keyof ClubForm, 'online_booking_enabled'>;
-type Settings = Record<string, number>;
+type ScaleRow = { min_teams: number; percent: number };
+type Settings = Record<string, number | string | boolean | ScaleRow[] | undefined> & {
+    titles_to_promote?: number;
+    category_eligibility?: 'average' | 'each' | 'off';
+    ask_player_category?: boolean;
+    ranking_size_scale?: ScaleRow[];
+};
+/** Ajustes de «Torneos y ranking»: se editan en su propia tarjeta (visible también en clubes «Solo torneos»). */
+const TOURNAMENT_KEYS = ['titles_to_promote', 'category_eligibility', 'ask_player_category', 'ranking_size_scale', 'ranking_validity_months'];
+const ELIGIBILITY: [string, string, string][] = [
+    [
+        'average',
+        'Promedio de la pareja',
+        'La pareja puede jugar si, en promedio, su nivel no supera al de la categoría: un 3ª puede jugar 4ª con un 5ª, pero no con otro 4ª.',
+    ],
+    ['each', 'Cada jugador', 'Cada integrante debe ser de la categoría del torneo o de una menor.'],
+    ['off', 'Sin restricción', 'Cualquiera puede inscribirse en cualquier categoría.'],
+];
 type Rules = Record<string, Record<string, number>>;
 type FormShape = Record<TextKey, string> & {
     online_booking_enabled: boolean;
@@ -111,7 +144,7 @@ const SETTING_INFO: Record<string, { label: string; help: string; unit: string; 
     },
 };
 
-const GROUP_TITLES = { reservas: 'Reservas', cancelaciones: 'Cancelaciones', otros: 'Avisos, personal y ranking' };
+const GROUP_TITLES = { reservas: 'Reservas', cancelaciones: 'Cancelaciones', otros: 'Avisos y personal' };
 
 const RANKING_DEFAULTS: Rules = {
     tournament: { champion: 100, finalist: 60, semifinal: 36, quarterfinal: 20, round_of_16: 14, group: 10, participation: 5 },
@@ -163,6 +196,8 @@ export default function ClubEdit({ form: initial, logo, cover, settings, ranking
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
+        // La escala va como JSON: así una lista vacía («siempre 100 %») también se guarda.
+        form.transform((d) => ({ ...d, settings: { ...d.settings, ranking_size_scale: JSON.stringify(d.settings.ranking_size_scale ?? []) } }));
         form.post(route('admin.club.update'), {
             forceFormData: true,
             preserveScroll: true,
@@ -372,6 +407,7 @@ export default function ClubEdit({ form: initial, logo, cover, settings, ranking
                                     <div className="text-muted-foreground mb-3 text-xs font-bold tracking-wider uppercase">{GROUP_TITLES[g]}</div>
                                     <div className="space-y-4">
                                         {Object.keys(form.data.settings)
+                                            .filter((k) => !TOURNAMENT_KEYS.includes(k) && typeof form.data.settings[k] === 'number')
                                             .filter((k) => (SETTING_INFO[k]?.group ?? 'otros') === g)
                                             .map((k) => {
                                                 const info = SETTING_INFO[k] ?? { label: k, help: '', unit: '' };
@@ -382,7 +418,7 @@ export default function ClubEdit({ form: initial, logo, cover, settings, ranking
                                                                 type="number"
                                                                 min={0}
                                                                 max={1000}
-                                                                value={form.data.settings[k]}
+                                                                value={Number(form.data.settings[k] ?? 0)}
                                                                 onChange={(e) =>
                                                                     form.setData('settings', {
                                                                         ...form.data.settings,
@@ -404,6 +440,12 @@ export default function ClubEdit({ form: initial, logo, cover, settings, ranking
                         </div>
                     </Card>
                 )}
+
+                <TournamentSettings
+                    settings={form.data.settings}
+                    errors={err}
+                    onChange={(patch) => form.setData('settings', { ...form.data.settings, ...patch } as Settings)}
+                />
 
                 {/* Ranking */}
                 <Card icon={Medal} title="Puntos del ranking" className="mt-6">
@@ -510,4 +552,159 @@ function useObjectUrl(file: File | null) {
         return () => URL.revokeObjectURL(u);
     }, [file]);
     return url;
+}
+
+/** Reglas de torneos y ranking del club. Cada una se puede desactivar para trabajar de forma tradicional. */
+function TournamentSettings({
+    settings,
+    errors,
+    onChange,
+}: {
+    settings: Settings;
+    errors: Record<string, string | undefined>;
+    onChange: (patch: Partial<Settings>) => void;
+}) {
+    const scale = settings.ranking_size_scale ?? [];
+    const sorted = [...scale].sort((a, b) => a.min_teams - b.min_teams);
+    const setScale = (rows: ScaleRow[]) => onChange({ ranking_size_scale: rows });
+    const titles = Number(settings.titles_to_promote ?? 0);
+    const mode = settings.category_eligibility ?? 'average';
+    const summary = sorted.length
+        ? sorted
+              .map((r, i) => {
+                  const next = sorted[i + 1];
+                  const range = next
+                      ? next.min_teams - 1 > r.min_teams
+                          ? `${r.min_teams} a ${next.min_teams - 1}`
+                          : `${r.min_teams}`
+                      : `${r.min_teams} o más`;
+                  return `${range} parejas: ${r.percent} %`;
+              })
+              .reverse()
+              .join('; ')
+        : 'Siempre 100 % de los puntos, sin importar cuántas parejas jueguen.';
+
+    return (
+        <Card icon={Trophy} title="Torneos y ranking" className="mt-6">
+            <div className="grid gap-6 lg:grid-cols-2">
+                <div className="space-y-4">
+                    <Field
+                        label="Quién puede jugar cada categoría"
+                        hint={ELIGIBILITY.find(([v]) => v === mode)?.[2]}
+                        error={errors['settings.category_eligibility']}
+                    >
+                        <NativeSelect
+                            value={mode}
+                            onChange={(e) => onChange({ category_eligibility: e.target.value as Settings['category_eligibility'] })}
+                        >
+                            {ELIGIBILITY.map(([v, l]) => (
+                                <option key={v} value={v}>
+                                    {l}
+                                </option>
+                            ))}
+                        </NativeSelect>
+                    </Field>
+                    <Field
+                        label="Títulos para subir de categoría"
+                        hint={
+                            titles > 0
+                                ? `Quien gana ${titles} ${titles === 1 ? 'torneo' : 'torneos'} de una categoría ya no puede jugarla con alguien de su mismo nivel: debe subir o jugar con una pareja de menor categoría. 0 = sin bloqueo.`
+                                : 'Sin bloqueo por títulos: los campeones pueden seguir jugando su categoría.'
+                        }
+                        error={errors['settings.titles_to_promote']}
+                    >
+                        <div className="relative">
+                            <Input
+                                type="number"
+                                min={0}
+                                max={20}
+                                value={titles}
+                                onChange={(e) => onChange({ titles_to_promote: e.target.value === '' ? 0 : Number(e.target.value) })}
+                                className="pr-20"
+                            />
+                            <span className="text-muted-foreground absolute top-1/2 right-3 -translate-y-1/2 text-sm">títulos</span>
+                        </div>
+                    </Field>
+                    <SwitchRow
+                        label="Pedir la categoría al registrarse"
+                        hint="El jugador declara su categoría (1ª a 6ª o «No sé») al crear su cuenta o en su primera inscripción. El club la puede corregir en su ficha."
+                        checked={settings.ask_player_category !== false}
+                        onChange={(v) => onChange({ ask_player_category: v })}
+                    />
+                    <Field
+                        label="Vigencia de los puntos"
+                        hint="Meses que duran los puntos del ranking antes de vencer."
+                        error={errors['settings.ranking_validity_months']}
+                    >
+                        <div className="relative">
+                            <Input
+                                type="number"
+                                min={0}
+                                max={1000}
+                                value={Number(settings.ranking_validity_months ?? 12)}
+                                onChange={(e) => onChange({ ranking_validity_months: e.target.value === '' ? 0 : Number(e.target.value) })}
+                                className="pr-20"
+                            />
+                            <span className="text-muted-foreground absolute top-1/2 right-3 -translate-y-1/2 text-sm">meses</span>
+                        </div>
+                    </Field>
+                </div>
+
+                <Field
+                    label="Puntos según cantidad de parejas"
+                    hint={`Los puntos de la tabla se multiplican por este porcentaje según cuántas parejas jugaron la categoría. ${summary}`}
+                    error={errors['settings.ranking_size_scale']}
+                >
+                    <div className="space-y-2">
+                        {scale.map((r, i) => (
+                            <div key={i} className="flex items-center gap-2 text-sm">
+                                <span className="text-muted-foreground shrink-0">Desde</span>
+                                <Input
+                                    type="number"
+                                    min={1}
+                                    value={r.min_teams}
+                                    onChange={(e) => setScale(scale.map((x, j) => (j === i ? { ...x, min_teams: Number(e.target.value) } : x)))}
+                                    className="h-9 w-20 text-center"
+                                />
+                                <span className="text-muted-foreground shrink-0">parejas:</span>
+                                <Input
+                                    type="number"
+                                    min={0}
+                                    max={200}
+                                    value={r.percent}
+                                    onChange={(e) => setScale(scale.map((x, j) => (j === i ? { ...x, percent: Number(e.target.value) } : x)))}
+                                    className="h-9 w-20 text-center"
+                                />
+                                <span className="text-muted-foreground">%</span>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={() => setScale(scale.filter((_, j) => j !== i))}
+                                    aria-label="Quitar"
+                                >
+                                    <Trash2 className="size-4" />
+                                </Button>
+                            </div>
+                        ))}
+                        <div className="flex flex-wrap gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setScale([...scale, { min_teams: (sorted[sorted.length - 1]?.min_teams ?? 0) + 4, percent: 100 }])}
+                            >
+                                <Plus /> Agregar tramo
+                            </Button>
+                            {scale.length > 0 && (
+                                <Button type="button" variant="ghost" size="sm" onClick={() => setScale([])}>
+                                    Siempre 100 %
+                                </Button>
+                            )}
+                        </div>
+                    </div>
+                </Field>
+            </div>
+        </Card>
+    );
 }

@@ -19,7 +19,7 @@ class TournamentRegistration extends Model
 
     protected function casts(): array
     {
-        return ['status' => RegistrationStatus::class, 'looking_for_partner' => 'boolean'];
+        return ['status' => RegistrationStatus::class, 'looking_for_partner' => 'boolean', 'unavailability' => 'array'];
     }
 
     public function category(): BelongsTo

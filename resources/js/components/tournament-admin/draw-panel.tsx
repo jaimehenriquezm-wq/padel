@@ -4,13 +4,15 @@ import { MatchCard } from '@/components/padel/match-card';
 import { SectionTitle } from '@/components/padel/page-header';
 import { IndividualTable, StandingsTable } from '@/components/padel/standings-table';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import type { Match } from '@/types';
-import { router } from '@inertiajs/react';
-import { GitBranch, History, Loader2, Shuffle, SkipForward, Trash2 } from 'lucide-react';
+import { router, usePage } from '@inertiajs/react';
+import { GitBranch, History, Info, Loader2, Shuffle, SkipForward, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { ACTIVE_REG, type CategoryData, keep } from './types';
+import { RoundControl } from './round-control';
+import { ACTIVE_REG, type CategoryData, keep, type ShowProps } from './types';
 
 const DRAW_TYPES: Record<string, string> = {
     groups_knockout: 'Sorteo de grupos',
@@ -25,10 +27,14 @@ const DRAW_TYPES: Record<string, string> = {
 
 export function DrawPanel({ category, onMatch }: { category: CategoryData; onMatch: (m: Match) => void }) {
     const [courts, setCourts] = useState<number | ''>('');
+    const [courtIds, setCourtIds] = useState<number[]>([]);
+    const clubCourts = usePage<{ courts: ShowProps['courts'] }>().props.courts;
     const [busy, setBusy] = useState<string | null>(null);
     const active = category.registrations.filter((r) => ACTIVE_REG.includes(r.status.value)).length;
     const individual = category.is_individual;
-    const post = (name: string, data: Record<string, number> = {}) => {
+    const timed = category.is_points && category.match_format.mode === 'time';
+    const preview = category.knockout_preview;
+    const post = (name: string, data: Record<string, number | number[]> = {}) => {
         setBusy(name);
         router.post(route(name, { category: category.id }), data, { ...keep, onFinish: () => setBusy(null) });
     };
@@ -52,24 +58,52 @@ export function DrawPanel({ category, onMatch }: { category: CategoryData; onMat
                           : 'parejas inscritas'}{' '}
                     (confirmadas o preinscritas). El sorteo respeta las cabezas de serie y publica el cuadro al instante en la página del torneo.
                 </p>
-                {individual && (
-                    <div className="mx-auto mt-5 flex max-w-xs items-center gap-2 rounded-xl bg-white/10 p-2 pl-4 text-left text-sm">
-                        <span className="flex-1">Canchas disponibles</span>
-                        <Input
-                            type="number"
-                            min={1}
-                            value={courts}
-                            onChange={(e) => setCourts(e.target.value === '' ? '' : parseInt(e.target.value, 10))}
-                            placeholder="Auto"
-                            className="h-9 w-20 border-white/20 bg-white/10 text-center text-white placeholder:text-white/50"
-                        />
+                {preview && <p className="mx-auto mt-3 max-w-md text-sm font-semibold text-white/90">{preview.text}</p>}
+                {category.is_points && (
+                    <div className="mx-auto mt-5 grid max-w-md gap-2 rounded-xl bg-white/10 p-3 text-left text-sm">
+                        <div className="flex items-center gap-2 pl-1">
+                            <span className="flex-1">Canchas disponibles</span>
+                            <Input
+                                type="number"
+                                min={1}
+                                value={courtIds.length || courts}
+                                disabled={courtIds.length > 0}
+                                onChange={(e) => setCourts(e.target.value === '' ? '' : parseInt(e.target.value, 10))}
+                                placeholder="Auto"
+                                className="h-9 w-20 border-white/20 bg-white/10 text-center text-white placeholder:text-white/50"
+                            />
+                        </div>
+                        {clubCourts.length > 0 && (
+                            <div className="pl-1">
+                                <div className="mb-1.5 text-xs text-white/70">
+                                    O elige las canchas: «Cancha 1» será la primera que marques. Cada ronda los partidos rotan de cancha.
+                                </div>
+                                <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                                    {clubCourts.map((ct) => (
+                                        <label key={ct.id} className="flex cursor-pointer items-center gap-2">
+                                            <Checkbox
+                                                checked={courtIds.includes(ct.id)}
+                                                onCheckedChange={(v) => setCourtIds((ids) => (v ? [...ids, ct.id] : ids.filter((x) => x !== ct.id)))}
+                                                className="border-white/40"
+                                            />
+                                            <span>
+                                                {ct.name}
+                                                {courtIds.includes(ct.id) && (
+                                                    <span className="ml-1 text-xs text-white/60">(Cancha {courtIds.indexOf(ct.id) + 1})</span>
+                                                )}
+                                            </span>
+                                        </label>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                     </div>
                 )}
                 <Button
                     size="lg"
                     className="bg-ball text-ball-foreground hover:bg-ball/90 mt-6 h-12 px-8 text-base font-bold"
                     disabled={active < min || !!busy}
-                    onClick={() => post('admin.categories.draw', courts ? { courts } : {})}
+                    onClick={() => post('admin.categories.draw', courtIds.length ? { court_ids: courtIds } : courts ? { courts } : {})}
                 >
                     {busy ? <Loader2 className="animate-spin" /> : <Shuffle />} Sortear ahora
                 </Button>
@@ -99,8 +133,9 @@ export function DrawPanel({ category, onMatch }: { category: CategoryData; onMat
                         <div className="font-display text-lg font-bold">¡Terminó la fase de grupos!</div>
                         <p className="text-muted-foreground text-sm">
                             Genera la llave final con los {category.qualifiers_per_group} primeros de cada grupo, sin cruces del mismo grupo en
-                            primera ronda.
+                            primera ronda. Los clasificados se ordenan por rendimiento en su grupo: los mejores 1º pasan directo si hay cupos libres.
                         </p>
+                        {preview && <p className="mt-1 text-sm font-semibold">{preview.text}</p>}
                     </div>
                     <Button size="lg" onClick={() => post('admin.categories.knockout')} disabled={!!busy}>
                         {busy ? <Loader2 className="animate-spin" /> : <GitBranch />} Generar llave final
@@ -146,9 +181,16 @@ export function DrawPanel({ category, onMatch }: { category: CategoryData; onMat
                 </section>
             )}
 
+            {timed && <RoundControl category={category} matches={category.format.value === 'fixed_americano' ? groupMatches : americano} />}
+
             {category.groups.length > 0 && (
                 <section>
                     <SectionTitle>{singleGroup ? 'Tabla' : 'Fase de grupos'}</SectionTitle>
+                    {preview && !category.has_knockout && !category.group_stage_done && (
+                        <p className="text-muted-foreground -mt-1 mb-3 flex items-center gap-1.5 text-sm">
+                            <Info className="size-4 shrink-0" /> {preview.text}
+                        </p>
+                    )}
                     <div className={cn('grid gap-5', !singleGroup && 'lg:grid-cols-2 2xl:grid-cols-3')}>
                         {category.groups.map((g) => {
                             const list = groupMatches.filter((m) => m.group === g.name);
@@ -157,6 +199,7 @@ export function DrawPanel({ category, onMatch }: { category: CategoryData; onMat
                                 <div key={g.id} className="grid content-start gap-3">
                                     <StandingsTable
                                         rows={g.standings}
+                                        pointsBased={category.is_points}
                                         qualifiers={category.format.value === 'groups_knockout' ? category.qualifiers_per_group : 0}
                                         title={
                                             <span className="flex items-center justify-between">
@@ -223,13 +266,7 @@ export function DrawPanel({ category, onMatch }: { category: CategoryData; onMat
                                     </div>
                                     <div className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
                                         {list.map((m) => (
-                                            <MatchCard
-                                                key={m.id}
-                                                match={m}
-                                                compact
-                                                onClick={() => onMatch(m)}
-                                                label={m.court ?? `Partido ${m.position}`}
-                                            />
+                                            <MatchCard key={m.id} match={m} compact onClick={() => onMatch(m)} label={`Partido ${m.position}`} />
                                         ))}
                                     </div>
                                 </div>

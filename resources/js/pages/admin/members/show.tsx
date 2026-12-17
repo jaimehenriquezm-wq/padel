@@ -19,6 +19,9 @@ import {
     CalendarDays,
     CalendarX,
     Clock,
+    ExternalLink,
+    Lock,
+    LockOpen,
     Mail,
     Medal,
     MessageCircle,
@@ -29,6 +32,7 @@ import {
     ShieldPlus,
     ShoppingBag,
     Star,
+    TrendingUp,
     Trophy,
     Wallet,
 } from 'lucide-react';
@@ -52,6 +56,12 @@ interface Member extends UserBrief {
     contact_lock: string | null;
     email_locked: boolean;
     can_invite: boolean;
+    photo: string | null;
+    /** Niveles en que quedó bloqueado por títulos (regla del club «titles_to_promote»). */
+    locks: { level: number; label: string; titles: number; promote_to: string | null }[];
+    titles: { level: string; titles: number }[];
+    unlocked_levels: string[];
+    profile_url: string;
 }
 
 interface Props {
@@ -134,7 +144,11 @@ export default function MemberShow({
                 <div className="bg-ball/20 pointer-events-none absolute -top-16 -right-16 size-56 rounded-full blur-2xl" />
                 <div className="pointer-events-none absolute right-6 bottom-0 hidden h-full w-40 border-x-2 border-white/10 sm:block" />
                 <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">
-                    <Avatar id={member.id} name={member.name} className="size-16 text-xl ring-4 ring-white/15" />
+                    {member.photo ? (
+                        <img src={member.photo} alt={member.name} className="size-16 shrink-0 rounded-full object-cover ring-4 ring-white/15" />
+                    ) : (
+                        <Avatar id={member.id} name={member.name} className="size-16 text-xl ring-4 ring-white/15" />
+                    )}
                     <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                             <h1 className="font-display truncate text-2xl font-bold sm:text-3xl">{member.name}</h1>
@@ -161,9 +175,14 @@ export default function MemberShow({
                                     <Mail className="size-3.5" /> {member.email}
                                 </a>
                             )}
-                            {member.side && <span>Juega de {SIDES[member.side]?.toLowerCase()}</span>}
+                            {member.side && (
+                                <span>{member.side === 'both' ? 'Juega de drive y revés' : `Juega de ${SIDES[member.side]?.toLowerCase()}`}</span>
+                            )}
                             {member.gender && <span>{GENDERS[member.gender]}</span>}
                             {member.since && <span>En el club desde {member.since}</span>}
+                            <a href={member.profile_url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 hover:text-white">
+                                <ExternalLink className="size-3.5" /> Perfil público
+                            </a>
                         </div>
                         <div className="mt-3 flex flex-wrap gap-1.5">
                             {member.roles.map((r) => (
@@ -207,6 +226,51 @@ export default function MemberShow({
                     </div>
                 </div>
             </div>
+
+            {member.locks.map((l) => (
+                <div
+                    key={l.level}
+                    className="mt-4 flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 sm:flex-row sm:items-center dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+                >
+                    <Lock className="size-5 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                        <div className="font-semibold">
+                            Bloqueado en {l.label}: {l.titles} {l.titles === 1 ? 'título' : 'títulos'}
+                        </div>
+                        <div className="opacity-80">
+                            Ya ganó lo suficiente en {l.label}: para jugarla necesita una pareja de menor categoría. Súbelo de categoría o
+                            desbloquéalo si debe seguir ahí.
+                        </div>
+                    </div>
+                    {can_edit && (
+                        <div className="flex shrink-0 flex-wrap gap-2">
+                            {l.promote_to && (
+                                <Button
+                                    size="sm"
+                                    onClick={() =>
+                                        router.post(route('admin.members.promote', member.id), { level: l.level }, { preserveScroll: true })
+                                    }
+                                >
+                                    <TrendingUp /> Subir a {l.promote_to}
+                                </Button>
+                            )}
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => router.post(route('admin.members.unlock', member.id), { level: l.level }, { preserveScroll: true })}
+                            >
+                                <LockOpen /> Desbloquear
+                            </Button>
+                        </div>
+                    )}
+                </div>
+            ))}
+            {(member.titles.length > 0 || member.unlocked_levels.length > 0) && (
+                <div className="text-muted-foreground mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                    {member.titles.length > 0 && <span>Títulos: {member.titles.map((t) => `${t.titles} en ${t.level}`).join(', ')}</span>}
+                    {member.unlocked_levels.length > 0 && <span>Desbloqueado en {member.unlocked_levels.join(', ')}</span>}
+                </div>
+            )}
 
             {activeSanction && (
                 <div className="mt-4 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">

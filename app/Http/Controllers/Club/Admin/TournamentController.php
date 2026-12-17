@@ -23,11 +23,14 @@ use App\Notifications\RegistrationNotification;
 use App\Services\ClubSetupService;
 use App\Services\PaymentService;
 use App\Services\RankingService;
+use App\Services\Tournament\AvailabilityService;
 use App\Services\Tournament\DrawService;
 use App\Services\Tournament\MatchResultService;
 use App\Services\Tournament\RegistrationService;
 use App\Services\Tournament\SchedulingService;
 use App\Services\Tournament\StandingsService;
+use App\Services\Tournament\SuggestionService;
+use App\Support\CurrentClub;
 use App\Support\Present;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -54,14 +57,14 @@ class TournamentController extends Controller
         return redirect()->route('admin.tournaments.show', $t)->with('success', 'Torneo creado. Agrega sus categorías.');
     }
 
-    public function show(Tournament $tournament, StandingsService $standings)
+    public function show(Tournament $tournament, StandingsService $standings, DrawService $draws)
     {
         $tournament->load(['categories.registrations.player1', 'categories.registrations.player2', 'categories.registrations.payments', 'categories.groups.registrations']);
         $matches = TournamentMatch::with(['court', 'group', 'team1.player1', 'team1.player2', 'team2.player1', 'team2.player2', 't1p1', 't1p2', 't2p1', 't2p2'])
             ->whereIn('tournament_category_id', $tournament->categories->pluck('id'))
             ->orderBy('stage')->orderBy('round')->orderBy('position')->get();
 
-        $categories = $tournament->categories->map(function (TournamentCategory $c) use ($matches, $standings) {
+        $categories = $tournament->categories->map(function (TournamentCategory $c) use ($matches, $standings, $draws) {
             $catMatches = $matches->where('tournament_category_id', $c->id);
             $groups = $c->groups->map(fn ($g) => ['id' => $g->id, 'name' => $g->name, 'standings' => $standings->forGroup($g)]);
 
@@ -78,7 +81,10 @@ class TournamentController extends Controller
                 'has_draw' => $catMatches->isNotEmpty(),
                 'group_stage_done' => $c->format === CategoryFormat::GroupsKnockout && $standings->groupStageFinished($c),
                 'has_knockout' => $catMatches->where('stage', MatchStage::Knockout)->isNotEmpty(),
+                'knockout_preview' => $draws->knockoutPreview($c),
+                'tiebreakers' => $c->tiebreakerOrder(),
                 'spots_left' => $c->spotsLeft(),
+                'champion_points' => app(RankingService::class)->championPoints($c),
                 'draws' => Draw::with('performer')->where('tournament_category_id', $c->id)->latest()->get()
                     ->map(fn ($d) => ['id' => $d->id, 'type' => $d->type, 'performer' => $d->performer?->name, 'at' => $d->created_at->format('d/m/Y H:i')]),
             ];
@@ -87,7 +93,13 @@ class TournamentController extends Controller
         return Inertia::render('admin/tournaments/show', [
             'tournament' => Present::tournament($tournament),
             'categories' => $categories,
-            'courts' => Court::active()->ordered()->get(['id', 'name']),
+            // Canchas del club y canchas temporales de otros clubes agregadas a este torneo.
+            'courts' => $this->tournamentCourts($tournament),
+            'venue_courts' => $tournament->venueCourts()->withCount('tournamentMatches')->get()
+                ->map(fn (Court $c) => ['id' => $c->id, 'name' => $c->name, 'venue' => $c->venue, 'matches' => $c->tournament_matches_count]),
+            'schedule_options' => app(SchedulingService::class)->options($tournament),
+            // Resultado de la última programación: partidos que quedaron sin horario y sus sugerencias.
+            'schedule_report' => session('schedule_report'),
             'formats' => CategoryFormat::options(),
             'genders' => CategoryGender::options(),
             'types' => TournamentType::options(),
@@ -98,6 +110,7 @@ class TournamentController extends Controller
             'methods' => collect(PaymentMethod::cases())->reject(fn ($m) => $m === PaymentMethod::Flow)->map(fn ($m) => ['value' => $m->value, 'label' => $m->getLabel()])->values(),
             'public_url' => route('club.tournaments.show', $tournament),
             'tv_url' => route('club.tournaments.tv', $tournament),
+            'server_now' => now()->toIso8601String(),
         ]);
     }
 
@@ -144,20 +157,90 @@ class TournamentController extends Controller
 
     public function schedule(Request $request, Tournament $tournament, SchedulingService $scheduler)
     {
+        $range = fn (string $key, bool $required) => [
+            $key => [$required ? 'required' : 'nullable', 'array', $required ? 'min:1' : 'min:0', 'max:60'],
+            "{$key}.*.date" => ['required', 'date'],
+            "{$key}.*.from" => ['required', 'date_format:H:i'],
+            "{$key}.*.to" => ['required', 'date_format:H:i'],
+        ];
         $data = $request->validate([
             'court_ids' => ['required', 'array', 'min:1'],
-            'date' => ['required', 'date'],
-            'from' => ['required', 'date_format:H:i'],
-            'to' => ['required', 'date_format:H:i'],
+            'court_ids.*' => ['integer'],
             'slot_minutes' => ['required', 'integer', 'min:15', 'max:180'],
             'rest_minutes' => ['nullable', 'integer', 'min:0', 'max:180'],
-            'court_ids.*' => ['integer'],
             'category_ids' => ['nullable', 'array'],
             'category_ids.*' => ['integer'],
+            ...$range('days', true),
+            ...$range('free_blocks', false),
+        ], [
+            'days.required' => 'Agrega al menos una jornada.',
+            'days.*.from.date_format' => 'Indica la hora de inicio de cada jornada.',
+            'days.*.to.date_format' => 'Indica la hora de término de cada jornada.',
         ]);
-        $r = $scheduler->schedule($tournament, $data['court_ids'], $data['date'], $data['from'], $data['to'], $data['slot_minutes'], (int) ($data['rest_minutes'] ?? 0), $data['category_ids'] ?? null);
+        $r = $scheduler->plan($tournament, $data);
 
-        return back()->with('success', "Se programaron {$r['scheduled']} partidos.".($r['unscheduled'] ? " Quedaron {$r['unscheduled']} sin horario: amplía el rango o agrega canchas." : ''));
+        $msg = "Se programaron {$r['scheduled']} partidos.";
+        if ($r['unscheduled']) {
+            $msg .= " Quedaron {$r['unscheduled']} sin horario: revisa las sugerencias en «Partidos sin horario».";
+        }
+
+        return back()->with('success', $msg)->with('schedule_report', $r['unplaced']);
+    }
+
+    /** Sugerencias para un partido sin horario, con las últimas opciones de programación del torneo (JSON). */
+    public function suggestions(TournamentMatch $match, SchedulingService $scheduler, SuggestionService $suggester)
+    {
+        $tournament = $match->category->tournament;
+        if (! $scheduler->schedulable($match)) {
+            return response()->json(['suggestions' => [], 'message' => 'Este partido ya tiene horario o no se juega.']);
+        }
+        $board = $scheduler->board($tournament);
+
+        return response()->json(['suggestions' => $suggester->forMatch($board, $match)]);
+    }
+
+    /** Aplica una sugerencia: asignar un turno (con «lo acordé» si era una restricción) o intercambiar con otro partido. */
+    public function applySuggestion(Request $request, TournamentMatch $match, SchedulingService $scheduler)
+    {
+        $data = $request->validate([
+            'kind' => ['required', Rule::in(['assign', 'swap'])],
+            'court_id' => ['required', 'integer'],
+            'scheduled_at' => ['required', 'date'],
+            'minutes' => ['nullable', 'integer', 'min:15', 'max:300'],
+            'force' => ['boolean'],
+            'other_match_id' => ['required_if:kind,swap', 'nullable', 'integer'],
+            'other_court_id' => ['required_if:kind,swap', 'nullable', 'integer'],
+            'other_scheduled_at' => ['required_if:kind,swap', 'nullable', 'date'],
+        ]);
+        if ($data['kind'] === 'swap') {
+            $other = TournamentMatch::findOrFail($data['other_match_id']);
+            $scheduler->swap($match, $other, (int) $data['other_court_id'], $data['other_scheduled_at']);
+
+            return back()->with('success', 'Listo: se intercambiaron los horarios.');
+        }
+        $scheduler->assign($match, (int) $data['court_id'], $data['scheduled_at'], $data['minutes'] ?? null, (bool) ($data['force'] ?? false));
+
+        return back()->with('success', 'Partido programado.');
+    }
+
+    /** Agrega una cancha de otro club que sólo existe para este torneo. */
+    public function storeVenueCourt(Request $request, Tournament $tournament, SchedulingService $scheduler)
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:60'],
+            'venue' => ['required', 'string', 'max:120'],
+        ], ['venue.required' => 'Indica el club o lugar donde está la cancha.']);
+        $court = $scheduler->addVenueCourt($tournament, $data['name'], $data['venue']);
+
+        return back()->with('success', "Cancha agregada: {$court->label()}. Sólo se usa en este torneo.");
+    }
+
+    public function destroyVenueCourt(Tournament $tournament, int $court, SchedulingService $scheduler)
+    {
+        $model = $tournament->venueCourts()->findOrFail($court);
+        $scheduler->removeVenueCourt($model);
+
+        return back()->with('success', 'Cancha quitada del torneo.');
     }
 
     public function storeCategory(Request $request, Tournament $tournament)
@@ -172,6 +255,10 @@ class TournamentController extends Controller
         $data = $this->validatedCategory($request);
         if ($category->matches()->exists()) {
             unset($data['format'], $data['group_size']);
+        }
+        if (isset($data['match_format'])) {
+            // Conserva lo que el formulario no envía (p. ej. las canchas elegidas al sortear el americano).
+            $data['match_format'] = array_merge($category->match_format ?? [], array_filter($data['match_format'], fn ($v) => $v !== null));
         }
         $category->update($data);
 
@@ -237,13 +324,20 @@ class TournamentController extends Controller
     public function pairSingles(Request $request, TournamentCategory $category, RegistrationService $service)
     {
         $pairs = $service->pairSingles($category, $request->boolean('balanced'), $request->user());
+        $skipped = $service->skipped
+            ? ' Quedaron sin pareja por su categoría: '.implode(', ', $service->skipped).'.'
+            : '';
 
-        return back()->with('success', 'Se armaron '.count($pairs).' parejas.');
+        return back()->with('success', 'Se armaron '.count($pairs).' parejas.'.$skipped);
     }
 
     public function draw(Request $request, TournamentCategory $category, DrawService $draws)
     {
-        $draws->generate($category, $request->user(), $request->integer('courts') ?: null);
+        $data = $request->validate([
+            'court_ids' => ['nullable', 'array'],
+            'court_ids.*' => ['integer', Rule::exists('courts', 'id')->where('club_id', $category->club_id)],
+        ]);
+        $draws->generate($category, $request->user(), $request->integer('courts') ?: null, $data['court_ids'] ?? []);
 
         return back()->with('success', 'Sorteo realizado y cuadro publicado.');
     }
@@ -267,6 +361,14 @@ class TournamentController extends Controller
         $draws->nextMexicanoRound($category, $request->user(), $request->integer('courts') ?: null);
 
         return back()->with('success', 'Siguiente ronda generada según la tabla.');
+    }
+
+    /** Americano por tiempo: pone en juego la ronda y arranca el cronómetro. */
+    public function startRound(TournamentCategory $category, int $round, MatchResultService $results)
+    {
+        $n = $results->startRound($category, $round);
+
+        return back()->with('success', "Ronda {$round} en juego: {$n} ".($n === 1 ? 'partido' : 'partidos').'. ¡Corre el cronómetro!');
     }
 
     public function resetKnockout(Request $request, TournamentCategory $category, DrawService $draws)
@@ -323,6 +425,20 @@ class TournamentController extends Controller
         return back()->with('success', 'Pareja asignada: '.$reg->fullName().'.');
     }
 
+    /** Restricciones horarias de una inscripción: el personal las cambia en cualquier momento. */
+    public function updateAvailability(Request $request, TournamentRegistration $registration, AvailabilityService $availability)
+    {
+        $data = $request->validate([
+            'unavailability' => ['nullable', 'array', 'max:'.AvailabilityService::MAX_ITEMS],
+            'unavailability.*.date' => ['required', 'date'],
+            'unavailability.*.from' => ['nullable', 'date_format:H:i'],
+            'unavailability.*.to' => ['nullable', 'date_format:H:i'],
+        ]);
+        $availability->updateByStaff($registration, $data['unavailability'] ?? []);
+
+        return back()->with('success', 'Restricciones horarias guardadas.');
+    }
+
     public function updateRegistration(Request $request, TournamentRegistration $registration)
     {
         $data = $request->validate(['seed' => ['nullable', 'integer', 'min:1'], 'team_name' => ['nullable', 'string', 'max:80'], 'notes' => ['nullable', 'string', 'max:255']]);
@@ -363,13 +479,15 @@ class TournamentController extends Controller
 
     public function assign(Request $request, TournamentMatch $match, SchedulingService $scheduler)
     {
-        $data = $request->validate(['court_id' => ['nullable', 'integer'], 'scheduled_at' => ['nullable', 'date'], 'minutes' => ['nullable', 'integer', 'min:15']]);
+        $data = $request->validate(['court_id' => ['nullable', 'integer'], 'scheduled_at' => ['nullable', 'date'], 'minutes' => ['nullable', 'integer', 'min:15'],
+            'force' => ['boolean']]);
         if (empty($data['court_id']) || empty($data['scheduled_at'])) {
             $scheduler->unschedule($match);
 
             return back()->with('success', 'Horario quitado.');
         }
-        $scheduler->assign($match, $data['court_id'], $data['scheduled_at'], $data['minutes'] ?? null);
+        // force: «Lo acordé con la pareja» (programa aunque choque con su restricción horaria; queda en la auditoría).
+        $scheduler->assign($match, $data['court_id'], $data['scheduled_at'], $data['minutes'] ?? null, (bool) ($data['force'] ?? false));
 
         return back()->with('success', 'Partido programado.');
     }
@@ -384,6 +502,13 @@ class TournamentController extends Controller
         app(RankingService::class)->award($tournament);
 
         return ' Se recalcularon los puntos de ranking.';
+    }
+
+    /** Canchas para programar y asignar: las del club (activas) y las temporales de otros clubes de este torneo. */
+    protected function tournamentCourts(Tournament $tournament): array
+    {
+        return app(SchedulingService::class)->courtsFor($tournament)
+            ->map(fn (Court $c) => ['id' => $c->id, 'name' => $c->label(), 'venue' => $c->venue])->values()->all();
     }
 
     /** Jugador inscribible por el personal: miembro de este club o del club que organiza sus campeonatos. */
@@ -410,9 +535,21 @@ class TournamentController extends Controller
             'registration_closes_at' => ['nullable', 'date'],
             'is_public' => ['boolean'],
             'awards_ranking' => ['boolean'],
+            'allow_unavailability' => ['boolean'],
             'prizes' => ['nullable', 'string', 'max:2000'],
             'rules' => ['nullable', 'string', 'max:5000'],
-        ]);
+            'venue' => ['nullable', 'string', 'max:255'],
+            'payment_info' => ['nullable', 'string', 'max:1000'],
+            'cover' => ['nullable', 'image', 'max:4096'],
+            'remove_cover' => ['boolean'],
+        ], ['cover.max' => 'El flyer no puede pesar más de 4 MB.', 'cover.image' => 'El flyer debe ser una imagen.']);
+        // Flyer del torneo: se guarda al validar; «remove_cover» lo quita.
+        unset($data['cover'], $data['remove_cover']);
+        if ($request->hasFile('cover')) {
+            $data['cover_path'] = $request->file('cover')->store('tournaments/'.app(CurrentClub::class)->id(), 'public');
+        } elseif ($request->boolean('remove_cover')) {
+            $data['cover_path'] = null;
+        }
 
         return $data;
     }
@@ -436,9 +573,15 @@ class TournamentController extends Controller
             'match_format.golden_point' => ['nullable', 'boolean'],
             'match_format.super_tiebreak' => ['nullable', 'boolean'],
             'match_format.americano_points' => ['nullable', 'integer', 'min:8', 'max:64'],
+            'match_format.mode' => ['nullable', Rule::in(['points', 'time'])],
+            'match_format.minutes' => ['nullable', 'integer', 'min:5', 'max:90'],
+            'tiebreakers' => ['nullable', 'array'],
+            'tiebreakers.*' => ['string', 'distinct', Rule::in(TournamentCategory::TIEBREAKER_RULES)],
         ]);
         $data['price'] = (int) ($data['price'] ?? 0);
-        $data['group_size'] = (int) ($data['group_size'] ?? 4);
+        $data['group_size'] = (int) ($data['group_size'] ?? TournamentCategory::DEFAULT_GROUP_SIZE);
+        // Sin criterios elegidos se usa el orden por defecto del formato.
+        $data['tiebreakers'] = array_values($data['tiebreakers'] ?? []) ?: null;
         $data['qualifiers_per_group'] = (int) ($data['qualifiers_per_group'] ?? 2);
 
         return $data;

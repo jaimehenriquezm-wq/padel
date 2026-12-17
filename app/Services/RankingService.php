@@ -15,7 +15,9 @@ use App\Models\RankingPointRule;
 use App\Models\Tournament;
 use App\Models\TournamentCategory;
 use App\Models\TournamentMatch;
+use App\Services\Tournament\EligibilityService;
 use App\Services\Tournament\StandingsService;
+use App\Support\PlayerCategory;
 use Illuminate\Support\Facades\DB;
 
 /** Ranking del club: puntos por ronda alcanzada, con caducidad. */
@@ -57,6 +59,7 @@ class RankingService
                 'position' => $position,
                 'user_id' => $r->user_id,
                 'name' => $r->user?->name,
+                'photo' => $r->user?->photoUrl(),
                 'points' => (int) $r->total,
                 'tournaments' => (int) $r->tournaments,
                 'last_on' => $r->last_on,
@@ -102,8 +105,10 @@ class RankingService
         DB::transaction(function () use ($tournament, $rules, $expires, &$count) {
             RankingPoint::withoutGlobalScopes()->where('tournament_id', $tournament->id)->delete();
             foreach ($tournament->categories as $category) {
+                // Los puntos se escalan según cuántas parejas jugaron la categoría (ajuste «ranking_size_scale»).
+                $percent = $this->sizePercent($tournament->club, $this->teamsPlayed($category));
                 foreach ($this->stagesReached($category) as $userId => $stage) {
-                    $points = (int) ($rules[$stage->value] ?? 0);
+                    $points = (int) round(((int) ($rules[$stage->value] ?? 0)) * $percent / 100);
                     if ($points <= 0) {
                         continue;
                     }
@@ -127,6 +132,65 @@ class RankingService
         AuditLog::record('ranking.awarded', $tournament, "Puntos de ranking asignados ({$count})");
 
         return $count;
+    }
+
+    /**
+     * Porcentaje de los puntos según el tamaño de la categoría: la fila de mayor «min_teams» que se alcanza.
+     * Sin escala configurada (lista vacía) siempre es 100 %; con menos parejas que la primera fila, se usa la primera.
+     */
+    public function sizePercent(Club $club, int $teams): int
+    {
+        $scale = collect((array) $club->setting('ranking_size_scale'))
+            ->map(fn ($r) => ['min_teams' => (int) ($r['min_teams'] ?? 0), 'percent' => (int) ($r['percent'] ?? 100)])
+            ->sortBy('min_teams')->values();
+        if ($scale->isEmpty()) {
+            return 100;
+        }
+        $row = $scale->last(fn ($r) => $r['min_teams'] <= $teams) ?? $scale->first();
+
+        return max(0, $row['percent']);
+    }
+
+    /**
+     * Parejas que jugaron la categoría (las que aparecen en el cuadro; antes del sorteo, las inscritas vigentes).
+     * En americano individual y mexicano cuentan los jugadores divididos por dos.
+     */
+    public function teamsPlayed(TournamentCategory $category): int
+    {
+        $matches = TournamentMatch::withoutGlobalScopes()->where('tournament_category_id', $category->id)->get();
+        if ($category->isIndividual()) {
+            $players = $matches->isNotEmpty()
+                ? $matches->flatMap(fn (TournamentMatch $m) => $m->allPlayerIds())->unique()->count()
+                : $category->activeRegistrations()->count();
+
+            return intdiv($players, 2);
+        }
+        if ($matches->isNotEmpty()) {
+            return $matches->flatMap(fn (TournamentMatch $m) => [$m->team1_registration_id, $m->team2_registration_id])->filter()->unique()->count();
+        }
+
+        return $category->activeRegistrations()->count();
+    }
+
+    /**
+     * Puntos que recibe el campeón de la categoría con las parejas que hay ahora (para mostrar en el torneo).
+     *
+     * @return array{points: int, base: int, percent: int, teams: int}|null null si el torneo no suma ranking
+     */
+    public function championPoints(TournamentCategory $category): ?array
+    {
+        $tournament = $category->tournament;
+        if (! $tournament->awards_ranking) {
+            return null;
+        }
+        $club = $tournament->club;
+        $type = $tournament->type === TournamentType::Americano ? 'americano' : 'tournament';
+        $base = (int) (RankingPointRule::withoutGlobalScopes()->where('club_id', $club->id)->where('tournament_type', $type)
+            ->where('stage_reached', StageReached::Champion->value)->value('points') ?? RankingPointRule::DEFAULTS[$type]['champion']);
+        $teams = $this->teamsPlayed($category);
+        $percent = $this->sizePercent($club, $teams);
+
+        return ['points' => (int) round($base * $percent / 100), 'base' => $base, 'percent' => $percent, 'teams' => $teams];
     }
 
     /** Ronda alcanzada por cada jugador de la categoría. @return array<int, StageReached> */
@@ -220,23 +284,45 @@ class RankingService
         return $rank[$a->value] < $rank[$b->value];
     }
 
-    /** Sugerencias de cambio de categoría: jugadores con muchos puntos en su nivel. */
+    /**
+     * Sugerencias de ascenso: jugadores bloqueados por títulos en su propia categoría (regla «titles_to_promote»)
+     * y, además, quienes suman muchos puntos en su nivel.
+     *
+     * @return array<int, array{user_id: int, name: string, category: string, level: string, reason: string, promote_to: ?string, level_number: ?int}>
+     */
     public function promotionSuggestions(Club $club, int $threshold = 150): array
     {
+        $eligibility = app(EligibilityService::class);
         $out = [];
+        $members = ClubMembership::with('user')->where('club_id', $club->id)->whereNotNull('category')->get();
+        $champions = RankingPoint::withoutGlobalScopes()->where('club_id', $club->id)->where('stage_reached', StageReached::Champion->value)
+            ->distinct()->pluck('user_id')->all();
+        foreach ($members->whereIn('user_id', $champions) as $m) {
+            $number = PlayerCategory::number($m->category);
+            foreach ($eligibility->locks($club, $m->user) as $lock) {
+                if ($lock['level'] === $number) {
+                    $out[$m->user_id] = ['user_id' => $m->user_id, 'name' => $m->user->name, 'category' => $m->category, 'level' => $lock['label'],
+                        'level_number' => $lock['level'], 'promote_to' => $lock['promote_to'],
+                        'reason' => "Ganó {$lock['titles']} torneos de {$lock['label']}"];
+                }
+            }
+        }
         foreach ($this->levels($club) as $level) {
             foreach ($this->table($club, $level) as $row) {
                 if ($row['points'] < $threshold) {
                     break;
                 }
-                $membership = ClubMembership::where('club_id', $club->id)->where('user_id', $row['user_id'])->first();
-                if ($membership && $membership->category === $level) {
-                    $out[] = $row + ['level' => $level];
+                $m = $members->firstWhere('user_id', $row['user_id']);
+                if ($m && $m->category === $level && ! isset($out[$m->user_id])) {
+                    $n = PlayerCategory::number($level);
+                    $out[$m->user_id] = ['user_id' => $m->user_id, 'name' => $row['name'], 'category' => $m->category, 'level' => $level,
+                        'level_number' => $n, 'promote_to' => $n && $n > 1 ? PlayerCategory::label($n - 1) : null,
+                        'reason' => "Suma {$row['points']} puntos en {$level}"];
                 }
             }
         }
 
-        return $out;
+        return array_values($out);
     }
 
     /** Quita los puntos de un torneo que se reabre (deja de estar finalizado). */

@@ -15,6 +15,7 @@ use App\Models\TournamentMatch;
 use App\Models\TournamentRegistration;
 use App\Models\User;
 use App\Services\MatchPlayersService;
+use App\Services\Tournament\AvailabilityService;
 
 /** Convierte modelos en arreglos para las páginas (una sola forma por entidad). */
 class Present
@@ -151,7 +152,8 @@ class Present
             'description' => $t->description, 'starts_on' => $t->starts_on->format('Y-m-d'), 'ends_on' => $t->ends_on?->format('Y-m-d'),
             'date_range' => $t->dateRange(), 'registration_closes_at' => $t->registration_closes_at?->format('Y-m-d\TH:i'),
             'registration_open' => $t->registrationOpen(), 'is_public' => $t->is_public, 'awards_ranking' => $t->awards_ranking,
-            'prizes' => $t->prizes, 'rules' => $t->rules, 'cover' => $t->coverUrl(),
+            'prizes' => $t->prizes, 'rules' => $t->rules, 'cover' => $t->coverUrl(), 'venue' => $t->venue,
+            'allow_unavailability' => (bool) $t->allow_unavailability, 'days' => $t->days(), 'payment_info' => $t->payment_info,
         ];
     }
 
@@ -173,6 +175,8 @@ class Present
             'player2' => self::userBrief($r->player2), 'seed' => $r->seed, 'status' => self::enum($r->status),
             'looking_for_partner' => $r->looking_for_partner, 'price' => $r->price, 'paid' => $r->paid, 'balance' => $r->balance(),
             'notes' => $r->notes, 'created_at' => $r->created_at->format('d/m/Y'),
+            'unavailability' => $r->unavailability ?? [],
+            'unavailability_text' => app(AvailabilityService::class)->describe($r->unavailability),
         ];
     }
 
@@ -189,8 +193,16 @@ class Present
                 'full' => $m->team1?->fullName() ?: collect([$m->t1p1?->name, $m->t1p2?->name])->filter()->implode(' / ')],
             'team2' => ['name' => $m->teamName(2), 'players' => $m->playerIds(2), 'registration_id' => $m->team2_registration_id,
                 'full' => $m->team2?->fullName() ?: collect([$m->t2p1?->name, $m->t2p2?->name])->filter()->implode(' / ')],
-            'court' => $m->court?->name,
+            // «Cancha 1 · Club Norte» si es una cancha temporal de otro club.
+            'court' => $m->court?->label(),
             'court_id' => $m->court_id,
+            'venue' => $m->court?->venue,
+            // Americanos: «Cancha N» que rota por ronda (o la cancha real asignada a ese número).
+            'court_number' => $m->court_number,
+            'court_label' => $m->courtLabel(),
+            'started_at' => $m->started_at?->toIso8601String(),
+            'finished_at' => $m->finished_at?->toIso8601String(),
+            'is_draw' => $m->isDraw(),
             'scheduled_at' => $m->scheduled_at?->toIso8601String(),
             'day' => $m->scheduled_at?->translatedFormat('D j M'),
             'time' => $m->scheduled_at?->format('H:i'),

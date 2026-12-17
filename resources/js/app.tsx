@@ -19,9 +19,20 @@ declare global {
  * con los props de cada página antes de que se renderice.
  */
 function syncZiggy(ziggy: unknown) {
-    if (ziggy && typeof window !== 'undefined') {
-        window.Ziggy = { ...window.Ziggy, ...(ziggy as Record<string, unknown>) };
+    if (!ziggy || typeof window === 'undefined') {
+        return;
     }
+    // @routes declara `const Ziggy` en el ámbito global (no es window.Ziggy) y route() lee esa constante:
+    // hay que modificar ese mismo objeto, no reemplazarlo.
+    try {
+        const current = new Function('return typeof Ziggy !== "undefined" ? Ziggy : undefined')() as Record<string, unknown> | undefined;
+        if (current) {
+            Object.assign(current, ziggy as Record<string, unknown>);
+        }
+    } catch {
+        // Sin acceso a la constante (p. ej. una política de seguridad estricta): queda window.Ziggy.
+    }
+    window.Ziggy = { ...window.Ziggy, ...(ziggy as Record<string, unknown>) };
 }
 
 createInertiaApp({

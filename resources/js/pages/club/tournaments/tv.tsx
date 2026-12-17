@@ -2,12 +2,21 @@ import { useAutoRefresh, useNow } from '@/components/club/live';
 import { Bracket } from '@/components/padel/bracket';
 import { ClubLogo, PadeleaMark } from '@/components/padel/club-logo';
 import { LiveBadge } from '@/components/padel/enum-badge';
+import {
+    currentRoundTimer,
+    formatClock,
+    SoundToggle,
+    TimeUpOverlay,
+    useRemaining,
+    useServerOffset,
+    useTimeUpAlarm,
+} from '@/components/padel/round-clock';
 import { IndividualTable, StandingsTable } from '@/components/padel/standings-table';
 import ClubLayout from '@/layouts/club-layout';
 import { cn } from '@/lib/utils';
 import type { Match, SharedData, Tournament } from '@/types';
 import { usePage } from '@inertiajs/react';
-import { CalendarClock, Clock, MapPin, Trophy } from 'lucide-react';
+import { CalendarClock, Clock, MapPin, Timer, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { CategoryData, ScheduleMatch } from './show';
 
@@ -17,26 +26,40 @@ interface Props {
     schedule: ScheduleMatch[];
     live_count: number;
     progress: { played: number; total: number };
+    server_now?: string;
 }
 
 type Slide = { key: string; title: string; subtitle: string; width?: number; render: () => React.ReactNode };
 
 const ROTATE_MS = 15000;
 
-export default function TournamentTv({ tournament, categories, schedule, live_count, progress }: Props) {
+export default function TournamentTv({ tournament, categories, schedule, live_count, progress, server_now }: Props) {
     const { club } = usePage<SharedData>().props;
-    useAutoRefresh(['categories', 'schedule', 'live_count', 'progress'], 15000, true);
+    useAutoRefresh(['categories', 'schedule', 'live_count', 'progress', 'server_now'], 15000, true);
+    const offset = useServerOffset(server_now);
+    // Americanos con una ronda en juego: se muestran por cancha, con cronómetro si se juegan por tiempo.
+    const roundBoards = categories
+        .filter((c) => c.is_points)
+        .map((c) => ({ category: c, matches: [...c.rounds.flatMap((r) => r.matches), ...c.groups.flatMap((g) => g.matches)] }))
+        .filter((b) => b.matches.some((m) => m.status.value === 'in_play'))
+        .slice(0, 2);
     const now = useNow(1000);
     const zoom = useTvZoom();
     const panelWidth = typeof window === 'undefined' ? 700 : (window.innerWidth * 5) / 12 - window.innerWidth * 0.05;
 
     const live = schedule.filter((m) => m.status.value === 'in_play');
     const upcoming = schedule.filter((m) => !m.done && m.status.value !== 'in_play').slice(0, live.length > 2 ? 4 : 6);
-    const results = schedule
+    // Resultados de todo el torneo (también los americanos por rondas, que no tienen horario programado).
+    const everyMatch = new Map<number, Match>();
+    [
+        ...schedule,
+        ...categories.flatMap((c) => [...c.rounds.flatMap((r) => r.matches), ...c.groups.flatMap((g) => g.matches), ...c.knockout]),
+    ].forEach((m) => everyMatch.set(m.id, m));
+    const results = [...everyMatch.values()]
         .filter((m) => m.done && m.status.value !== 'bye')
-        .slice()
-        .sort((a, b) => (b.scheduled_at ?? '').localeCompare(a.scheduled_at ?? ''))
+        .sort((a, b) => (b.finished_at ?? b.scheduled_at ?? '').localeCompare(a.finished_at ?? a.scheduled_at ?? ''))
         .slice(0, 6);
+    const today = new Date().toDateString();
 
     const slides = useMemo<Slide[]>(() => {
         const out: Slide[] = [];
@@ -53,11 +76,17 @@ export default function TournamentTv({ tournament, categories, schedule, live_co
                 out.push({
                     key: `g${c.id}`,
                     title: c.full_name,
-                    subtitle: 'Fase de grupos',
+                    subtitle: c.format.value === 'groups_knockout' ? 'Fase de grupos' : 'Tabla de posiciones',
                     render: () => (
                         <div className={cn('grid gap-4', c.groups.length > 1 && 'grid-cols-2')}>
                             {c.groups.map((g) => (
-                                <StandingsTable key={g.id} rows={g.standings} qualifiers={c.qualifiers_per_group} title={g.name} />
+                                <StandingsTable
+                                    key={g.id}
+                                    rows={g.standings}
+                                    qualifiers={c.format.value === 'groups_knockout' ? c.qualifiers_per_group : 0}
+                                    pointsBased={c.is_points}
+                                    title={g.name}
+                                />
                             ))}
                         </div>
                     ),
@@ -92,6 +121,9 @@ export default function TournamentTv({ tournament, categories, schedule, live_co
                         <div className="text-ball text-[0.95vw] font-bold tracking-[0.25em] uppercase">{club?.name}</div>
                         <h1 className="font-display truncate text-[2.6vw] leading-tight font-extrabold">{tournament.name}</h1>
                     </div>
+                    {categories.some((c) => c.is_points && c.match_format.mode === 'time') && (
+                        <SoundToggle className="bg-white/10 px-4 py-2 text-[0.9vw] text-white hover:bg-white/20" />
+                    )}
                     {live_count > 0 && <LiveBadge label={`${live_count} en juego`} className="px-4 py-2 text-[1vw] [&>span]:size-2.5" />}
                     <div className="w-[14vw]">
                         <div className="flex justify-between text-[0.8vw] font-semibold text-white/60">
@@ -112,7 +144,10 @@ export default function TournamentTv({ tournament, categories, schedule, live_co
                 <div className="mt-[1.4vw] grid min-h-0 flex-1 grid-cols-12 gap-[1.4vw]">
                     {/* Columna izquierda: en vivo + próximos + resultados */}
                     <div className="col-span-7 flex min-h-0 flex-col gap-[1.2vw]">
-                        {live.length > 0 ? (
+                        {roundBoards.map((b) => (
+                            <RoundBoard key={b.category.id} category={b.category} matches={b.matches} offset={offset} />
+                        ))}
+                        {roundBoards.length > 0 && live.length === 0 ? null : live.length > 0 ? (
                             <div className={cn('grid gap-[1vw]', live.length > 1 && 'grid-cols-2')}>
                                 {live.slice(0, 4).map((m) => (
                                     <LiveScoreboard key={m.id} match={m} big={live.length === 1} />
@@ -135,7 +170,12 @@ export default function TournamentTv({ tournament, categories, schedule, live_co
                                 {upcoming.length === 0 && <Empty>No hay partidos programados.</Empty>}
                                 {upcoming.map((m) => (
                                     <div key={m.id} className="flex items-center gap-[0.8vw] border-b border-white/10 py-[0.6vw] last:border-0">
-                                        <div className="tabular font-display text-ball w-[4.6vw] shrink-0 text-[1.5vw] font-extrabold">{m.time}</div>
+                                        <div className="tabular font-display text-ball w-[4.6vw] shrink-0 text-[1.5vw] leading-none font-extrabold">
+                                            {m.scheduled_at && new Date(m.scheduled_at).toDateString() !== today && (
+                                                <div className="text-[0.75vw] font-semibold text-white/60 capitalize">{m.day}</div>
+                                            )}
+                                            {m.time}
+                                        </div>
                                         <div className="min-w-0 flex-1">
                                             <div className="truncate text-[1.05vw] font-semibold">
                                                 {m.team1.name || 'Por definir'} <span className="text-white/40">vs</span>{' '}
@@ -143,7 +183,7 @@ export default function TournamentTv({ tournament, categories, schedule, live_co
                                             </div>
                                             <div className="truncate text-[0.8vw] text-white/55">
                                                 {m.category} · {m.round_label}
-                                                {m.court && ` · ${m.court}`}
+                                                {(m.court ?? m.court_label) && ` · ${m.court ?? m.court_label}`}
                                             </div>
                                         </div>
                                     </div>
@@ -285,9 +325,9 @@ function LiveScoreboard({ match, big }: { match: ScheduleMatch; big?: boolean })
                         {match.category} · {match.round_label}
                     </span>
                 </div>
-                {match.court && (
+                {(match.court ?? match.court_label) && (
                     <span className="bg-club flex shrink-0 items-center gap-1 rounded-full px-[0.7vw] py-[0.2vw] text-[0.9vw] font-bold">
-                        <MapPin className="size-[0.9vw]" /> {match.court}
+                        <MapPin className="size-[0.9vw]" /> {match.court ?? match.court_label}
                     </span>
                 )}
             </div>
@@ -335,6 +375,62 @@ function LiveScoreboard({ match, big }: { match: ScheduleMatch; big?: boolean })
                     <Clock className="size-[0.8vw]" /> Programado {match.time}
                 </div>
             )}
+        </div>
+    );
+}
+
+/** Ronda de americano en juego: un recuadro por cancha y, si se juega por tiempo, la cuenta regresiva con aviso. */
+function RoundBoard({ category, matches, offset }: { category: CategoryData; matches: Match[]; offset: number }) {
+    const timed = category.match_format.mode === 'time';
+    const minutes = Number(category.match_format.minutes ?? 20);
+    const timer = timed ? currentRoundTimer(matches, minutes) : null;
+    const remaining = useRemaining(timer?.endsAt ?? null, offset);
+    const [alarm, closeAlarm] = useTimeUpAlarm(timer, remaining);
+    const round = timer?.round ?? Math.max(...matches.filter((m) => m.status.value === 'in_play').map((m) => m.round));
+    const list = matches.filter((m) => m.round === round).sort((a, b) => (a.court_number ?? a.position) - (b.court_number ?? b.position));
+    const over = remaining !== null && remaining <= 0;
+    const last = remaining !== null && remaining > 0 && remaining <= 60_000;
+
+    return (
+        <div className="rounded-3xl bg-white/[0.06] p-[1.2vw] ring-2 ring-white/10">
+            <div className="flex items-center gap-[1vw]">
+                <div className="min-w-0 flex-1">
+                    <div className="text-ball text-[0.85vw] font-bold tracking-[0.2em] uppercase">{category.full_name}</div>
+                    <div className="font-display text-[2vw] leading-tight font-extrabold">Ronda {round}</div>
+                </div>
+                {timer && remaining !== null && (
+                    <div
+                        className={cn(
+                            'flex items-center gap-[0.6vw] rounded-2xl px-[1.2vw] py-[0.4vw] ring-1',
+                            over ? 'animate-pulse bg-rose-600 ring-rose-400' : last ? 'bg-amber-500/20 ring-amber-400' : 'bg-black/30 ring-white/15',
+                        )}
+                    >
+                        <Timer className="size-[2.4vw]" />
+                        <span className="tabular font-mono text-[4.4vw] leading-none font-black">{over ? '¡Tiempo!' : formatClock(remaining)}</span>
+                    </div>
+                )}
+            </div>
+            <div className={cn('mt-[1vw] grid gap-[0.8vw]', list.length > 1 && 'grid-cols-2', list.length > 4 && 'grid-cols-3')}>
+                {list.map((m) => (
+                    <div key={m.id} className={cn('rounded-2xl bg-black/25 px-[1vw] py-[0.7vw]', m.done && 'opacity-60')}>
+                        <div className="text-ball flex items-center gap-1 text-[1.1vw] font-extrabold uppercase">
+                            <MapPin className="size-[1vw]" /> {m.court ?? m.court_label ?? `Partido ${m.position}`}
+                        </div>
+                        {([1, 2] as const).map((side) => {
+                            const team = side === 1 ? m.team1 : m.team2;
+                            const pts = m.score[0]?.[side - 1];
+                            return (
+                                <div key={side} className="flex items-center gap-[0.6vw] text-[1.35vw]">
+                                    <span className={cn('min-w-0 flex-1 truncate font-semibold', m.winner === side && 'text-ball')}>{team.name}</span>
+                                    <span className="tabular font-mono font-bold">{pts ?? (m.done ? 0 : '')}</span>
+                                </div>
+                            );
+                        })}
+                        {m.is_draw && <div className="text-[0.8vw] font-semibold text-sky-300">Empate</div>}
+                    </div>
+                ))}
+            </div>
+            <TimeUpOverlay show={alarm} onClose={closeAlarm} round={timer?.round} />
         </div>
     );
 }

@@ -34,6 +34,8 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Una regla de negocio incumplida es un aviso para el usuario, no un error del sistema: no se registra en el log.
+        $exceptions->dontReport(BusinessRuleException::class);
         // Una regla de negocio incumplida vuelve al formulario con el mensaje, sin pantalla de error.
         $exceptions->render(function (BusinessRuleException $e, Request $request) {
             if ($request->expectsJson() && ! $request->header('X-Inertia')) {

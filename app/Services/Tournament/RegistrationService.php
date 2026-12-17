@@ -17,6 +17,9 @@ use Illuminate\Support\Facades\DB;
 
 class RegistrationService
 {
+    /** Jugadores que pairSingles dejó sin pareja porque ninguna combinación cumplía la categoría. @var array<int, string> */
+    public array $skipped = [];
+
     public function __construct(protected SanctionGuard $sanctions, protected RankingService $ranking) {}
 
     /**
@@ -50,6 +53,8 @@ class RegistrationService
                 throw new BusinessRuleException("{$p->name} ya está inscrito en esta categoría.");
             }
         }
+        // Categoría de los jugadores vs. nivel de la categoría (ajuste del club «category_eligibility»).
+        app(EligibilityService::class)->assertEligible($category, $player1, $player2);
 
         $status = $category->spotsLeft() > 0 ? RegistrationStatus::Pending : RegistrationStatus::Waitlist;
         if ($status === RegistrationStatus::Pending && $category->price === 0) {
@@ -129,6 +134,7 @@ class RegistrationService
         }
         $this->sanctions->assertCanCompete($partner, $category->club_id);
         $this->assertGender($category, $partner);
+        app(EligibilityService::class)->assertEligible($category, $registration->player1, $partner);
 
         $other = TournamentRegistration::withoutGlobalScopes()->where('tournament_category_id', $category->id)
             ->where('id', '!=', $registration->id)->whereIn('status', ['pending', 'confirmed', 'waitlist'])
@@ -172,15 +178,33 @@ class RegistrationService
         $points = $this->ranking->pointsFor($category->club_id, $singles->pluck('player1_id')->all(), $category->level, null);
         $sorted = $singles->shuffle()->sortByDesc(fn ($r) => $points[$r->player1_id] ?? 0)->values();
 
+        // Se recorre la lista: cada jugador toma al compañero que le corresponde (el último en «equilibradas», el siguiente
+        // en «niveles parecidos»); si esa pareja no cumple la categoría, prueba con el siguiente candidato. Quien no
+        // encuentra pareja válida queda esperando y se avisa.
+        $eligibility = app(EligibilityService::class);
         $pairs = [];
-        if ($balanced) {
-            while ($sorted->count() >= 2) {
-                $pairs[] = [$sorted->shift(), $sorted->pop()];
+        $this->skipped = [];
+        $pool = $sorted->values()->all();
+        while (count($pool) >= 2) {
+            $a = array_shift($pool);
+            $candidates = $balanced ? array_reverse(array_keys($pool)) : array_keys($pool);
+            $match = null;
+            foreach ($candidates as $k) {
+                if (! $eligibility->check($category, $a->player1, $pool[$k]->player1)) {
+                    $match = $k;
+                    break;
+                }
             }
-        } else {
-            while ($sorted->count() >= 2) {
-                $pairs[] = [$sorted->shift(), $sorted->shift()];
+            if ($match === null) {
+                $this->skipped[] = $a->player1->name;
+
+                continue;
             }
+            $pairs[] = [$a, $pool[$match]];
+            array_splice($pool, $match, 1);
+        }
+        if (! $pairs) {
+            throw new BusinessRuleException('No se pudo armar ninguna pareja que cumpla la categoría '.$category->level.'. Revisa las categorías de: '.implode(', ', $this->skipped).'.');
         }
 
         $result = [];
@@ -197,7 +221,7 @@ class RegistrationService
             'club_id' => $category->club_id,
             'tournament_category_id' => $category->id,
             'type' => 'pairs',
-            'result' => ['balanced' => $balanced, 'pairs' => $result],
+            'result' => ['balanced' => $balanced, 'pairs' => $result, 'skipped' => $this->skipped],
             'performed_by' => $actor?->id,
             'published_at' => now(),
         ]);

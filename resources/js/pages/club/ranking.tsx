@@ -1,9 +1,10 @@
 import { EmptyState } from '@/components/padel/empty-state';
+import { playerHref } from '@/components/padel/player-avatar';
 import ClubLayout from '@/layouts/club-layout';
 import { initials } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { RankingRow, SharedData } from '@/types';
-import { router, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { Crown, Info, Medal, Search, Trophy } from 'lucide-react';
 import { useState } from 'react';
 
@@ -150,13 +151,19 @@ export default function Ranking({ levels, level, gender, genders, rows, validity
                                                     <div className="flex items-center gap-2.5">
                                                         <span
                                                             className={cn(
-                                                                'hidden size-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold sm:flex',
+                                                                'hidden size-8 shrink-0 items-center justify-center overflow-hidden rounded-full text-[11px] font-bold sm:flex',
                                                                 isMe ? 'bg-club text-white' : 'bg-muted text-muted-foreground',
                                                             )}
                                                         >
-                                                            {initials(r.name ?? '')}
+                                                            {r.photo ? (
+                                                                <img src={r.photo} alt="" className="size-full object-cover" />
+                                                            ) : (
+                                                                initials(r.name ?? '')
+                                                            )}
                                                         </span>
-                                                        <span className="truncate font-semibold">{r.name}</span>
+                                                        <Link href={playerHref(r.user_id)} className="truncate font-semibold hover:underline">
+                                                            {r.name}
+                                                        </Link>
                                                         {isMe && (
                                                             <span className="bg-club shrink-0 rounded-full px-1.5 py-px text-[10px] font-bold text-white uppercase">
                                                                 Tú
@@ -196,7 +203,7 @@ function PodiumStep({ row, place, me }: { row: RankingRow; place: 1 | 2 | 3; me:
         3: { h: 'h-14 sm:h-16', ring: 'ring-orange-300', badge: 'bg-orange-300 text-orange-900', block: 'from-orange-300/30 to-orange-300/5' },
     }[place];
     return (
-        <div className="flex min-w-0 flex-col items-center text-center">
+        <Link href={playerHref(row.user_id)} className="flex min-w-0 flex-col items-center text-center">
             {place === 1 ? (
                 <Crown className="mb-1 size-6 text-amber-400" />
             ) : (
@@ -204,13 +211,13 @@ function PodiumStep({ row, place, me }: { row: RankingRow; place: 1 | 2 | 3; me:
             )}
             <div
                 className={cn(
-                    'font-display flex items-center justify-center rounded-full bg-white/10 font-extrabold ring-4',
+                    'font-display flex items-center justify-center overflow-hidden rounded-full bg-white/10 font-extrabold ring-4',
                     style.ring,
                     place === 1 ? 'size-16 text-xl sm:size-20 sm:text-2xl' : 'size-12 text-base sm:size-16 sm:text-lg',
                     me && 'bg-club',
                 )}
             >
-                {initials(row.name ?? '')}
+                {row.photo ? <img src={row.photo} alt="" className="size-full object-cover" /> : initials(row.name ?? '')}
             </div>
             <div className="mt-2 line-clamp-2 w-full px-1 text-xs leading-tight font-bold sm:text-sm">{row.name}</div>
             <div className="tabular text-xs text-white/70">
@@ -219,6 +226,6 @@ function PodiumStep({ row, place, me }: { row: RankingRow; place: 1 | 2 | 3; me:
             <div className={cn('mt-2 flex w-full items-start justify-center rounded-t-xl bg-gradient-to-b pt-2', style.h, style.block)}>
                 <span className={cn('flex size-7 items-center justify-center rounded-full text-sm font-extrabold', style.badge)}>{place}</span>
             </div>
-        </div>
+        </Link>
     );
 }

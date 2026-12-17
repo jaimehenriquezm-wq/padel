@@ -320,7 +320,7 @@ class DatabaseSeeder extends Seeder
         $americano = Tournament::create(['club_id' => $club->id, 'name' => 'Americano de Noviembre', 'type' => 'americano',
             'starts_on' => today()->subDays(20), 'ends_on' => today()->subDays(20), 'status' => 'registration',
             'description' => 'Americano mixto de 3 horas. Parejas rotativas en cada ronda.']);
-        $cat = TournamentCategory::create(['club_id' => $club->id, 'tournament_id' => $americano->id, 'name' => 'Mixto abierto', 'level' => '4ª',
+        $cat = TournamentCategory::create(['club_id' => $club->id, 'tournament_id' => $americano->id, 'name' => 'Mixto abierto', 'level' => null,
             'format' => CategoryFormat::Americano, 'capacity' => 12, 'price' => 12000, 'rounds' => 5, 'gender' => 'mixed']);
         foreach (array_slice($players, 0, 12) as $p) {
             $r = $reg->register($cat, $p);
@@ -337,9 +337,9 @@ class DatabaseSeeder extends Seeder
         $torneo = Tournament::create(['club_id' => $club->id, 'name' => 'Torneo de Verano Padelíssimo', 'type' => 'tournament',
             'starts_on' => today()->subDay(), 'ends_on' => today()->addDay(), 'status' => 'registration',
             'description' => 'Fase de grupos y llave final. Partidos al mejor de 3 sets con súper tie-break.', 'prizes' => 'Campeones: trofeo y $100.000 en crédito para canchas. Finalistas: medallas.']);
-        $varones = TournamentCategory::create(['club_id' => $club->id, 'tournament_id' => $torneo->id, 'name' => '4ª Varones', 'level' => '4ª',
+        $varones = TournamentCategory::create(['club_id' => $club->id, 'tournament_id' => $torneo->id, 'name' => '3ª Varones', 'level' => '3ª',
             'gender' => 'male', 'format' => CategoryFormat::GroupsKnockout, 'capacity' => 8, 'price' => 30000, 'group_size' => 4, 'qualifiers_per_group' => 2]);
-        $mixto = TournamentCategory::create(['club_id' => $club->id, 'tournament_id' => $torneo->id, 'name' => 'Mixto', 'level' => '5ª',
+        $mixto = TournamentCategory::create(['club_id' => $club->id, 'tournament_id' => $torneo->id, 'name' => 'Mixto', 'level' => null,
             'gender' => 'mixed', 'format' => CategoryFormat::Knockout, 'capacity' => 8, 'price' => 30000]);
 
         for ($i = 0; $i < 8; $i++) {
@@ -375,7 +375,7 @@ class DatabaseSeeder extends Seeder
         $proximo = Tournament::create(['club_id' => $club->id, 'name' => 'Americano Nocturno de Fin de Año', 'type' => 'americano',
             'starts_on' => today()->addDays(10), 'ends_on' => today()->addDays(10), 'registration_closes_at' => today()->addDays(8)->setTime(20, 0),
             'status' => 'registration', 'description' => 'Americano de 18:00 a 21:30 con música y premios sorpresa.']);
-        $c3 = TournamentCategory::create(['club_id' => $club->id, 'tournament_id' => $proximo->id, 'name' => 'Abierto', 'level' => '5ª',
+        $c3 = TournamentCategory::create(['club_id' => $club->id, 'tournament_id' => $proximo->id, 'name' => 'Abierto', 'level' => null,
             'format' => CategoryFormat::Mexicano, 'capacity' => 16, 'price' => 15000, 'rounds' => 6]);
         foreach (array_slice($players, 12, 9) as $p) {
             $reg->register($c3, $p);

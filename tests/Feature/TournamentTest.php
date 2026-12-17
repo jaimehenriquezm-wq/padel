@@ -94,7 +94,8 @@ class TournamentTest extends TestCase
         $stages = app(RankingService::class)->stagesReached($cat->fresh());
         $this->assertSame(2, count(array_filter($stages, fn ($s) => $s === StageReached::Champion)));
         app(RankingService::class)->closeTournament($this->tournament->fresh());
-        $this->assertSame(100, (int) RankingPoint::where('user_id', $final->team1_player1_id)->sum('points'));
+        // 6 parejas: 70 % de los 100 puntos del campeón (escala por tamaño por defecto).
+        $this->assertSame(70, (int) RankingPoint::where('user_id', $final->team1_player1_id)->sum('points'));
     }
 
     public function test_cannot_edit_result_when_next_round_played(): void
