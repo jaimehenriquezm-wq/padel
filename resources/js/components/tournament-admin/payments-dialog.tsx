@@ -1,5 +1,6 @@
 import { Field, MoneyInput, NativeSelect } from '@/components/padel/field';
 import { MethodPicker } from '@/components/reservations/method-picker';
+import { NoProductsHint } from '@/components/reservations/reservation-sheet';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -252,7 +253,7 @@ export function PaymentsDialog({
                                                 <Percent /> <span className="hidden sm:inline">Rebaja</span>
                                             </Button>
                                         )}
-                                        {can('payments.collect') && products.length > 0 && (
+                                        {can('payments.collect') && (
                                             <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => setAdding(reg)}>
                                                 <ShoppingBag /> <span className="hidden sm:inline">Consumo</span>
                                             </Button>
@@ -379,6 +380,7 @@ function AddExtraForm({ reg, products, onClose }: { reg: Registration; products:
                     });
                 }}
             >
+                {products.length === 0 && <NoProductsHint />}
                 <Field label="¿A quién?">
                     <div className="flex gap-2">
                         {players.map((p, i) => (

@@ -437,7 +437,6 @@ function Extras({
     const players = (r.slots ?? []).map((s) => s.player).filter((p): p is NonNullable<typeof p> => !!p);
     const [who, setWho] = useState('');
     const extras = r.extras ?? [];
-    if (!products.length && !extras.length) return null;
     return (
         <div>
             <div className="text-muted-foreground mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider uppercase">
@@ -476,6 +475,7 @@ function Extras({
                     ))}
                 </ul>
             )}
+            {products.length === 0 && <NoProductsHint />}
             {products.length > 0 && (
                 <form
                     className="flex flex-wrap gap-2"
@@ -522,6 +522,19 @@ function Extras({
                 </form>
             )}
         </div>
+    );
+}
+
+/** Sin productos creados no hay qué anotar: indica dónde crearlos. */
+export function NoProductsHint() {
+    return (
+        <p className="text-muted-foreground rounded-xl border border-dashed px-3 py-2.5 text-xs">
+            Para anotar consumos (bebidas, grips…), primero crea tus productos con su precio en{' '}
+            <a href={route('admin.products.index')} className="text-primary font-semibold underline-offset-2 hover:underline">
+                Productos
+            </a>
+            .
+        </p>
     );
 }
 
