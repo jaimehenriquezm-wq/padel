@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\CategoryFormat;
 use App\Exceptions\BusinessRuleException;
+use App\Models\AuditLog;
 use App\Models\Court;
 use App\Models\CourtBlock;
 use App\Models\Payment;
@@ -220,5 +221,58 @@ class TournamentNotificationsTest extends TestCase
 
         $this->actingAs($this->owner)->post($this->url("/torneos/{$this->tournament->slug}/visibilidad"), ['is_public' => true]);
         $this->assertTrue($this->tournament->fresh()->is_public);
+    }
+
+    public function test_category_without_capacity_accepts_everyone_and_draws_with_who_registered(): void
+    {
+        $cat = TournamentCategory::create([
+            'club_id' => $this->club->id, 'tournament_id' => $this->tournament->id, 'name' => '4ª', 'format' => CategoryFormat::GroupsKnockout,
+            'price' => 0, 'capacity' => null,
+        ]);
+        $this->assertNull($cat->fresh()->spotsLeft());
+        $regs = $this->pairs($cat, 16);
+        $this->assertSame(16, collect($regs)->filter(fn ($r) => $r->status->value !== 'waitlist')->count());
+
+        $this->actingAs($this->owner)->post($this->url("/categorias/{$cat->id}/sorteo"))->assertSessionHas('success');
+        // 16 parejas en grupos de 3: 4 grupos de 3 y 1 de 4 (o similar), todas sorteadas
+        $this->assertSame(16, \DB::table('tournament_group_registration')->count());
+    }
+
+    public function test_category_with_capacity_sends_extra_pairs_to_waitlist(): void
+    {
+        $cat = TournamentCategory::create([
+            'club_id' => $this->club->id, 'tournament_id' => $this->tournament->id, 'name' => '5ª', 'format' => CategoryFormat::GroupsKnockout,
+            'price' => 0, 'capacity' => 2,
+        ]);
+        $regs = $this->pairs($cat, 3);
+        $this->assertSame('waitlist', $regs[2]->status->value);
+    }
+
+    public function test_discount_lowers_what_the_pair_owes_and_is_audited(): void
+    {
+        $cat = TournamentCategory::create([
+            'club_id' => $this->club->id, 'tournament_id' => $this->tournament->id, 'name' => '4ª', 'format' => CategoryFormat::RoundRobin, 'price' => 30000,
+        ]);
+        [$reg] = $this->pairs($cat, 1);
+
+        $this->actingAs($this->owner)->post($this->url("/inscripciones/{$reg->id}/rebaja"), ['discount' => 5000])
+            ->assertSessionHasErrors('discount_reason');
+        $this->actingAs($this->owner)->post($this->url("/inscripciones/{$reg->id}/rebaja"), ['discount' => 40000, 'discount_reason' => 'x'])
+            ->assertSessionHasErrors('discount');
+
+        $this->actingAs($this->owner)->post($this->url("/inscripciones/{$reg->id}/rebaja"), ['discount' => 5000, 'discount_reason' => 'Socio'])
+            ->assertSessionHas('success', fn ($m) => str_contains($m, '25.000'));
+        $reg->refresh();
+        $this->assertSame(25000, $reg->balance());
+        $this->assertTrue(AuditLog::withoutGlobalScopes()->where('action', 'registration.discount')->exists());
+
+        // Pagando el resto queda confirmada
+        $this->actingAs($this->owner)->post($this->url("/inscripciones/{$reg->id}/pagos"), ['amount' => 25000, 'method' => 'cash']);
+        $this->assertSame('confirmed', $reg->fresh()->status->value);
+        $this->assertSame(0, $reg->fresh()->balance());
+
+        // Quitar la rebaja vuelve a dejar saldo
+        $this->actingAs($this->owner)->post($this->url("/inscripciones/{$reg->id}/rebaja"), ['discount' => 0]);
+        $this->assertSame(5000, $reg->fresh()->balance());
     }
 }

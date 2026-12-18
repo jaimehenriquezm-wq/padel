@@ -284,7 +284,7 @@ export default function TournamentShow(props: ShowProps) {
                                                 <span
                                                     className={cn('block text-[11px]', on ? 'text-primary-foreground/70' : 'text-muted-foreground')}
                                                 >
-                                                    {c.gender.label} · {count}/{c.capacity}
+                                                    {c.gender.label} · {c.capacity ? `${count}/${c.capacity}` : count}
                                                 </span>
                                             </span>
                                         </button>

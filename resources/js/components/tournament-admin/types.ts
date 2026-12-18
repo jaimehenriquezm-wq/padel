@@ -37,7 +37,8 @@ export interface CategoryData extends Category {
     knockout_preview: { qualifiers: number; byes: number; playing: number; first_round: string; bye_round: string | null; text: string } | null;
     /** Orden de desempates en uso (el de la categoría o el por defecto del formato). */
     tiebreakers: string[];
-    spots_left: number;
+    /** null = sin cupo. */
+    spots_left: number | null;
     /** Puntos de ranking del campeón con los inscritos actuales (escala por tamaño del club). */
     champion_points?: { points: number; base: number; percent: number; teams: number } | null;
     draws: { id: number; type: string; performer: string | null; at: string }[];

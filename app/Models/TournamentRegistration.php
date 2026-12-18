@@ -15,7 +15,7 @@ class TournamentRegistration extends Model
 
     protected $guarded = ['id'];
 
-    protected $attributes = ['status' => 'pending', 'price' => 0, 'paid' => 0, 'looking_for_partner' => false];
+    protected $attributes = ['status' => 'pending', 'price' => 0, 'discount' => 0, 'paid' => 0, 'looking_for_partner' => false];
 
     protected function casts(): array
     {
@@ -69,7 +69,8 @@ class TournamentRegistration extends Model
 
     public function amountDue(): int
     {
-        return $this->status === RegistrationStatus::Withdrawn ? 0 : (int) $this->price;
+        // Valor menos la rebaja (si la hay).
+        return $this->status === RegistrationStatus::Withdrawn ? 0 : max(0, (int) $this->price - (int) $this->discount);
     }
 
     public function balance(): int
@@ -80,7 +81,7 @@ class TournamentRegistration extends Model
     public function recalculatePaid(): void
     {
         $this->paid = (int) $this->payments()->where('status', 'paid')->sum('amount');
-        if ($this->status === RegistrationStatus::Pending && $this->paid >= $this->price) {
+        if ($this->status === RegistrationStatus::Pending && $this->paid >= $this->amountDue()) {
             $this->status = RegistrationStatus::Confirmed;
         }
         $this->saveQuietly();

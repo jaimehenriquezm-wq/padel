@@ -18,8 +18,9 @@ export interface RegistrableCategory {
     name: string;
     full_name: string;
     price: number;
-    capacity: number;
-    spots_left: number;
+    capacity: number | null;
+    /** null = sin cupo. */
+    spots_left: number | null;
     is_individual: boolean;
     gender?: { value: string };
     registration_open: boolean;
@@ -175,7 +176,7 @@ export function RegistrationWizard({
         });
     };
 
-    const full = !!category && category.spots_left <= 0;
+    const full = !!category && category.spots_left !== null && category.spots_left <= 0;
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -240,7 +241,7 @@ export function RegistrationWizard({
                                             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                                                 {mine ? (
                                                     <span className="text-club font-semibold">Ya estás inscrito</span>
-                                                ) : c.spots_left > 0 ? (
+                                                ) : c.spots_left === null ? null : c.spots_left > 0 ? (
                                                     <span className="text-muted-foreground">
                                                         Quedan {c.spots_left} {c.spots_left === 1 ? 'cupo' : 'cupos'}
                                                     </span>

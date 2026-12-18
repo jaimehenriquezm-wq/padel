@@ -56,7 +56,7 @@ class RegistrationService
         // Categoría de los jugadores vs. nivel de la categoría (ajuste del club «category_eligibility»).
         app(EligibilityService::class)->assertEligible($category, $player1, $player2);
 
-        $status = $category->spotsLeft() > 0 ? RegistrationStatus::Pending : RegistrationStatus::Waitlist;
+        $status = $category->spotsLeft() === 0 ? RegistrationStatus::Waitlist : RegistrationStatus::Pending;
         if ($status === RegistrationStatus::Pending && $category->price === 0) {
             $status = RegistrationStatus::Confirmed;
         }
@@ -147,7 +147,8 @@ class RegistrationService
             $data = ['player2_id' => $partner->id, 'looking_for_partner' => false];
             if ($other) {
                 // Se suman pagos y valores, como al armar parejas automáticamente.
-                $data += ['paid' => $registration->paid + $other->paid, 'price' => $registration->price + $other->price];
+                $data += ['paid' => $registration->paid + $other->paid, 'price' => $registration->price + $other->price,
+                    'discount' => $registration->discount + $other->discount];
                 $other->payments()->update(['payable_id' => $registration->id]);
                 $other->delete();
             }
@@ -210,7 +211,8 @@ class RegistrationService
         $result = [];
         DB::transaction(function () use ($pairs, &$result) {
             foreach ($pairs as [$a, $b]) {
-                $a->update(['player2_id' => $b->player1_id, 'looking_for_partner' => false, 'paid' => $a->paid + $b->paid, 'price' => $a->price + $b->price]);
+                $a->update(['player2_id' => $b->player1_id, 'looking_for_partner' => false, 'paid' => $a->paid + $b->paid, 'price' => $a->price + $b->price,
+                    'discount' => $a->discount + $b->discount]);
                 $b->payments()->update(['payable_id' => $a->id]);
                 $b->delete();
                 $result[] = [$a->player1->name, $a->fresh()->player2->name];

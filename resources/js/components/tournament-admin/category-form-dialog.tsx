@@ -89,7 +89,7 @@ export function CategoryFormDialog({
         level: c?.level ?? '',
         gender: c?.gender.value ?? 'male',
         format: c?.format.value ?? 'groups_knockout',
-        capacity: c?.capacity ?? 16,
+        capacity: c ? (c.capacity ?? '') : '',
         price: c?.price ?? 0,
         group_size: c?.group_size ?? 3,
         qualifiers_per_group: c?.qualifiers_per_group ?? 2,
@@ -173,11 +173,16 @@ export function CategoryFormDialog({
                                 ))}
                             </NativeSelect>
                         </Field>
-                        <Field label={individual ? 'Cupos (jugadores)' : 'Cupos (parejas)'} error={errors.capacity}>
+                        <Field
+                            label={individual ? 'Cupo máximo (opcional)' : 'Cupo de parejas (opcional)'}
+                            error={errors.capacity}
+                            hint="Vacío = sin límite."
+                        >
                             <Input
                                 type="number"
                                 min={2}
-                                max={128}
+                                max={256}
+                                placeholder="Sin límite"
                                 value={data.capacity}
                                 onChange={(e) => setData('capacity', intOrEmpty(e.target.value))}
                             />

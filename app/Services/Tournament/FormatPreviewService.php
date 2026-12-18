@@ -17,7 +17,7 @@ class FormatPreviewService
      */
     public function describe(TournamentCategory $c, ?int $teams = null): array
     {
-        $n = max(0, $teams ?? (int) $c->capacity);
+        $n = max(0, $teams ?? (int) ($c->capacity ?: ($c->isIndividual() ? 16 : 12)));
         $individual = $c->isIndividual();
         $unit = $individual ? 'jugadores' : 'parejas';
         $lines = match ($c->format) {

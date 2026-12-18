@@ -31,26 +31,34 @@ export function RegistrationsPanel({ category, methods }: { category: CategoryDa
     const singles = regs.filter((r) => ACTIVE_REG.includes(r.status.value) && r.looking_for_partner && !r.player2);
     const paid = regs.reduce((s, r) => s + (r.status.value === 'withdrawn' ? 0 : r.paid), 0);
     const owed = regs.reduce((s, r) => s + (r.status.value === 'withdrawn' ? 0 : Math.max(r.balance, 0)), 0);
-    const fill = Math.min(100, (active.length / Math.max(category.capacity, 1)) * 100);
+    const fill = category.capacity ? Math.min(100, (active.length / category.capacity) * 100) : 0;
     const unit = category.is_individual ? 'jugadores' : 'parejas';
 
     return (
         <div className="grid gap-4">
             <div className="grid gap-3 sm:grid-cols-3">
                 <div className="bg-card rounded-2xl border p-4">
-                    <div className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Cupos</div>
+                    <div className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+                        {category.capacity ? 'Cupos' : 'Inscritos'}
+                    </div>
                     <div className="tabular font-display mt-1 text-2xl font-bold">
                         {active.length}
-                        <span className="text-muted-foreground text-base"> / {category.capacity}</span>
+                        <span className="text-muted-foreground text-base"> {category.capacity ? `/ ${category.capacity}` : unit}</span>
                     </div>
-                    <div className="bg-muted mt-2 h-1.5 overflow-hidden rounded-full">
-                        <div
-                            className={cn('h-full rounded-full', category.spots_left === 0 ? 'bg-amber-500' : 'bg-ball')}
-                            style={{ width: `${fill}%` }}
-                        />
-                    </div>
+                    {category.capacity ? (
+                        <div className="bg-muted mt-2 h-1.5 overflow-hidden rounded-full">
+                            <div
+                                className={cn('h-full rounded-full', category.spots_left === 0 ? 'bg-amber-500' : 'bg-ball')}
+                                style={{ width: `${fill}%` }}
+                            />
+                        </div>
+                    ) : null}
                     <div className="text-muted-foreground mt-1.5 text-xs">
-                        {category.spots_left > 0 ? `Quedan ${category.spots_left} cupos` : 'Categoría llena: las nuevas van a lista de espera'}
+                        {category.spots_left === null
+                            ? 'Sin cupo: el sorteo arma los grupos con las que se inscriban.'
+                            : category.spots_left > 0
+                              ? `Quedan ${category.spots_left} cupos`
+                              : 'Categoría llena: las nuevas van a lista de espera'}
                     </div>
                     {category.champion_points && (
                         <div
@@ -340,9 +348,11 @@ function RegisterDialog({
                 <DialogHeader>
                     <DialogTitle className="font-display text-xl">Inscribir en {category.full_name}</DialogTitle>
                     <DialogDescription>
-                        {category.spots_left > 0
-                            ? `Quedan ${category.spots_left} cupos.`
-                            : 'La categoría está llena: la inscripción quedará en lista de espera.'}{' '}
+                        {category.spots_left === null
+                            ? 'Sin cupo.'
+                            : category.spots_left > 0
+                              ? `Quedan ${category.spots_left} cupos.`
+                              : 'La categoría está llena: la inscripción quedará en lista de espera.'}{' '}
                         Se envía un aviso por correo a los jugadores.
                     </DialogDescription>
                 </DialogHeader>

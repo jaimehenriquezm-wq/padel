@@ -148,6 +148,7 @@ $clubRoutes = function () {
         });
         Route::get('torneos/{tournament}', [Admin\TournamentController::class, 'show'])->name('tournaments.show')->middleware($can('tournaments.view'));
         Route::post('inscripciones/{registration}/pagos', [Admin\TournamentController::class, 'payRegistration'])->name('registrations.pay')->middleware($can('payments.collect'));
+        Route::post('inscripciones/{registration}/rebaja', [Admin\TournamentController::class, 'discountRegistration'])->name('registrations.discount')->middleware($can('reservations.discount'));
         Route::post('inscripciones/{registration}/pagos/{payment}/reembolso', [Admin\TournamentController::class, 'refundRegistration'])->name('registrations.refund')->middleware($can('payments.refund'));
         Route::middleware($can('tournaments.manage'))->group(function () {
             Route::post('torneos', [Admin\TournamentController::class, 'store'])->name('tournaments.store');

@@ -115,7 +115,7 @@ class TournamentWizardController extends TournamentController
             'qualifiers_per_group' => max(1, min(4, $request->integer('qualifiers_per_group', 2))),
             'has_consolation' => $request->boolean('has_consolation'),
             'rounds' => $request->integer('rounds') ?: null,
-            'capacity' => max(2, min(128, $request->integer('capacity', 16))),
+            'capacity' => $request->filled('capacity') ? max(2, min(256, $request->integer('capacity'))) : null,
             'match_format' => $mf,
             'tiebreakers' => array_values(array_intersect((array) $request->query('tiebreakers', []), TournamentCategory::TIEBREAKER_RULES)) ?: null,
         ]);

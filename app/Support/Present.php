@@ -173,7 +173,8 @@ class Present
         return [
             'id' => $r->id, 'name' => $r->name(), 'full_name' => $r->fullName(), 'player1' => self::userBrief($r->player1),
             'player2' => self::userBrief($r->player2), 'seed' => $r->seed, 'status' => self::enum($r->status),
-            'looking_for_partner' => $r->looking_for_partner, 'price' => $r->price, 'paid' => $r->paid, 'balance' => $r->balance(),
+            'looking_for_partner' => $r->looking_for_partner, 'price' => $r->price, 'discount' => (int) $r->discount,
+            'discount_reason' => $r->discount_reason, 'amount_due' => $r->amountDue(), 'paid' => $r->paid, 'balance' => $r->balance(),
             'notes' => $r->notes, 'created_at' => $r->created_at->format('d/m/Y'),
             'unavailability' => $r->unavailability ?? [],
             'unavailability_text' => app(AvailabilityService::class)->describe($r->unavailability),

@@ -11,6 +11,7 @@ use App\Enums\TournamentStatus;
 use App\Enums\TournamentType;
 use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\Court;
 use App\Models\Draw;
 use App\Models\Payment;
@@ -34,6 +35,7 @@ use App\Services\Tournament\SuggestionService;
 use App\Services\Tournament\TournamentAdminService;
 use App\Services\Tournament\TournamentNotifier;
 use App\Support\CurrentClub;
+use App\Support\Money;
 use App\Support\Present;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -408,6 +410,22 @@ class TournamentController extends Controller
         return back()->with('success', 'Pago de inscripción registrado.');
     }
 
+    /** Rebaja en la inscripción (monto y motivo). 0 = sin rebaja. Queda en la auditoría. */
+    public function discountRegistration(Request $request, TournamentRegistration $registration)
+    {
+        $data = $request->validate([
+            'discount' => ['required', 'integer', 'min:0', 'max:'.(int) $registration->price],
+            'discount_reason' => ['nullable', 'required_unless:discount,0', 'string', 'max:255'],
+        ], ['discount.max' => 'La rebaja no puede superar el valor de la inscripción.', 'discount_reason.required_unless' => 'Indica el motivo de la rebaja.']);
+        $before = (int) $registration->discount;
+        $registration->update(['discount' => $data['discount'], 'discount_reason' => $data['discount'] ? $data['discount_reason'] : null]);
+        $registration->recalculatePaid();
+        AuditLog::record('registration.discount', $registration, $registration->name().': rebaja de '.Money::clp($before).' a '.Money::clp((int) $data['discount'])
+            .($data['discount'] ? " ({$data['discount_reason']})" : ''));
+
+        return back()->with('success', $data['discount'] ? 'Rebaja aplicada: ahora debe '.Money::clp($registration->balance()).'.' : 'Rebaja quitada.');
+    }
+
     /** Reembolsa un pago de la inscripción (sirve también en clubes «Solo torneos», sin caja). */
     public function refundRegistration(Request $request, TournamentRegistration $registration, Payment $payment, PaymentService $payments)
     {
@@ -624,7 +642,8 @@ class TournamentController extends Controller
             'level' => ['nullable', 'string', 'max:20'],
             'gender' => ['required', Rule::enum(CategoryGender::class)],
             'format' => ['required', Rule::enum(CategoryFormat::class)],
-            'capacity' => ['required', 'integer', 'min:2', 'max:128'],
+            // Vacío = sin cupo: se inscriben todas y el sorteo arma los grupos con las que haya.
+            'capacity' => ['nullable', 'integer', 'min:2', 'max:256'],
             'price' => ['nullable', 'integer', 'min:0'],
             'group_size' => ['nullable', 'integer', 'min:3', 'max:6'],
             'qualifiers_per_group' => ['nullable', 'integer', 'min:1', 'max:4'],

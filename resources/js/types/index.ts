@@ -266,7 +266,8 @@ export interface Category {
     level: string | null;
     gender: EnumValue;
     format: EnumValue;
-    capacity: number;
+    /** null = sin cupo. */
+    capacity: number | null;
     price: number;
     group_size: number;
     qualifiers_per_group: number;
@@ -288,6 +289,11 @@ export interface Registration {
     status: EnumValue;
     looking_for_partner: boolean;
     price: number;
+    /** Rebaja aplicada (CLP) y su motivo. */
+    discount?: number;
+    discount_reason?: string | null;
+    /** Valor menos la rebaja. */
+    amount_due?: number;
     paid: number;
     balance: number;
     notes: string | null;

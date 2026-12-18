@@ -59,7 +59,7 @@ export type CategoryData = Omit<Category, 'rounds'> & {
     planned_rounds: number | null;
     teams: { id: number; name: string; full_name: string; seed: number | null; status: string; players?: PlayerLink[] }[];
     waitlist: number;
-    spots_left: number;
+    spots_left: number | null;
     groups: { id: number; name: string; standings: StandingRow[]; matches: Match[] }[];
     knockout: Match[];
     consolation: Match[];
@@ -466,7 +466,7 @@ function CategoryView({ cat, tournament }: { cat: CategoryData; tournament: Tour
                         <span className="flex items-center gap-2 text-lg font-bold">
                             <Users className="text-club size-5" /> Inscritos
                             <span className="tabular bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-xs font-semibold">
-                                {cat.teams.length}/{cat.capacity} {unit}
+                                {cat.capacity ? `${cat.teams.length}/${cat.capacity}` : cat.teams.length} {unit}
                             </span>
                         </span>
                         <ChevronDown className="text-muted-foreground size-5 transition group-data-[state=open]:rotate-180" />
@@ -582,9 +582,10 @@ function RegistrationPanel({ cat, tournament, loggedIn }: { cat: CategoryData; t
     const page = usePage<SharedData & CategoryAsk & { categories: CategoryData[] }>().props;
     const authLinks = useAuthLinks();
     const [open, setOpen] = useState(false);
-    const full = cat.spots_left <= 0;
-    const used = cat.capacity - cat.spots_left;
-    const fill = cat.capacity > 0 ? Math.min(100, Math.round((used / cat.capacity) * 100)) : 0;
+    const limited = cat.capacity != null && cat.spots_left != null;
+    const full = limited && (cat.spots_left ?? 0) <= 0;
+    const used = limited ? (cat.capacity ?? 0) - (cat.spots_left ?? 0) : 0;
+    const fill = limited && cat.capacity ? Math.min(100, Math.round((used / cat.capacity) * 100)) : 0;
 
     return (
         <div className="border-club/25 from-club/[0.07] overflow-hidden rounded-2xl border-2 bg-gradient-to-br to-transparent">
@@ -594,15 +595,23 @@ function RegistrationPanel({ cat, tournament, loggedIn }: { cat: CategoryData; t
                         <Ticket className="text-club size-5" /> {cat.registration_open ? 'Inscripciones abiertas' : 'Inscripciones cerradas'}
                     </div>
                     <div className="mt-2 max-w-sm">
-                        <div className="text-muted-foreground mb-1 flex justify-between text-xs">
-                            <span>{full ? 'Cupos completos' : `Quedan ${cat.spots_left} ${cat.spots_left === 1 ? 'cupo' : 'cupos'}`}</span>
-                            <span className="tabular">
-                                {used}/{cat.capacity}
-                            </span>
-                        </div>
-                        <div className="bg-muted h-1.5 overflow-hidden rounded-full">
-                            <div className={cn('h-full rounded-full', full ? 'bg-amber-500' : 'bg-club')} style={{ width: `${fill}%` }} />
-                        </div>
+                        {limited ? (
+                            <>
+                                <div className="text-muted-foreground mb-1 flex justify-between text-xs">
+                                    <span>{full ? 'Cupos completos' : `Quedan ${cat.spots_left} ${cat.spots_left === 1 ? 'cupo' : 'cupos'}`}</span>
+                                    <span className="tabular">
+                                        {used}/{cat.capacity}
+                                    </span>
+                                </div>
+                                <div className="bg-muted h-1.5 overflow-hidden rounded-full">
+                                    <div className={cn('h-full rounded-full', full ? 'bg-amber-500' : 'bg-club')} style={{ width: `${fill}%` }} />
+                                </div>
+                            </>
+                        ) : (
+                            <div className="text-muted-foreground text-xs">
+                                {cat.teams.length} {cat.teams.length === 1 ? 'inscrito' : 'inscritos'} · sin límite de cupos
+                            </div>
+                        )}
                         {cat.waitlist > 0 && <div className="text-muted-foreground mt-1 text-xs">{cat.waitlist} en lista de espera</div>}
                     </div>
                 </div>

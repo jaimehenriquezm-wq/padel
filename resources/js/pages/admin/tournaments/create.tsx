@@ -221,7 +221,7 @@ export default function TournamentWizard(props: Props) {
             level: '',
             gender: 'male',
             format,
-            capacity: INDIVIDUAL.includes(format) ? 16 : 12,
+            capacity: '',
             price: 0,
             group_size: defaults.group_size,
             qualifiers_per_group: defaults.qualifiers_per_group,
@@ -802,11 +802,16 @@ function StepCategories({
                                     ))}
                                 </NativeSelect>
                             </Field>
-                            <Field label={individual ? 'Cupos (jugadores)' : 'Cupos (parejas)'} error={e('capacity')}>
+                            <Field
+                                label={individual ? 'Cupo máximo (opcional)' : 'Cupo de parejas (opcional)'}
+                                error={e('capacity')}
+                                hint={'Déjalo vacío si no hay tope: se inscriben todas y el sorteo arma los grupos con las que haya.'}
+                            >
                                 <Input
                                     type="number"
                                     min={2}
-                                    max={128}
+                                    max={256}
+                                    placeholder="Sin límite"
                                     value={c.capacity}
                                     onChange={(ev) => onChange(i, { capacity: ev.target.value === '' ? '' : parseInt(ev.target.value, 10) })}
                                 />
@@ -1196,7 +1201,8 @@ function StepReview({
                                     {c.name} <span className="text-muted-foreground font-sans text-sm font-normal">· {genders[c.gender]}</span>
                                 </div>
                                 <div className="text-muted-foreground text-sm">
-                                    {formats[c.format]} · {c.capacity} {individual ? 'jugadores' : 'parejas'} ·{' '}
+                                    {formats[c.format]} ·{' '}
+                                    {c.capacity ? `hasta ${c.capacity} ${individual ? 'jugadores' : 'parejas'}` : 'sin límite de cupos'} ·{' '}
                                     {c.price ? `${clp(Number(c.price))} ${individual ? 'por jugador' : 'por pareja'}` : 'Gratis'}
                                 </div>
                             </div>

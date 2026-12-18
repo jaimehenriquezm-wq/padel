@@ -37,7 +37,7 @@ class TournamentCategory extends Model
 
     protected $guarded = ['id'];
 
-    protected $attributes = ['gender' => 'open', 'status' => 'registration', 'group_size' => self::DEFAULT_GROUP_SIZE, 'qualifiers_per_group' => 2, 'capacity' => 16, 'price' => 0, 'has_consolation' => false];
+    protected $attributes = ['gender' => 'open', 'status' => 'registration', 'group_size' => self::DEFAULT_GROUP_SIZE, 'qualifiers_per_group' => 2, 'price' => 0, 'has_consolation' => false];
 
     protected function casts(): array
     {
@@ -134,9 +134,10 @@ class TournamentCategory extends Model
         return ! $this->matches()->withoutGlobalScopes()->exists() && $this->tournament->registrationOpen();
     }
 
-    public function spotsLeft(): int
+    /** Cupos libres; null = sin cupo (se inscriben todas las parejas). */
+    public function spotsLeft(): ?int
     {
-        return max(0, $this->capacity - $this->activeRegistrations()->count());
+        return $this->capacity ? max(0, $this->capacity - $this->activeRegistrations()->count()) : null;
     }
 
     public function fullName(): string

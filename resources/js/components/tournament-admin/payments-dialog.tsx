@@ -1,16 +1,19 @@
+import { Field, MoneyInput } from '@/components/padel/field';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { useCan } from '@/layouts/admin-layout';
 import { clp } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Option, Registration, Tournament, UserBrief } from '@/types';
-import { Banknote, Download, MessageCircle, Search } from 'lucide-react';
+import { useForm } from '@inertiajs/react';
+import { Banknote, Download, MessageCircle, Percent, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { PayDialog } from './registrations-panel';
 import { ACTIVE_REG, type CategoryData } from './types';
 
-type Filter = 'owed' | 'paid' | 'all';
+type Filter = 'owed' | 'paid' | 'discount' | 'all';
 
 /** Número chileno para wa.me: 9 dígitos → 569…; con código de país se deja tal cual. */
 function waNumber(phone: string | null | undefined): string | null {
@@ -42,6 +45,7 @@ export function PaymentsDialog({
     const [filter, setFilter] = useState<Filter>('owed');
     const [q, setQ] = useState('');
     const [paying, setPaying] = useState<Registration | null>(null);
+    const [discounting, setDiscounting] = useState<Registration | null>(null);
 
     const rows = useMemo(
         () =>
@@ -49,6 +53,7 @@ export function PaymentsDialog({
         [categories],
     );
     const total = rows.reduce((s, r) => s + r.reg.price, 0);
+    const discounts = rows.reduce((s, r) => s + (r.reg.discount ?? 0), 0);
     const paid = rows.reduce((s, r) => s + r.reg.paid, 0);
     const owed = rows.reduce((s, r) => s + Math.max(r.reg.balance, 0), 0);
     const owedCount = rows.filter((r) => r.reg.balance > 0).length;
@@ -56,7 +61,7 @@ export function PaymentsDialog({
     const needle = q.trim().toLowerCase();
     const visible = rows.filter(
         ({ reg, category }) =>
-            (filter === 'all' || (filter === 'owed' ? reg.balance > 0 : reg.balance <= 0)) &&
+            (filter === 'all' || (filter === 'owed' ? reg.balance > 0 : filter === 'discount' ? (reg.discount ?? 0) > 0 : reg.balance <= 0)) &&
             (!needle || `${reg.full_name} ${category}`.toLowerCase().includes(needle)),
     );
 
@@ -74,7 +79,22 @@ export function PaymentsDialog({
     const download = () => {
         const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
         const lines = [
-            ['Categoría', 'Jugador 1', 'Teléfono 1', 'Jugador 2', 'Teléfono 2', 'Valor', 'Pagado', 'Saldo', 'Estado'].map(esc).join(';'),
+            [
+                'Categoría',
+                'Jugador 1',
+                'Teléfono 1',
+                'Jugador 2',
+                'Teléfono 2',
+                'Valor',
+                'Rebaja',
+                'Motivo rebaja',
+                'A pagar',
+                'Pagado',
+                'Saldo',
+                'Estado',
+            ]
+                .map(esc)
+                .join(';'),
             ...rows.map(({ reg, category }) =>
                 [
                     category,
@@ -83,6 +103,9 @@ export function PaymentsDialog({
                     reg.player2?.name ?? (reg.looking_for_partner ? 'Busca pareja' : ''),
                     reg.player2?.phone ?? '',
                     reg.price,
+                    reg.discount ?? 0,
+                    reg.discount_reason ?? '',
+                    reg.amount_due ?? reg.price,
                     reg.paid,
                     Math.max(reg.balance, 0),
                     reg.balance > 0 ? (reg.paid > 0 ? 'Abonado' : 'Por pagar') : 'Pagado',
@@ -111,7 +134,7 @@ export function PaymentsDialog({
                     </DialogHeader>
 
                     <div className="grid grid-cols-3 gap-2">
-                        <Stat label="Total inscripciones" value={clp(total)} />
+                        <Stat label={discounts > 0 ? `Total · rebajas ${clp(discounts)}` : 'Total inscripciones'} value={clp(total - discounts)} />
                         <Stat label="Pagado" value={clp(paid)} tone="good" />
                         <Stat
                             label={`Por cobrar · ${owedCount} ${owedCount === 1 ? 'pareja' : 'parejas'}`}
@@ -126,6 +149,7 @@ export function PaymentsDialog({
                                 [
                                     ['owed', 'Por cobrar'],
                                     ['paid', 'Pagados'],
+                                    ['discount', 'Con rebaja'],
                                     ['all', 'Todos'],
                                 ] as [Filter, string][]
                             ).map(([k, label]) => (
@@ -184,8 +208,14 @@ export function PaymentsDialog({
                                             )}
                                         </div>
                                         <div className="text-muted-foreground tabular text-xs">
-                                            {clp(reg.paid)} de {clp(reg.price)}
+                                            {clp(reg.paid)} de {clp(reg.amount_due ?? reg.price)}
                                         </div>
+                                        {(reg.discount ?? 0) > 0 && (
+                                            <div className="text-xs text-sky-700" title={reg.discount_reason ?? undefined}>
+                                                Rebaja {clp(reg.discount ?? 0)}
+                                                {reg.discount_reason ? ` · ${reg.discount_reason}` : ''}
+                                            </div>
+                                        )}
                                     </div>
                                     <div className="flex items-center gap-1.5">
                                         {reg.balance > 0 &&
@@ -199,6 +229,11 @@ export function PaymentsDialog({
                                                     </Button>
                                                 ) : null;
                                             })}
+                                        {can('reservations.discount') && reg.price > 0 && (
+                                            <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => setDiscounting(reg)}>
+                                                <Percent /> <span className="hidden sm:inline">Rebaja</span>
+                                            </Button>
+                                        )}
                                         {reg.balance > 0 && can('payments.collect') && (
                                             <Button size="sm" variant="outline" className="h-8 px-2.5" onClick={() => setPaying(reg)}>
                                                 <Banknote /> Cobrar
@@ -212,6 +247,81 @@ export function PaymentsDialog({
                 </DialogContent>
             </Dialog>
             <PayDialog reg={paying} onClose={() => setPaying(null)} methods={methods} />
+            <Dialog open={!!discounting} onOpenChange={(v) => !v && setDiscounting(null)}>
+                <DialogContent className="sm:max-w-sm">
+                    {discounting && <DiscountForm key={discounting.id} reg={discounting} onClose={() => setDiscounting(null)} />}
+                </DialogContent>
+            </Dialog>
+        </>
+    );
+}
+
+/** Rebaja de una inscripción: monto y motivo (0 = quitar la rebaja). */
+function DiscountForm({ reg, onClose }: { reg: Registration; onClose: () => void }) {
+    const form = useForm({ discount: (reg.discount ?? 0) as number | '', discount_reason: reg.discount_reason ?? '' });
+    const { data, setData, errors, processing } = form;
+    const amount = Number(data.discount || 0);
+    return (
+        <>
+            <DialogHeader>
+                <DialogTitle className="font-display text-xl">Rebaja</DialogTitle>
+                <DialogDescription>
+                    {reg.full_name || reg.name} · valor {clp(reg.price)}
+                </DialogDescription>
+            </DialogHeader>
+            <form
+                className="grid gap-4"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    form.transform((d) => ({ discount: d.discount === '' ? 0 : d.discount, discount_reason: d.discount_reason }));
+                    form.post(route('admin.registrations.discount', { registration: reg.id }), {
+                        preserveScroll: true,
+                        preserveState: true,
+                        onSuccess: (page) => {
+                            if (!(page.props.flash as { error?: string | null })?.error) onClose();
+                        },
+                    });
+                }}
+            >
+                <Field label="Monto de la rebaja" error={errors.discount} hint={`Quedan por pagar ${clp(Math.max(0, reg.price - amount))} en total.`}>
+                    <MoneyInput value={data.discount} onChange={(v) => setData('discount', v)} autoFocus />
+                </Field>
+                <Field label="Motivo" error={errors.discount_reason}>
+                    <Textarea
+                        rows={2}
+                        value={data.discount_reason}
+                        onChange={(e) => setData('discount_reason', e.target.value)}
+                        placeholder="Ej.: socio, profesor, segunda categoría, cortesía"
+                    />
+                </Field>
+                <DialogFooter className="gap-2">
+                    {(reg.discount ?? 0) > 0 && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            className="text-destructive mr-auto"
+                            disabled={processing}
+                            onClick={() => {
+                                setData({ discount: 0, discount_reason: '' });
+                                form.transform(() => ({ discount: 0, discount_reason: '' }));
+                                form.post(route('admin.registrations.discount', { registration: reg.id }), {
+                                    preserveScroll: true,
+                                    preserveState: true,
+                                    onSuccess: onClose,
+                                });
+                            }}
+                        >
+                            Quitar rebaja
+                        </Button>
+                    )}
+                    <Button type="button" variant="outline" onClick={onClose}>
+                        Volver
+                    </Button>
+                    <Button type="submit" disabled={processing}>
+                        Guardar rebaja
+                    </Button>
+                </DialogFooter>
+            </form>
         </>
     );
 }
