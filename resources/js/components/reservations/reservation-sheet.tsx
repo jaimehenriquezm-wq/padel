@@ -20,11 +20,14 @@ import {
     MessageCircle,
     MoveRight,
     Phone,
+    Plus,
     Receipt,
     Repeat,
+    ShoppingBag,
     StickyNote,
     Trash2,
     TriangleAlert,
+    Undo2,
     Users,
     UserX,
 } from 'lucide-react';
@@ -34,8 +37,14 @@ import { MethodPicker } from './method-picker';
 import { PlayersPanel } from './players-panel';
 
 /** Detalle de la reserva tal como lo entrega `admin.reservations.show`. */
+type Extra = { id: number; concept: string; quantity: number; unit_price: number; total: number; paid: number; balance: number };
+type CatalogProduct = { id: number; name: string; price: number; stock: number | null };
 type SheetReservation = Reservation & {
-    can?: { manage: boolean; cancel: boolean; discount: boolean; collect: boolean };
+    can?: { manage: boolean; cancel: boolean; discount: boolean; collect: boolean; refund?: boolean };
+    /** Consumos (productos del club) que se cobran junto con la cancha. */
+    extras?: Extra[];
+    extras_due?: number;
+    products?: CatalogProduct[];
     /** Si hay una caja abierta (un cobro en efectivo sin caja queda fuera de los cierres hasta abrirla). */
     register_open?: boolean;
 };
@@ -113,6 +122,7 @@ export function ReservationSheet({
         cancel: r?.can?.cancel ?? false,
         discount: r?.can?.discount ?? false,
         collect: r?.can?.collect ?? false,
+        refund: r?.can?.refund ?? false,
     };
     const finished = r ? ['played', 'no_show'].includes(r.status.value) : false;
 
@@ -184,6 +194,37 @@ export function ReservationSheet({
 
                             {!cancelled && r.slots && r.slots.length > 0 && <PlayersPanel r={r} methods={methods} />}
 
+                            {!cancelled && can.collect && (
+                                <Extras
+                                    r={r}
+                                    busy={busy}
+                                    onAdd={(product_id, quantity) =>
+                                        act('extra', route('admin.reservations.extras.store', r.id), { product_id, quantity })
+                                    }
+                                    onRemove={(sale) => {
+                                        setBusy('extra-' + sale);
+                                        sendAction(
+                                            'delete',
+                                            route('admin.reservations.extras.destroy', { reservation: r.id, sale }),
+                                            {},
+                                            { onFinish: () => setBusy(null) },
+                                        );
+                                    }}
+                                />
+                            )}
+
+                            {collectable && can.collect && (r.extras_due ?? 0) > 0 && (
+                                <PayAll
+                                    total={Math.max(r.balance, 0) + (r.extras_due ?? 0)}
+                                    court={Math.max(r.balance, 0)}
+                                    extras={r.extras_due ?? 0}
+                                    methods={methods}
+                                    busy={busy === 'payall'}
+                                    registerOpen={r.register_open ?? true}
+                                    onPay={(method) => act('payall', route('admin.reservations.pay-all', r.id), { method })}
+                                />
+                            )}
+
                             {collectable && r.balance > 0 && can.collect && (
                                 <PayForm
                                     r={r}
@@ -215,6 +256,17 @@ export function ReservationSheet({
                                                     </div>
                                                 </div>
                                                 <div className="flex shrink-0 items-center gap-2">
+                                                    {p.status.value === 'paid' && can.refund && p.method.value !== 'flow' && (
+                                                        <VoidPaymentButton
+                                                            busy={busy === 'void-' + p.id}
+                                                            onConfirm={() =>
+                                                                act(
+                                                                    'void-' + p.id,
+                                                                    route('admin.reservations.payments.void', { reservation: r.id, payment: p.id }),
+                                                                )
+                                                            }
+                                                        />
+                                                    )}
                                                     {p.status.value !== 'paid' && <EnumBadge value={p.status} />}
                                                     <span
                                                         className={cn(
@@ -330,6 +382,163 @@ export function ReservationSheet({
                 )}
             </SheetContent>
         </Sheet>
+    );
+}
+
+/** Anular un pago con confirmación en dos pasos (sin diálogos del navegador). */
+function VoidPaymentButton({ busy, onConfirm }: { busy: boolean; onConfirm: () => void }) {
+    const [sure, setSure] = useState(false);
+    useEffect(() => {
+        if (!sure) return;
+        const t = window.setTimeout(() => setSure(false), 4000);
+        return () => window.clearTimeout(t);
+    }, [sure]);
+    return (
+        <Button
+            type="button"
+            size="sm"
+            variant={sure ? 'destructive' : 'ghost'}
+            className="h-7 px-2 text-xs"
+            disabled={busy}
+            onClick={() => (sure ? onConfirm() : setSure(true))}
+            title="Anula este pago (por ejemplo, si se registró dos veces)"
+        >
+            {busy ? <Loader2 className="animate-spin" /> : <Undo2 />}
+            {sure ? '¿Anular?' : 'Anular'}
+        </Button>
+    );
+}
+
+/** Consumos de la reserva: productos del club que se suman a la cuenta. */
+function Extras({
+    r,
+    busy,
+    onAdd,
+    onRemove,
+}: {
+    r: SheetReservation;
+    busy: string | null;
+    onAdd: (productId: number, quantity: number) => void;
+    onRemove: (saleId: number) => void;
+}) {
+    const products = r.products ?? [];
+    const [productId, setProductId] = useState('');
+    const [qty, setQty] = useState(1);
+    const extras = r.extras ?? [];
+    if (!products.length && !extras.length) return null;
+    return (
+        <div>
+            <div className="text-muted-foreground mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider uppercase">
+                <ShoppingBag className="size-3.5" /> Consumos
+            </div>
+            {extras.length > 0 && (
+                <ul className="mb-2 divide-y rounded-xl border text-sm">
+                    {extras.map((e) => (
+                        <li key={e.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                            <div className="min-w-0">
+                                <div className="font-medium">
+                                    {e.quantity} × {e.concept}
+                                </div>
+                                <div className={cn('text-xs', e.balance > 0 ? 'text-amber-600' : 'text-emerald-600')}>
+                                    {e.balance > 0 ? 'Por cobrar' : 'Pagado'}
+                                </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                                <span className="tabular font-semibold">{clp(e.total)}</span>
+                                {e.paid === 0 && (
+                                    <Button
+                                        type="button"
+                                        size="icon"
+                                        variant="ghost"
+                                        className="size-7"
+                                        title="Quitar"
+                                        disabled={busy === 'extra-' + e.id}
+                                        onClick={() => onRemove(e.id)}
+                                    >
+                                        <Trash2 className="size-3.5" />
+                                    </Button>
+                                )}
+                            </div>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {products.length > 0 && (
+                <form
+                    className="flex gap-2"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        if (productId) {
+                            onAdd(Number(productId), qty);
+                            setProductId('');
+                            setQty(1);
+                        }
+                    }}
+                >
+                    <NativeSelect value={productId} onChange={(e) => setProductId(e.target.value)} className="min-w-0 flex-1">
+                        <option value="">Agregar producto…</option>
+                        {products.map((p) => (
+                            <option key={p.id} value={p.id} disabled={p.stock !== null && p.stock <= 0}>
+                                {p.name} · {clp(p.price)}
+                                {p.stock !== null && p.stock <= 0 ? ' (agotado)' : ''}
+                            </option>
+                        ))}
+                    </NativeSelect>
+                    <input
+                        type="number"
+                        min={1}
+                        max={99}
+                        value={qty}
+                        onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))}
+                        className="border-input bg-background h-10 w-14 rounded-md border px-2 text-center text-sm"
+                        aria-label="Cantidad"
+                    />
+                    <Button type="submit" size="icon" className="size-10" disabled={!productId || busy === 'extra'} title="Agregar">
+                        {busy === 'extra' ? <Loader2 className="animate-spin" /> : <Plus />}
+                    </Button>
+                </form>
+            )}
+        </div>
+    );
+}
+
+/** Cobra de una vez la cancha y los consumos pendientes. */
+function PayAll({
+    total,
+    court,
+    extras,
+    methods,
+    busy,
+    registerOpen,
+    onPay,
+}: {
+    total: number;
+    court: number;
+    extras: number;
+    methods: Option[];
+    busy: boolean;
+    registerOpen: boolean;
+    onPay: (method: string) => void;
+}) {
+    const [method, setMethod] = useState(methods[0]?.value ?? 'cash');
+    return (
+        <div className="grid gap-3 rounded-2xl border border-emerald-300 bg-emerald-50/60 p-4 dark:border-emerald-500/40 dark:bg-emerald-500/10">
+            <div className="flex items-end justify-between gap-3">
+                <div>
+                    <div className="text-sm font-bold">Cobrar todo</div>
+                    <div className="text-muted-foreground text-xs">
+                        Cancha {clp(court)} · consumos {clp(extras)}
+                    </div>
+                </div>
+                <div className="tabular font-display text-2xl font-bold">{clp(total)}</div>
+            </div>
+            <MethodPicker methods={methods} value={method} onChange={setMethod} />
+            {method === 'cash' && !registerOpen && <NoRegisterWarning />}
+            <Button disabled={busy} onClick={() => onPay(method)} className="h-11">
+                {busy && <Loader2 className="animate-spin" />}
+                Cobrar todo {clp(total)}
+            </Button>
+        </div>
     );
 }
 

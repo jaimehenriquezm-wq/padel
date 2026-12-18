@@ -10,7 +10,10 @@ use App\Exceptions\BusinessRuleException;
 use App\Models\AuditLog;
 use App\Models\CourtBlock;
 use App\Models\Payment;
+use App\Models\Product;
+use App\Models\Rate;
 use App\Models\Reservation;
+use App\Models\Sale;
 use App\Services\CashRegisterService;
 use App\Services\ClubSetupService;
 use App\Services\HandoverService;
@@ -215,7 +218,7 @@ class ReservationTest extends TestCase
 
     public function test_reservation_without_rate_can_get_a_price_later(): void
     {
-        \App\Models\Rate::withoutGlobalScopes()->delete();
+        Rate::withoutGlobalScopes()->delete();
         $r = $this->reserve(); // sin tarifas
         $this->assertSame(0, (int) $r->total);
 
@@ -225,5 +228,33 @@ class ReservationTest extends TestCase
         $this->assertSame(24000, (int) $r->total);
         $this->assertSame(24000, $r->balance());
         $this->assertSame('pending', $r->status->value);
+    }
+
+    public function test_extras_pay_all_and_void_payment(): void
+    {
+        $r = $this->reserve(['starts_at' => '2026-12-15 10:00']); // tarifa valle: $18.000
+        $drink = Product::create(['club_id' => $this->club->id, 'name' => 'Bebida', 'price' => 1500, 'track_stock' => true, 'stock' => 10]);
+        $base = "/c/{$this->club->slug}/admin/reservas/{$r->id}";
+
+        $this->actingAs($this->owner)->post("$base/consumos", ['product_id' => $drink->id, 'quantity' => 2])->assertSessionHas('success');
+        $this->assertSame(8, $drink->fresh()->stock);
+        $show = $this->actingAs($this->owner)->getJson($base)->json();
+        $this->assertSame(3000, $show['extras_due']);
+
+        // Pago duplicado por error y luego anulado
+        $this->actingAs($this->owner)->post("$base/pagos", ['amount' => 5000, 'method' => 'cash']);
+        $this->actingAs($this->owner)->post("$base/pagos", ['amount' => 5000, 'method' => 'debit']);
+        $dup = Payment::withoutGlobalScopes()->where('method', 'debit')->first();
+        $this->actingAs($this->owner)->post("$base/pagos/{$dup->id}/anular")->assertSessionHas('success');
+        $this->assertSame(5000, (int) $r->fresh()->paid);
+
+        // Cobrar todo: 13.000 de cancha + 3.000 de consumos
+        $this->actingAs($this->owner)->post("$base/cobrar-todo", ['method' => 'cash'])->assertSessionHas('success', fn ($m) => str_contains($m, '16.000'));
+        $this->assertSame(0, $r->fresh()->balance());
+        $this->assertSame(0, $this->actingAs($this->owner)->getJson($base)->json('extras_due'));
+
+        // Un consumo pagado no se puede quitar sin anular su pago
+        $sale = Sale::withoutGlobalScopes()->where('reservation_id', $r->id)->first();
+        $this->actingAs($this->owner)->delete("$base/consumos/{$sale->id}")->assertSessionHas('error');
     }
 }

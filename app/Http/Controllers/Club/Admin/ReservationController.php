@@ -11,16 +11,21 @@ use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Models\Court;
 use App\Models\CourtBlock;
+use App\Models\Payment;
+use App\Models\Product;
 use App\Models\Reservation;
 use App\Models\ReservationSeries;
+use App\Models\Sale;
 use App\Models\User;
 use App\Notifications\ReservationNotification;
 use App\Services\ClubSchedule;
 use App\Services\MatchPlayersService;
 use App\Services\PaymentService;
 use App\Services\PricingService;
+use App\Services\ReservationExtrasService;
 use App\Services\ReservationService;
 use App\Support\CurrentClub;
+use App\Support\Money;
 use App\Support\Present;
 use App\Support\SafeDate;
 use Carbon\CarbonImmutable;
@@ -124,15 +129,29 @@ class ReservationController extends Controller
     public function show(Reservation $reservation)
     {
         $reservation->load(['court', 'user', 'coach', 'participants.user', 'creator', 'payments.receiver', 'payments.participant.user']);
+        $extras = Sale::withoutGlobalScopes()->where('reservation_id', $reservation->id)->whereNull('voided_at')
+            ->with('payments.receiver')->orderBy('id')->get();
+        $user = request()->user();
 
         return response()->json(Present::reservation($reservation) + [
-            'payments' => $reservation->payments->map(fn ($p) => Present::payment($p) + ['player' => $p->participant?->displayName()]),
+            'payments' => $reservation->payments->map(fn ($p) => Present::payment($p) + ['player' => $p->participant?->displayName()])
+                ->concat($extras->flatMap(fn (Sale $s) => $s->payments->map(fn ($p) => Present::payment($p) + ['player' => $s->concept])))
+                ->sortBy('id')->values(),
+            'extras' => $extras->map(fn (Sale $s) => ['id' => $s->id, 'concept' => $s->concept, 'quantity' => $s->quantity,
+                'unit_price' => $s->unit_price, 'total' => $s->total, 'paid' => (int) $s->paid, 'balance' => $s->balance()])->values(),
+            'extras_due' => $extras->sum(fn (Sale $s) => $s->balance()),
+            // Catálogo para agregar consumos.
+            'products' => $user->hasPermission(Permission::PaymentsCollect)
+                ? Product::where('active', true)->orderBy('name')->get(['id', 'name', 'price', 'track_stock', 'stock'])
+                    ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'price' => (int) $p->price, 'stock' => $p->track_stock ? (int) $p->stock : null])
+                : [],
             'slots' => Present::slots($reservation),
             'can' => [
                 'manage' => request()->user()->hasPermission(Permission::ReservationsManage),
                 'cancel' => request()->user()->hasPermission(Permission::ReservationsCancel),
                 'discount' => request()->user()->hasPermission(Permission::ReservationsDiscount),
                 'collect' => request()->user()->hasPermission(Permission::PaymentsCollect),
+                'refund' => request()->user()->hasPermission(Permission::PaymentsRefund),
             ],
             // Sin caja abierta, un cobro en efectivo queda fuera de los cierres hasta que se abra la caja hoy.
             'register_open' => app(PaymentService::class)->openRegister($reservation->club_id) !== null,
@@ -227,6 +246,40 @@ class ReservationController extends Controller
         $this->service->delete($reservation, $request->user());
 
         return back()->with('success', 'Reserva eliminada.');
+    }
+
+    /** Agrega un consumo (producto del club) a la reserva; queda por cobrar. */
+    public function addExtra(Request $request, Reservation $reservation, ReservationExtrasService $extras)
+    {
+        $data = $request->validate(['product_id' => ['required', 'integer'], 'quantity' => ['required', 'integer', 'min:1', 'max:99']]);
+        $sale = $extras->add($reservation, $data['product_id'], $data['quantity'], $request->user());
+
+        return back()->with('success', "Agregado: {$sale->quantity} × {$sale->concept}.");
+    }
+
+    public function removeExtra(Request $request, Reservation $reservation, Sale $sale, ReservationExtrasService $extras)
+    {
+        $extras->remove($reservation, $sale, $request->user());
+
+        return back()->with('success', 'Consumo quitado.');
+    }
+
+    /** Cobra todo lo pendiente (cancha y consumos) con un medio de pago. */
+    public function payAll(Request $request, Reservation $reservation, ReservationExtrasService $extras)
+    {
+        $data = $request->validate(['method' => ['required', Rule::enum(PaymentMethod::class)]]);
+        $total = $extras->payAll($reservation, $data['method'], $request->user());
+
+        return back()->with('success', 'Cobrado '.Money::clp($total).'.');
+    }
+
+    /** Anula un pago de la reserva o de sus consumos (p. ej. uno registrado dos veces). */
+    public function voidPayment(Request $request, Reservation $reservation, Payment $payment, ReservationExtrasService $extras)
+    {
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:255']]);
+        $extras->voidPayment($reservation, $payment, $data['reason'] ?? null, $request->user());
+
+        return back()->with('success', 'Pago anulado.');
     }
 
     /** Fija el valor de la reserva (p. ej. si se hizo en un horario sin tarifa). */

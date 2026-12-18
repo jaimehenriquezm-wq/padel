@@ -83,6 +83,10 @@ $clubRoutes = function () {
         Route::post('reservas/{reservation}/mover', [Admin\ReservationController::class, 'move'])->name('reservations.move')->middleware($can('reservations.manage'));
         Route::post('reservas/{reservation}/cancelar', [Admin\ReservationController::class, 'cancel'])->name('reservations.cancel')->middleware($can('reservations.cancel'));
         Route::delete('reservas/{reservation}', [Admin\ReservationController::class, 'destroy'])->name('reservations.destroy')->middleware($can('reservations.cancel'));
+        Route::post('reservas/{reservation}/consumos', [Admin\ReservationController::class, 'addExtra'])->name('reservations.extras.store')->middleware($can('payments.collect'));
+        Route::delete('reservas/{reservation}/consumos/{sale}', [Admin\ReservationController::class, 'removeExtra'])->name('reservations.extras.destroy')->middleware($can('payments.collect'));
+        Route::post('reservas/{reservation}/cobrar-todo', [Admin\ReservationController::class, 'payAll'])->name('reservations.pay-all')->middleware($can('payments.collect'));
+        Route::post('reservas/{reservation}/pagos/{payment}/anular', [Admin\ReservationController::class, 'voidPayment'])->name('reservations.payments.void')->middleware($can('payments.refund'));
         Route::post('reservas/{reservation}/valor', [Admin\ReservationController::class, 'price'])->name('reservations.price')->middleware($can('reservations.discount'));
         Route::post('reservas/{reservation}/estado', [Admin\ReservationController::class, 'status'])->name('reservations.status')->middleware($can('reservations.manage'));
         Route::post('reservas/{reservation}/pagos', [Admin\ReservationController::class, 'pay'])->name('reservations.pay')->middleware($can('payments.collect'));
