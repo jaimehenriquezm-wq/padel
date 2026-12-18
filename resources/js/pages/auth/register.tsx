@@ -22,14 +22,18 @@ export default function Register({
     club,
     ask_category = false,
     category_options = [],
+    clubs = [],
 }: {
     volver?: string | null;
     club?: { slug: string; name: string; edition?: 'full' | 'tournaments' } | null;
     ask_category?: boolean;
     category_options?: string[];
+    /** Solo desde la portada de Padelea: clubes para elegir. */
+    clubs?: { slug: string; name: string; ask_category: boolean }[];
 }) {
     const { data, setData, post, processing, errors, reset } = useForm<RegisterForm>({
-        club: club?.slug ?? '',
+        // Si hay un solo club, viene elegido.
+        club: club?.slug ?? (clubs.length === 1 ? clubs[0].slug : ''),
         name: '',
         email: '',
         phone: '',
@@ -37,6 +41,9 @@ export default function Register({
         password_confirmation: '',
         category: '',
     });
+
+    const chosen = club ? null : clubs.find((c) => c.slug === data.club);
+    const showCategory = club ? ask_category : !!chosen?.ask_category;
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
@@ -112,7 +119,31 @@ export default function Register({
                     />
                 </Field>
 
-                {club && ask_category && (
+                {!club && clubs.length > 0 && (
+                    <Field
+                        label="¿En qué club juegas?"
+                        htmlFor="club"
+                        error={errors.club}
+                        hint="Quedas en la lista de jugadores de ese club, para inscribirte en sus torneos y aparecer en su ranking."
+                    >
+                        <select
+                            id="club"
+                            value={data.club}
+                            onChange={(e) => setData('club', e.target.value)}
+                            disabled={processing}
+                            className="border-input bg-background h-11 w-full rounded-md border px-3 text-sm"
+                        >
+                            <option value="">Ninguno por ahora</option>
+                            {clubs.map((c) => (
+                                <option key={c.slug} value={c.slug}>
+                                    {c.name}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+                )}
+
+                {showCategory && (
                     <Field
                         label="¿En qué categoría juegas?"
                         htmlFor="category"

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Enums\ClubStatus;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\HomeController;
@@ -42,6 +43,9 @@ class RegisteredUserController extends Controller
             // El club puede pedir la categoría de juego al crear la cuenta (ajuste «ask_player_category»).
             'ask_category' => (bool) $club?->setting('ask_player_category'),
             'category_options' => PlayerCategory::options(),
+            // Desde la portada de Padelea (sin club): el jugador elige su club, para quedar en su lista de jugadores.
+            'clubs' => $club ? [] : Club::query()->where('status', '!=', ClubStatus::Suspended->value)->orderBy('name')->get()
+                ->map(fn (Club $c) => ['slug' => $c->slug, 'name' => $c->name, 'ask_category' => (bool) $c->setting('ask_player_category')])->all(),
         ]);
     }
 
@@ -69,7 +73,7 @@ class RegisteredUserController extends Controller
         ]);
 
         // Registrado desde el sitio de un club: queda como jugador de ese club.
-        if ($request->club && $club = Club::where('slug', $request->club)->first()) {
+        if ($request->club && $club = Club::where('slug', $request->club)->where('status', '!=', ClubStatus::Suspended->value)->first()) {
             app(ClubSetupService::class)->addMember($club, $user, [Role::Player->value]);
             if ($club->setting('ask_player_category')) {
                 app(PlayerCategoryService::class)->declare($club, $user, $request->input('category'));

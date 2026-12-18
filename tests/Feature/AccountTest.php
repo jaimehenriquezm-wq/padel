@@ -40,6 +40,27 @@ class AccountTest extends TestCase
         Notification::assertSentTo($user, VerifyEmail::class);
     }
 
+    public function test_registering_from_padelea_home_offers_the_club_and_its_category(): void
+    {
+        $this->get(route('register'))->assertOk()->assertInertia(fn ($p) => $p
+            ->where('clubs.0.slug', $this->club->slug)
+            ->where('clubs.0.ask_category', true));
+
+        $this->post(route('register'), [
+            'name' => 'Rafaela Nueva', 'email' => 'rafa@example.com', 'password' => 'clave-segura-1', 'password_confirmation' => 'clave-segura-1',
+            'club' => $this->club->slug, 'category' => '5ª',
+        ])->assertRedirect();
+
+        $m = User::where('email', 'rafa@example.com')->first()->membershipIn($this->club);
+        $this->assertNotNull($m);
+        $this->assertSame('5ª', $m->category);
+    }
+
+    public function test_club_site_registration_does_not_list_other_clubs(): void
+    {
+        $this->get(route('register', ['club' => $this->club->slug]))->assertInertia(fn ($p) => $p->where('clubs', []));
+    }
+
     public function test_unverified_player_cannot_book_until_confirming_email(): void
     {
         config(['mail.default' => 'smtp']); // con un servicio de correo real
