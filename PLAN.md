@@ -195,3 +195,4 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Reservas: consumos (productos del club), «Cobrar todo» y «Anular» pago.
 - [x] Consumos por jugador en la reserva («Cobrar todo» a cada uno) y consumos anotados a jugadores en torneos (Pagos del torneo).
 - [x] Tarifas típicas: crear AM, PM y fin de semana de una vez.
+- [x] Productos: «Retiro del equipo» (descuenta stock sin cobrar, a nombre de quien lo sacó) y resumen por persona de 30 días.

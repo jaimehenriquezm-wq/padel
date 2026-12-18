@@ -124,6 +124,29 @@ class ProductService
         });
     }
 
+    /**
+     * Retiro del equipo: alguien del club saca un producto sin pagarlo (p. ej. una bebida).
+     * Descuenta el stock y queda a nombre de quien lo sacó, para controlarlo después.
+     */
+    public function withdraw(Product $product, int $quantity, User $takenBy, ?string $note, User $by): StockMovement
+    {
+        if (! $product->track_stock) {
+            throw new BusinessRuleException("«{$product->name}» no lleva control de stock.");
+        }
+
+        return DB::transaction(function () use ($product, $quantity, $takenBy, $note, $by) {
+            $stock = Product::withoutGlobalScopes()->lockForUpdate()->findOrFail($product->id)->stock;
+            if ($stock < $quantity) {
+                throw new BusinessRuleException($stock > 0 ? "Solo quedan {$stock} de «{$product->name}»." : "«{$product->name}» está agotado.");
+            }
+            $movement = $this->move($product, StockMovementType::Internal, -$quantity, $by, $note ?: null);
+            $movement->update(['taken_by' => $takenBy->id]);
+            AuditLog::record('product.withdraw', $product, "{$takenBy->name} retiró {$quantity} × {$product->name}".($note ? " ({$note})" : ''));
+
+            return $movement;
+        });
+    }
+
     /** Descuenta lo vendido. Se llama dentro de la transacción de la venta. */
     public function consume(Product $product, int $quantity, Sale $sale, User $by): void
     {

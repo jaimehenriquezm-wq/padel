@@ -9,6 +9,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StockMovement extends Model
 {
+    public function taker(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'taken_by');
+    }
+
     use BelongsToClub;
 
     protected $guarded = ['id'];

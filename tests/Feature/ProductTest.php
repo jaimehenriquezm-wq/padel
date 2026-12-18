@@ -136,4 +136,27 @@ class ProductTest extends TestCase
         $this->actingAs($this->owner)->post($this->url('/productos'), ['name' => 'tubo de pelotas', 'category' => 'balls', 'price' => 1])
             ->assertSessionHas('error', 'Ya existe un producto llamado «tubo de pelotas».');
     }
+
+    public function test_staff_withdrawal_discounts_stock_and_is_summarized_by_person(): void
+    {
+        $p = Product::create(['club_id' => $this->club->id, 'name' => 'Bebida', 'price' => 1500, 'track_stock' => true, 'stock' => 10]);
+
+        $this->actingAs($this->owner)->post($this->url("/productos/{$p->id}/retiro"), ['quantity' => 2, 'taken_by' => $this->owner->id, 'note' => 'turno tarde'])
+            ->assertSessionHas('success');
+        $this->assertSame(8, $p->fresh()->stock);
+
+        // Alguien que no es del club no se puede anotar
+        $outsider = User::create(['name' => 'Ajeno', 'email' => 'ajeno@example.com']);
+        $this->actingAs($this->owner)->post($this->url("/productos/{$p->id}/retiro"), ['quantity' => 1, 'taken_by' => $outsider->id])
+            ->assertSessionHas('error');
+        // No se puede sacar más de lo que hay
+        $this->actingAs($this->owner)->post($this->url("/productos/{$p->id}/retiro"), ['quantity' => 50, 'taken_by' => $this->owner->id])
+            ->assertSessionHas('error');
+
+        $w = $this->actingAs($this->owner)->get($this->url('/productos'))->viewData('page')['props']['withdrawals'];
+        $this->assertSame(3000, $w[0]['value']);
+        $this->assertSame(2, $w[0]['units']);
+        $this->assertSame('2 × Bebida', $w[0]['items'][0]);
+        $this->assertSame(0, Sale::withoutGlobalScopes()->count());
+    }
 }

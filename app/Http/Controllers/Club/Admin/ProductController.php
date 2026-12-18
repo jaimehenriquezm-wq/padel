@@ -5,11 +5,16 @@ namespace App\Http\Controllers\Club\Admin;
 use App\Enums\PaymentMethod;
 use App\Enums\Permission;
 use App\Enums\ProductCategory;
+use App\Enums\StockMovementType;
+use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
+use App\Models\ClubMembership;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\StockMovement;
+use App\Models\User;
 use App\Services\ProductService;
+use App\Services\ProfileService;
 use App\Support\CurrentClub;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -50,6 +55,18 @@ class ProductController extends Controller
                 'stock_cost' => (int) $list->where('track_stock', true)->sum(fn ($p) => max(0, $p->stock) * (int) $p->cost),
             ],
             'categories' => ProductCategory::optionList(),
+            // Personal del club (quién puede sacar productos) y sus retiros de los últimos 30 días.
+            'staff' => ClubMembership::where('club_id', $club->id)->with('user:id,name')->get()
+                ->filter(fn (ClubMembership $m) => $m->user && array_diff($m->roles ?? [], ProfileService::NON_STAFF_ROLES))
+                ->map(fn (ClubMembership $m) => ['id' => $m->user->id, 'name' => $m->user->name])->sortBy('name')->values(),
+            'withdrawals' => StockMovement::where('type', StockMovementType::Internal->value)->where('created_at', '>=', $since)
+                ->with(['taker:id,name', 'product:id,name,price'])->latest()->get()
+                ->groupBy('taken_by')->map(fn ($rows) => [
+                    'name' => $rows->first()->taker?->name ?? 'Sin nombre',
+                    'units' => (int) -$rows->sum('quantity'),
+                    'value' => (int) $rows->sum(fn ($m) => -$m->quantity * (int) $m->product?->price),
+                    'items' => $rows->groupBy('product_id')->map(fn ($r) => (int) -$r->sum('quantity').' × '.$r->first()->product?->name)->values(),
+                ])->sortByDesc('value')->values(),
             'methods' => collect(PaymentMethod::cases())->reject(fn ($m) => $m === PaymentMethod::Flow)
                 ->map(fn ($m) => ['value' => $m->value, 'label' => $m->getLabel()])->values(),
             'can' => [
@@ -61,11 +78,30 @@ class ProductController extends Controller
 
     public function movements(Product $product)
     {
-        return response()->json($product->movements()->with('user')->limit(50)->get()->map(fn (StockMovement $m) => [
+        return response()->json($product->movements()->with(['user', 'taker'])->limit(50)->get()->map(fn (StockMovement $m) => [
             'id' => $m->id, 'type' => $m->type->getLabel(), 'color' => $m->type->getColor(), 'quantity' => $m->quantity,
-            'stock_after' => $m->stock_after, 'note' => $m->note, 'user' => $m->user?->name,
+            'stock_after' => $m->stock_after, 'note' => trim(($m->taker ? "Lo sacó {$m->taker->name}" : '').($m->taker && $m->note ? ' · ' : '').($m->note ?? '')) ?: null,
+            'user' => $m->user?->name,
             'at' => $m->created_at->format('d/m/Y H:i'),
         ]));
+    }
+
+    /** Retiro del equipo: descuenta stock sin cobrar, a nombre de quien lo sacó. */
+    public function withdraw(Request $request, Product $product)
+    {
+        $club = $this->current->get();
+        $data = $request->validate([
+            'quantity' => ['required', 'integer', 'min:1', 'max:999'],
+            'taken_by' => ['required', 'integer'],
+            'note' => ['nullable', 'string', 'max:255'],
+        ]);
+        $taker = User::find($data['taken_by']);
+        if (! $taker?->membershipIn($club)) {
+            throw new BusinessRuleException('Esa persona no es parte del club.');
+        }
+        $this->products->withdraw($product, $data['quantity'], $taker, $data['note'] ?? null, $request->user());
+
+        return back()->with('success', "Anotado: {$taker->name} sacó {$data['quantity']} × {$product->name}.");
     }
 
     public function store(Request $request)

@@ -119,6 +119,7 @@ $clubRoutes = function () {
         Route::post('productos', [Admin\ProductController::class, 'store'])->name('products.store')->middleware($can('products.manage'));
         Route::put('productos/{product}', [Admin\ProductController::class, 'update'])->name('products.update')->middleware($can('products.manage'));
         Route::post('productos/{product}/ingreso', [Admin\ProductController::class, 'restock'])->name('products.restock')->middleware($can('products.manage', 'products.restock'));
+        Route::post('productos/{product}/retiro', [Admin\ProductController::class, 'withdraw'])->name('products.withdraw')->middleware($can('products.manage', 'products.restock'));
         Route::post('productos/{product}/ajuste', [Admin\ProductController::class, 'adjust'])->name('products.adjust')->middleware($can('products.manage'));
 
         // Jugadores (la búsqueda la usan también reservas, caja y torneos)

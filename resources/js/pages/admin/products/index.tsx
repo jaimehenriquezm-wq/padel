@@ -12,8 +12,8 @@ import AdminLayout from '@/layouts/admin-layout';
 import { clp } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Option, SharedData } from '@/types';
-import { useForm } from '@inertiajs/react';
-import { AlertTriangle, Boxes, History, Loader2, Package, PackagePlus, Pencil, Plus, ScanLine, Search } from 'lucide-react';
+import { useForm, usePage } from '@inertiajs/react';
+import { AlertTriangle, Boxes, HandPlatter, History, Loader2, Package, PackagePlus, Pencil, Plus, ScanLine, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 type Product = {
@@ -37,6 +37,10 @@ interface Props {
     categories: Option[];
     methods: Option[];
     can: { manage: boolean; restock: boolean };
+    /** Personal del club (quién puede sacar productos). */
+    staff?: { id: number; name: string }[];
+    /** Retiros del equipo de los últimos 30 días, por persona. */
+    withdrawals?: { name: string; units: number; value: number; items: string[] }[];
 }
 
 type Movement = {
@@ -54,7 +58,7 @@ const closeUnlessError = (close: () => void) => (page: { props: unknown }) => {
     if (!(page.props as SharedData).flash?.error) close();
 };
 
-export default function ProductsIndex({ products, stats, categories, methods, can }: Props) {
+export default function ProductsIndex({ products, stats, categories, methods, can, staff = [], withdrawals = [] }: Props) {
     const [q, setQ] = useState('');
     const [category, setCategory] = useState('');
     const [onlyLow, setOnlyLow] = useState(false);
@@ -62,6 +66,7 @@ export default function ProductsIndex({ products, stats, categories, methods, ca
     const [restocking, setRestocking] = useState<Product | null>(null);
     const [adjusting, setAdjusting] = useState<Product | null>(null);
     const [history, setHistory] = useState<Product | null>(null);
+    const [withdrawing, setWithdrawing] = useState<Product | null>(null);
 
     const shown = useMemo(
         () =>
@@ -123,6 +128,28 @@ export default function ProductsIndex({ products, stats, categories, methods, ca
                             hint={stats.stock_cost ? undefined : 'Anota el costo de cada producto para verlo'}
                         />
                     </div>
+
+                    {withdrawals.length > 0 && (
+                        <div className="bg-card mt-6 rounded-2xl border p-4">
+                            <div className="mb-2 flex items-center gap-2 font-bold">
+                                <HandPlatter className="size-4" /> Retiros del equipo · últimos 30 días
+                            </div>
+                            <ul className="divide-y text-sm">
+                                {withdrawals.map((w) => (
+                                    <li key={w.name} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                                        <div className="min-w-0">
+                                            <div className="font-semibold">{w.name}</div>
+                                            <div className="text-muted-foreground text-xs">{w.items.join(' · ')}</div>
+                                        </div>
+                                        <div className="tabular text-right">
+                                            <div className="font-bold">{clp(w.value)}</div>
+                                            <div className="text-muted-foreground text-xs">{w.units} u. a precio de venta</div>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
 
                     <div className="mt-6 flex flex-wrap items-center gap-2">
                         <div className="relative w-full sm:w-64">
@@ -193,6 +220,17 @@ export default function ProductsIndex({ products, stats, categories, methods, ca
                                             <PackagePlus /> Ingresar
                                         </Button>
                                     )}
+                                    {p.track_stock && (can.manage || can.restock) && (
+                                        <Button
+                                            size="icon"
+                                            variant="ghost"
+                                            onClick={() => setWithdrawing(p)}
+                                            aria-label="Retiro del equipo"
+                                            title="Retiro del equipo (alguien del club lo sacó sin pagar)"
+                                        >
+                                            <HandPlatter />
+                                        </Button>
+                                    )}
                                     {p.track_stock && can.manage && (
                                         <Button
                                             size="icon"
@@ -233,6 +271,7 @@ export default function ProductsIndex({ products, stats, categories, methods, ca
             <ProductDialog product={editing} onClose={() => setEditing(null)} categories={categories} />
             <RestockDialog product={restocking} onClose={() => setRestocking(null)} methods={methods} />
             <AdjustDialog product={adjusting} onClose={() => setAdjusting(null)} />
+            <WithdrawDialog product={withdrawing} staff={staff} onClose={() => setWithdrawing(null)} />
             <MovementsSheet product={history} onClose={() => setHistory(null)} />
         </AdminLayout>
     );
@@ -474,6 +513,76 @@ function RestockDialog({ product, onClose, methods }: { product: Product | null;
                         <Button type="submit" disabled={form.processing || !form.data.quantity}>
                             {form.processing && <Loader2 className="animate-spin" />}
                             Ingresar {form.data.quantity || ''} u.
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/** Retiro del equipo: alguien del club saca un producto sin pagarlo. Descuenta stock y queda a su nombre. */
+function WithdrawDialog({ product, staff, onClose }: { product: Product | null; staff: { id: number; name: string }[]; onClose: () => void }) {
+    const me = (usePage<SharedData>().props.auth?.user as { id?: number } | undefined)?.id;
+    const form = useForm({ quantity: 1, taken_by: '' as number | '', note: '' });
+
+    useEffect(() => {
+        if (!product) return;
+        form.clearErrors();
+        form.setData({ quantity: 1, taken_by: staff.some((s) => s.id === me) ? (me as number) : '', note: '' });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [product]);
+
+    return (
+        <Dialog open={!!product} onOpenChange={(v) => !v && onClose()}>
+            <DialogContent className="sm:max-w-md">
+                <form
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        if (product)
+                            form.post(route('admin.products.withdraw', product.id), { preserveScroll: true, onSuccess: closeUnlessError(onClose) });
+                    }}
+                    className="grid gap-4"
+                >
+                    <DialogHeader>
+                        <DialogTitle>Retiro del equipo</DialogTitle>
+                        <DialogDescription>
+                            Para cuando alguien del club saca {product?.name ?? 'un producto'} sin pagarlo. Se descuenta del inventario y queda
+                            anotado a su nombre.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <Field label="¿Quién lo sacó?" error={form.errors.taken_by}>
+                        <NativeSelect
+                            value={form.data.taken_by}
+                            onChange={(e) => form.setData('taken_by', e.target.value ? Number(e.target.value) : '')}
+                        >
+                            <option value="">Elige…</option>
+                            {staff.map((s) => (
+                                <option key={s.id} value={s.id}>
+                                    {s.name}
+                                </option>
+                            ))}
+                        </NativeSelect>
+                    </Field>
+                    <Field label="Cantidad" error={form.errors.quantity}>
+                        <Input
+                            type="number"
+                            min={1}
+                            value={form.data.quantity}
+                            onChange={(e) => form.setData('quantity', Math.max(1, Number(e.target.value) || 1))}
+                        />
+                    </Field>
+                    <Field label="Nota (opcional)" error={form.errors.note}>
+                        <Input value={form.data.note} onChange={(e) => form.setData('note', e.target.value)} placeholder="Ej.: turno de la tarde" />
+                    </Field>
+                    <p className="text-muted-foreground text-xs">Quedan {product?.stock ?? 0} unidades.</p>
+                    <DialogFooter className="gap-2">
+                        <Button type="button" variant="outline" onClick={onClose}>
+                            Cancelar
+                        </Button>
+                        <Button type="submit" disabled={form.processing || !form.data.taken_by}>
+                            {form.processing && <Loader2 className="animate-spin" />}
+                            Anotar retiro
                         </Button>
                     </DialogFooter>
                 </form>
