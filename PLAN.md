@@ -189,3 +189,5 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Categorías configurables por club (escalas por rama, p. ej. Varones 1ª–6ª y Damas A–D) en registro, inscripción, fichas y torneos; reglas de elegibilidad y ascensos dentro de cada escala.
 - [x] Cupo de la categoría opcional (vacío = sin límite; el sorteo arma los grupos con las inscritas).
 - [x] Rebajas en inscripciones (monto y motivo) en la planilla de Pagos, con filtro «Con rebaja» y columnas en el Excel.
+- [x] Reservas: anotar al encargado como invitado desde el buscador (no se guarda como jugador).
+- [x] Eliminar jugador desde su ficha (reservas y pagos quedan a su nombre como invitado; no si es personal, jugó torneos o tiene sanciones).

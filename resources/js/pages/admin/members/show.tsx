@@ -1,5 +1,6 @@
 import { Avatar } from '@/components/club-admin/common';
 import { GENDERS, MemberFields, type MemberFormData, SIDES } from '@/components/club-admin/member-form';
+import { ConfirmAction } from '@/components/padel/confirm-action';
 import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge } from '@/components/padel/enum-badge';
 import { Field, MoneyInput } from '@/components/padel/field';
@@ -32,6 +33,7 @@ import {
     ShieldPlus,
     ShoppingBag,
     Star,
+    Trash2,
     TrendingUp,
     Trophy,
     Wallet,
@@ -62,6 +64,8 @@ interface Member extends UserBrief {
     titles: { level: string; titles: number }[];
     unlocked_levels: string[];
     profile_url: string;
+    /** Por qué no se puede eliminar (null = se puede). */
+    remove_block?: string | null;
 }
 
 interface Props {
@@ -222,6 +226,19 @@ export default function MemberShow({
                                     <ShieldPlus /> Aplicar sanción
                                 </Link>
                             </Button>
+                        )}
+                        {can_edit && member.remove_block === null && (
+                            <ConfirmAction
+                                variant="secondary"
+                                method="delete"
+                                destructive
+                                href={route('admin.members.destroy', member.id)}
+                                title={`¿Eliminar a ${member.name}?`}
+                                description="Deja de aparecer en los jugadores del club. Sus reservas y pagos se conservan a su nombre, como invitado."
+                                confirmLabel="Eliminar jugador"
+                            >
+                                <Trash2 /> Eliminar jugador
+                            </ConfirmAction>
                         )}
                     </div>
                 </div>

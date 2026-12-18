@@ -1,7 +1,7 @@
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import type { UserBrief } from '@/types';
-import { Loader2, Search, ShieldAlert, Star, UserPlus, X } from 'lucide-react';
+import { Loader2, Search, ShieldAlert, Star, UserPlus, UserRound, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 export type FoundPlayer = UserBrief & { sanctioned?: boolean; is_member?: boolean };
@@ -18,6 +18,7 @@ export function PlayerSearch({
     className,
     exclude = [],
     createLabel = (text: string) => `Registrar «${text}» como jugador nuevo`,
+    onGuest,
 }: {
     value: FoundPlayer | null;
     onChange: (p: FoundPlayer | null) => void;
@@ -26,6 +27,8 @@ export function PlayerSearch({
     className?: string;
     exclude?: number[];
     createLabel?: (text: string) => string;
+    /** Opción principal para anotar el nombre como invitado, sin guardarlo en la lista de jugadores. */
+    onGuest?: (text: string) => void;
 }) {
     const [q, setQ] = useState('');
     const [open, setOpen] = useState(false);
@@ -113,6 +116,22 @@ export function PlayerSearch({
                         </button>
                     ))}
                 </div>
+                {onGuest && q.trim().length > 1 && (
+                    <button
+                        type="button"
+                        onClick={() => {
+                            onGuest(q.trim());
+                            setOpen(false);
+                        }}
+                        className="hover:bg-accent mt-1 flex w-full items-start gap-2 rounded-lg border-t px-3 py-2 text-left text-sm font-medium"
+                    >
+                        <UserRound className="mt-0.5 size-4 shrink-0" />
+                        <span>
+                            Anotar «{q.trim()}» como invitado
+                            <span className="text-muted-foreground block text-xs font-normal">No se guarda en la lista de jugadores.</span>
+                        </span>
+                    </button>
+                )}
                 {onCreate && q.trim().length > 2 && (
                     <button
                         type="button"

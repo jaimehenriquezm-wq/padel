@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\BalanceService;
 use App\Services\ClubSetupService;
 use App\Services\InvitationService;
+use App\Services\MemberRemovalService;
 use App\Services\PlayerCategoryService;
 use App\Services\ProfileService;
 use App\Services\RankingService;
@@ -166,6 +167,8 @@ class MemberController extends Controller
                     ->map(fn ($n, $level) => ['level' => PlayerCategory::label($level, $club), 'titles' => $n])->values(),
                 'unlocked_levels' => array_map(fn ($l) => PlayerCategory::label((int) $l, $club), $membership->unlocked_levels ?? []),
                 'profile_url' => route('club.players.show', $user),
+                // Por qué no se puede eliminar (null = se puede).
+                'remove_block' => app(MemberRemovalService::class)->blockReason($club, $user, request()->user()),
             ],
             'stats' => [
                 'reservations' => Reservation::where('user_id', $user->id)->whereNotIn('status', ['cancelled'])->count(),
@@ -263,6 +266,17 @@ class MemberController extends Controller
         $user->forgetMembershipCache();
 
         return back()->with('success', 'Ficha actualizada.');
+    }
+
+    /** Elimina al jugador del club; sus reservas quedan a su nombre como invitado. */
+    public function destroy(Request $request, User $user, MemberRemovalService $removal)
+    {
+        $name = $user->name;
+        $deleted = $removal->remove($this->current->get(), $user, $request->user());
+
+        return redirect()->route('admin.members.index')->with('success', $deleted
+            ? "{$name} fue eliminado. Sus reservas quedan a su nombre como invitado."
+            : "{$name} ya no aparece en los jugadores del club (conserva su cuenta de Padelea).");
     }
 
     /** Sube al jugador a la categoría anterior al nivel en que quedó bloqueado por títulos. */

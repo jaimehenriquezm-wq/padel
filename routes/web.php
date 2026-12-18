@@ -122,6 +122,7 @@ $clubRoutes = function () {
         Route::post('jugadores', [Admin\MemberController::class, 'store'])->name('members.store')->middleware($can('members.manage'));
         Route::get('jugadores/{user}', [Admin\MemberController::class, 'show'])->name('members.show')->middleware($can('members.view'));
         Route::put('jugadores/{user}', [Admin\MemberController::class, 'update'])->name('members.update')->middleware($can('members.manage', 'members.profiles'));
+        Route::delete('jugadores/{user}', [Admin\MemberController::class, 'destroy'])->name('members.destroy')->middleware($can('members.manage'));
         Route::post('jugadores/{user}/invitar', [Admin\MemberController::class, 'invite'])->name('members.invite')->middleware([$can('members.manage'), 'throttle:6,1']);
         Route::post('jugadores/{user}/subir-categoria', [Admin\MemberController::class, 'promote'])->name('members.promote')->middleware($can('members.manage'));
         Route::post('jugadores/{user}/desbloquear', [Admin\MemberController::class, 'unlock'])->name('members.unlock')->middleware($can('members.manage'));

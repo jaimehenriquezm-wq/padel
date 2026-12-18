@@ -248,7 +248,16 @@ export function NewReservationDialog({
                             </div>
                             {mode === 'player' ? (
                                 <>
-                                    <PlayerSearch value={player} onChange={setPlayer} onCreate={quickCreate} placeholder="Nombre, teléfono o RUT…" />
+                                    <PlayerSearch
+                                        value={player}
+                                        onChange={setPlayer}
+                                        onGuest={(name) => {
+                                            form.setData('guest_name', name);
+                                            setMode('guest');
+                                        }}
+                                        onCreate={quickCreate}
+                                        placeholder="Nombre, teléfono o RUT…"
+                                    />
                                     {creating && (
                                         <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
                                             <Loader2 className="size-3 animate-spin" /> Registrando jugador…
