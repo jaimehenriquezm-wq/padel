@@ -205,3 +205,4 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Interclub: parejas numeradas por equipo y categoría (las del club desde la nómina), partidos por pareja configurables (2 por defecto) con contador, cruces eligiendo parejas; sin «todos contra todos» en el interclub.
 - [x] Interclub: «Pegar fixture» (hora | cancha | categoría | pareja | pareja rival; crea categorías y parejas), vincular parejas con la nómina y grilla por horario y cancha en la ficha y la página pública.
 - [x] Interclub: sin inscripción en línea (sólo a mano), valor por persona en la categoría y lápiz para escribir nombres de parejas rivales.
+- [x] Inscripciones: cobro por persona (quién paga, mitad a cada uno con «Los dos») y estado de pago por jugador en la nómina.

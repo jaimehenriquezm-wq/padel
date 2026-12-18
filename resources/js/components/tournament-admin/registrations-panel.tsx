@@ -17,7 +17,7 @@ import { useState } from 'react';
 import { postJson } from '../reservations/http';
 import { AvailabilityDialog } from './availability-dialog';
 import { ToggleRow } from './tournament-form-dialog';
-import { ACTIVE_REG, type AdminRegistration, type CategoryData, keep, type ShowProps } from './types';
+import { ACTIVE_REG, type AdminRegistration, type CategoryData, keep, perPlayer, type RegistrationPayment, type ShowProps } from './types';
 
 export function RegistrationsPanel({ category, methods }: { category: CategoryData; methods: Option[] }) {
     const [adding, setAdding] = useState(false);
@@ -241,6 +241,13 @@ function RegistrationRow({
                 <div className={cn('tabular text-xs', r.balance > 0 ? 'font-semibold text-amber-600' : 'text-emerald-600')}>
                     {r.balance > 0 ? `Saldo ${clp(r.balance)}` : r.price > 0 ? 'Pagado' : 'Sin costo'}
                 </div>
+                {r.balance > 0 && r.paid > 0 && !withdrawn && (
+                    <div className="text-muted-foreground tabular text-[11px]">
+                        {perPlayer(r)
+                            .map((p) => `${p.short} ${p.owes > 0 ? clp(p.owes) : '✓'}`)
+                            .join(' · ')}
+                    </div>
+                )}
             </div>
             <div className="flex w-auto items-center justify-end gap-1 md:min-w-28">
                 {canPair && !withdrawn && r.looking_for_partner && !r.player2 && (
@@ -317,6 +324,7 @@ function RegisterDialog({
         looking_for_partner: false as boolean,
         pay_amount: '' as number | '',
         pay_method: methods[0]?.value ?? 'cash',
+        pay_user: '' as '' | 'p1' | 'p2',
         notes: '',
     });
     const { data, setData, errors, processing } = form;
@@ -334,6 +342,7 @@ function RegisterDialog({
             player1_id: p1?.id ?? null,
             player2_id: pairs && !d.looking_for_partner ? (p2?.id ?? null) : null,
             pay_amount: !canCollect || d.pay_amount === '' ? null : d.pay_amount,
+            pay_user: d.pay_user === 'p1' ? (p1?.id ?? null) : d.pay_user === 'p2' ? (p2?.id ?? null) : null,
         }));
         form.post(route('admin.registrations.store', { category: category.id }), {
             ...keep,
@@ -421,7 +430,7 @@ function RegisterDialog({
                                     <button
                                         type="button"
                                         className="text-primary text-xs font-semibold hover:underline"
-                                        onClick={() => setData('pay_amount', category.price)}
+                                        onClick={() => setData((d) => ({ ...d, pay_amount: category.price, pay_user: '' }))}
                                     >
                                         Total {clp(category.price)}
                                     </button>
@@ -441,6 +450,25 @@ function RegisterDialog({
                                     </NativeSelect>
                                 </Field>
                             </div>
+                            {pairs && p1 && p2 && !data.looking_for_partner && (
+                                <Field label="¿Quién paga?" className="mt-3" hint="Con «Los dos» se anota la mitad a cada jugador.">
+                                    <NativeSelect
+                                        value={data.pay_user}
+                                        onChange={(e) => {
+                                            const v = e.target.value as '' | 'p1' | 'p2';
+                                            setData((d) => ({
+                                                ...d,
+                                                pay_user: v as never,
+                                                pay_amount: v ? Math.floor(category.price / 2) : category.price,
+                                            }));
+                                        }}
+                                    >
+                                        <option value="">Los dos</option>
+                                        <option value="p1">{p1.name}</option>
+                                        <option value="p2">{p2.name}</option>
+                                    </NativeSelect>
+                                </Field>
+                            )}
                         </div>
                     )}
                     <Field label="Notas" error={errors.notes}>
@@ -469,9 +497,20 @@ export function PayDialog({ reg, onClose, methods }: { reg: Registration | null;
     );
 }
 
-function PayForm({ reg, onClose, methods }: { reg: Registration; onClose: () => void; methods: Option[] }) {
-    const form = useForm({ amount: reg.balance as number | '', method: methods[0]?.value ?? 'cash' });
+function PayForm({ reg, onClose, methods }: { reg: Registration & { payments?: RegistrationPayment[] }; onClose: () => void; methods: Option[] }) {
+    // Pareja completa: se cobra por persona (la mitad a cada uno) para saber quién pagó.
+    const people = perPlayer(reg);
+    const first = people.find((p) => p.owes > 0);
+    const form = useForm({
+        amount: (first ? Math.min(first.owes, reg.balance) : reg.balance) as number | '',
+        method: methods[0]?.value ?? 'cash',
+        user_id: (first?.id ?? null) as number | null,
+    });
     const { data, setData, errors, processing } = form;
+    const pick = (id: number | null) => {
+        const p = people.find((x) => x.id === id);
+        setData((d) => ({ ...d, user_id: id, amount: p ? Math.min(p.owes, reg.balance) : reg.balance }));
+    };
     return (
         <>
             <DialogHeader>
@@ -487,6 +526,38 @@ function PayForm({ reg, onClose, methods }: { reg: Registration; onClose: () => 
                     form.post(route('admin.registrations.pay', { registration: reg.id }), { ...keep, onSuccess: onClose });
                 }}
             >
+                {people.length > 0 && (
+                    <Field label="¿Quién paga?" error={errors.user_id}>
+                        <div className="grid gap-2">
+                            {people.map((p) => (
+                                <button
+                                    key={p.id}
+                                    type="button"
+                                    onClick={() => pick(p.id)}
+                                    className={cn(
+                                        'flex items-center justify-between rounded-xl border px-3 py-2 text-left text-sm transition',
+                                        data.user_id === p.id ? 'border-primary bg-primary/5 ring-primary/30 ring-2' : 'hover:border-primary/40',
+                                    )}
+                                >
+                                    <span className="truncate font-semibold">{p.name}</span>
+                                    <span className={cn('tabular shrink-0 text-xs', p.owes > 0 ? 'text-amber-600' : 'text-emerald-600')}>
+                                        {p.owes > 0 ? `debe ${clp(p.owes)}` : 'pagado'}
+                                    </span>
+                                </button>
+                            ))}
+                            <button
+                                type="button"
+                                onClick={() => pick(null)}
+                                className={cn(
+                                    'rounded-xl border px-3 py-2 text-left text-sm font-semibold transition',
+                                    data.user_id === null ? 'border-primary bg-primary/5 ring-primary/30 ring-2' : 'hover:border-primary/40',
+                                )}
+                            >
+                                Los dos juntos <span className="text-muted-foreground text-xs font-normal">(se anota la mitad a cada uno)</span>
+                            </button>
+                        </div>
+                    </Field>
+                )}
                 <Field label="Monto" error={errors.amount}>
                     <MoneyInput value={data.amount} onChange={(v) => setData('amount', v)} autoFocus />
                 </Field>

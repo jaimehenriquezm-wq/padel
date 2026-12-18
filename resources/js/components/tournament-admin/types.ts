@@ -19,6 +19,7 @@ export interface IndividualRow {
 export interface RegistrationPayment {
     id: number;
     amount: number;
+    user_id?: number | null;
     method: string | null;
     at: string;
 }
@@ -95,3 +96,15 @@ export const ACTIVE_REG = ['pending', 'confirmed'];
 
 /** Opciones de visita que no pierden el scroll ni el estado de la página. */
 export const keep = { preserveScroll: true, preserveState: true } as const;
+
+/** Lo que corresponde a cada jugador de la pareja (la mitad del valor) y cuánto ha pagado cada uno. */
+export function perPlayer(reg: Registration & { payments?: RegistrationPayment[] }) {
+    const players = [reg.player1, reg.player2].filter((p): p is NonNullable<typeof p> => !!p);
+    if (players.length < 2) return [];
+    const due = reg.amount_due ?? reg.price;
+    return players.map((p, i) => {
+        const share = i === 0 ? Math.ceil(due / 2) : Math.floor(due / 2);
+        const paid = (reg.payments ?? []).filter((x) => x.user_id === p.id).reduce((s, x) => s + x.amount, 0);
+        return { id: p.id, name: p.name, short: p.name.split(' ')[0], share, paid, owes: Math.max(0, share - paid) };
+    });
+}

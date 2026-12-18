@@ -19,14 +19,14 @@ use Illuminate\Support\Facades\DB;
 /** Registra cobros manuales (y, en la fase 2, los de Flow) contra una reserva, inscripción o venta. */
 class PaymentService
 {
-    public function register(Model $payable, int $amount, PaymentMethod|string $method, ?User $receiver = null, ?string $notes = null, bool $allowOverpay = false, ?ReservationParticipant $participant = null): Payment
+    public function register(Model $payable, int $amount, PaymentMethod|string $method, ?User $receiver = null, ?string $notes = null, bool $allowOverpay = false, ?ReservationParticipant $participant = null, ?int $payerId = null): Payment
     {
         $method = $method instanceof PaymentMethod ? $method : PaymentMethod::from($method);
         if ($amount <= 0) {
             throw new BusinessRuleException('El monto debe ser mayor a cero.');
         }
 
-        return DB::transaction(function () use ($payable, $amount, $method, $receiver, $notes, $participant, $allowOverpay) {
+        return DB::transaction(function () use ($payable, $amount, $method, $receiver, $notes, $participant, $allowOverpay, $payerId) {
             // Relee el cobrable bloqueado: dos cobros simultáneos no pueden pasarse del saldo.
             /** @var Reservation|TournamentRegistration|Sale $locked */
             $locked = $payable->newQueryWithoutScopes()->lockForUpdate()->findOrFail($payable->getKey());
@@ -41,7 +41,7 @@ class PaymentService
                 'payable_type' => $locked->getMorphClass(),
                 'payable_id' => $locked->getKey(),
                 'reservation_participant_id' => $participant?->id,
-                'user_id' => $participant ? $participant->user_id : $this->payerId($locked),
+                'user_id' => $participant ? $participant->user_id : ($payerId ?? $this->payerId($locked)),
                 'amount' => $amount,
                 'method' => $method,
                 'status' => PaymentStatus::Paid,
@@ -55,6 +55,28 @@ class PaymentService
 
             return $payment;
         });
+    }
+
+    /**
+     * Cobro de una inscripción por persona: a uno de los jugadores ($payerId) o, sin $payerId y con pareja completa,
+     * repartido en dos pagos (uno a nombre de cada jugador), para saber cuánto pagó cada uno.
+     *
+     * @return list<Payment>
+     */
+    public function registerForRegistration(TournamentRegistration $registration, int $amount, PaymentMethod|string $method, ?User $receiver = null, ?int $payerId = null): array
+    {
+        $players = array_values(array_filter([$registration->player1_id, $registration->player2_id]));
+        if ($payerId !== null && ! in_array($payerId, $players, true)) {
+            throw new BusinessRuleException('Quien paga debe ser uno de los jugadores de la pareja.');
+        }
+        if ($payerId === null && count($players) === 2 && $amount >= 2) {
+            return DB::transaction(fn () => [
+                $this->register($registration, (int) ceil($amount / 2), $method, $receiver, payerId: $players[0]),
+                $this->register($registration, intdiv($amount, 2), $method, $receiver, payerId: $players[1]),
+            ]);
+        }
+
+        return [$this->register($registration, $amount, $method, $receiver, payerId: $payerId)];
     }
 
     /**

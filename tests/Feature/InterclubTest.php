@@ -7,6 +7,7 @@ use App\Exceptions\BusinessRuleException;
 use App\Models\InterclubMatch;
 use App\Models\InterclubPair;
 use App\Models\InterclubTeam;
+use App\Models\Payment;
 use App\Models\Tournament;
 use App\Models\TournamentCategory;
 use App\Services\InterclubService;
@@ -183,6 +184,29 @@ class InterclubTest extends TestCase
         $this->assertFalse($this->t->fresh()->registrationOpen());
         $this->expectException(BusinessRuleException::class);
         app(RegistrationService::class)->register($this->cat->fresh(), $this->player('A'), $this->player('B'), staff: false);
+    }
+
+    public function test_registration_is_charged_per_person(): void
+    {
+        $this->cat->update(['price' => 30000]);
+        $a = $this->player('A');
+        $b = $this->player('B');
+        $reg = app(RegistrationService::class)->register($this->cat->fresh(), $a, $b);
+
+        $this->actingAs($this->owner)->post($this->url("/admin/inscripciones/{$reg->id}/pagos"), ['amount' => 15000, 'method' => 'cash', 'user_id' => $b->id])
+            ->assertSessionHas('success');
+        $this->assertSame(15000, (int) Payment::where('user_id', $b->id)->sum('amount'));
+        $this->assertSame(15000, $reg->fresh()->paid);
+
+        // Alguien que no es de la pareja no puede figurar como pagador.
+        $this->actingAs($this->owner)->post($this->url("/admin/inscripciones/{$reg->id}/pagos"), ['amount' => 15000, 'method' => 'cash', 'user_id' => $this->owner->id])
+            ->assertSessionHas('error');
+
+        // «Los dos juntos» reparte el monto en un pago por jugador.
+        $reg2 = app(RegistrationService::class)->register($this->cat->fresh(), $this->player('C'), $this->player('D'));
+        $this->actingAs($this->owner)->post($this->url("/admin/inscripciones/{$reg2->id}/pagos"), ['amount' => 30000, 'method' => 'transfer']);
+        $this->assertSame([15000, 15000], Payment::where('payable_id', $reg2->id)->where('payable_type', $reg2->getMorphClass())->pluck('amount')->map(fn ($x) => (int) $x)->all());
+        $this->assertEqualsCanonicalizing([$reg2->player1_id, $reg2->player2_id], Payment::where('payable_id', $reg2->id)->where('payable_type', $reg2->getMorphClass())->pluck('user_id')->all());
     }
 
     public function test_validations(): void

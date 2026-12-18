@@ -99,7 +99,7 @@ class TournamentController extends Controller
                 'registrations' => $c->registrations->sortBy(fn ($r) => [$r->status->value === 'withdrawn' ? 1 : 0, $r->seed ?? 999, $r->id])
                     ->values()->map(fn ($r) => Present::registration($r) + [
                         'payments' => $r->payments->where('status.value', 'paid')->values()->map(fn ($p) => [
-                            'id' => $p->id, 'amount' => (int) $p->amount, 'method' => $p->method?->getLabel(), 'at' => $p->created_at->format('d/m/Y H:i'),
+                            'id' => $p->id, 'amount' => (int) $p->amount, 'user_id' => $p->user_id, 'method' => $p->method?->getLabel(), 'at' => $p->created_at->format('d/m/Y H:i'),
                         ]),
                     ]),
                 'groups' => $groups,
@@ -335,6 +335,7 @@ class TournamentController extends Controller
             'looking_for_partner' => ['boolean'],
             'pay_amount' => ['nullable', 'integer', 'min:0', 'max:'.(int) $category->price],
             'pay_method' => ['nullable', 'required_with:pay_amount', Rule::enum(PaymentMethod::class)],
+            'pay_user' => ['nullable', 'integer'],
             'notes' => ['nullable', 'string', 'max:255'],
         ], ['pay_amount.max' => 'El pago no puede superar el valor de la inscripción.']);
         $pay = (int) ($data['pay_amount'] ?? 0);
@@ -348,7 +349,7 @@ class TournamentController extends Controller
         $reg = DB::transaction(function () use ($service, $payments, $category, $player1, $player2, $data, $pay, $request) {
             $reg = $service->register($category, $player1, $player2, (bool) ($data['looking_for_partner'] ?? false), $request->user(), staff: true, notes: $data['notes'] ?? null);
             if ($pay > 0) {
-                $payments->register($reg, $pay, $data['pay_method'], $request->user());
+                $payments->registerForRegistration($reg, $pay, $data['pay_method'], $request->user(), $data['pay_user'] ?? null);
             }
 
             return $reg;
@@ -439,10 +440,11 @@ class TournamentController extends Controller
 
     public function payRegistration(Request $request, TournamentRegistration $registration, PaymentService $payments)
     {
-        $data = $request->validate(['amount' => ['required', 'integer', 'min:1'], 'method' => ['required', Rule::enum(PaymentMethod::class)]]);
-        $payments->register($registration, $data['amount'], $data['method'], $request->user());
+        $data = $request->validate(['amount' => ['required', 'integer', 'min:1'], 'method' => ['required', Rule::enum(PaymentMethod::class)],
+            'user_id' => ['nullable', 'integer']]);
+        $done = $payments->registerForRegistration($registration, $data['amount'], $data['method'], $request->user(), $data['user_id'] ?? null);
 
-        return back()->with('success', 'Pago de inscripción registrado.');
+        return back()->with('success', count($done) > 1 ? 'Pago registrado: la mitad a cada jugador.' : 'Pago de inscripción registrado.');
     }
 
     /** Anota un consumo (producto del club) a un jugador de la pareja. */
