@@ -212,4 +212,18 @@ class ReservationTest extends TestCase
         $this->actingAs($this->player())->delete("/c/{$this->club->slug}/admin/reservas/{$r->id}")->assertForbidden();
         $this->assertNotNull(Reservation::withoutGlobalScopes()->find($r->id));
     }
+
+    public function test_reservation_without_rate_can_get_a_price_later(): void
+    {
+        \App\Models\Rate::withoutGlobalScopes()->delete();
+        $r = $this->reserve(); // sin tarifas
+        $this->assertSame(0, (int) $r->total);
+
+        $this->actingAs($this->owner)->post("/c/{$this->club->slug}/admin/reservas/{$r->id}/valor", ['price' => 24000])
+            ->assertSessionHas('success');
+        $r->refresh();
+        $this->assertSame(24000, (int) $r->total);
+        $this->assertSame(24000, $r->balance());
+        $this->assertSame('pending', $r->status->value);
+    }
 }

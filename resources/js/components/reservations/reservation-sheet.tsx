@@ -172,7 +172,15 @@ export function ReservationSheet({
                         </SheetHeader>
 
                         <div className="grid gap-5 p-6">
-                            <MoneySummary r={r} />
+                            {!cancelled && r.list_price === 0 ? (
+                                <NoPrice
+                                    canSet={can.discount}
+                                    busy={busy === 'price'}
+                                    onSave={(price) => act('price', route('admin.reservations.price', r.id), { price })}
+                                />
+                            ) : (
+                                <MoneySummary r={r} />
+                            )}
 
                             {!cancelled && r.slots && r.slots.length > 0 && <PlayersPanel r={r} methods={methods} />}
 
@@ -322,6 +330,34 @@ export function ReservationSheet({
                 )}
             </SheetContent>
         </Sheet>
+    );
+}
+
+/** Reserva hecha en un horario sin tarifa: no está «pagada», le falta el valor. */
+function NoPrice({ canSet, busy, onSave }: { canSet: boolean; busy: boolean; onSave: (price: number) => void }) {
+    const [price, setPrice] = useState<number | ''>('');
+    return (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm dark:border-amber-500/40 dark:bg-amber-500/10">
+            <div className="font-semibold text-amber-900 dark:text-amber-200">Sin valor</div>
+            <p className="mt-0.5 text-xs text-amber-800 dark:text-amber-300">
+                Este horario no tiene tarifa, así que la reserva quedó en $0.{' '}
+                {canSet ? 'Escribe el valor de la cancha para poder cobrarla.' : 'Pide a un encargado que fije el valor.'}
+            </p>
+            {canSet && (
+                <form
+                    className="mt-3 flex gap-2"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        if (price !== '' && price > 0) onSave(price);
+                    }}
+                >
+                    <MoneyInput value={price} onChange={setPrice} placeholder="Valor de la cancha" className="flex-1" />
+                    <Button type="submit" disabled={busy || price === '' || price <= 0}>
+                        Guardar
+                    </Button>
+                </form>
+            )}
+        </div>
     );
 }
 

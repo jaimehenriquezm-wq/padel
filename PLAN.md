@@ -191,3 +191,4 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Rebajas en inscripciones (monto y motivo) en la planilla de Pagos, con filtro «Con rebaja» y columnas en el Excel.
 - [x] Reservas: anotar al encargado como invitado desde el buscador (no se guarda como jugador).
 - [x] Eliminar jugador desde su ficha (reservas y pagos quedan a su nombre como invitado; no si es personal, jugó torneos o tiene sanciones).
+- [x] Reserva sin tarifa: «Sin valor» en vez de «Pagada», valor editable en la reserva y campo directo al crearla.

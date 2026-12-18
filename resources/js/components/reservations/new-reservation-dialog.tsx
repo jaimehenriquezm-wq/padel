@@ -357,12 +357,17 @@ export function NewReservationDialog({
                             <p className="-mt-2 flex items-start gap-1.5 rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
                                 <AlertTriangle className="mt-px size-3.5 shrink-0" />
                                 <span>
-                                    Este horario no tiene tarifa configurada: la reserva quedará sin costo.
+                                    Este horario no tiene tarifa: la reserva quedará en $0.
                                     {canPrice
-                                        ? ' Ingresa un precio manual si corresponde.'
+                                        ? ' Escribe aquí el valor de la cancha (o crea las tarifas en Canchas y tarifas).'
                                         : ' Pide a un encargado que fije el precio o revisa las tarifas.'}
                                 </span>
                             </p>
+                        )}
+                        {quote && quote.rate === null && canPrice && (
+                            <Field label="Valor de la cancha" error={form.errors.price} className="-mt-2">
+                                <MoneyInput value={d.price} onChange={(v) => form.setData('price', v)} placeholder="Ej.: 24.000" />
+                            </Field>
                         )}
 
                         <button

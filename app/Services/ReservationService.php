@@ -293,6 +293,29 @@ class ReservationService
      * Elimina una reserva hecha por error o de prueba (no queda en la agenda ni en los reportes).
      * Si tiene pagos recibidos, hay que reembolsarlos antes para que la caja cuadre.
      */
+    /** Cambia el valor de lista (p. ej. una reserva hecha sin tarifa). Mantiene los descuentos. */
+    public function setPrice(Reservation $reservation, int $price, ?User $actor = null): Reservation
+    {
+        if ($reservation->isCancelled()) {
+            throw new BusinessRuleException('La reserva está cancelada.');
+        }
+        $discount = min((int) $reservation->discount, $price);
+        $total = $price - $discount;
+        if ($total < (int) $reservation->paid) {
+            throw new BusinessRuleException('Ya se pagaron $'.number_format((int) $reservation->paid, 0, ',', '.').': el valor no puede ser menor.');
+        }
+        $before = (int) $reservation->list_price;
+        $reservation->update([
+            'list_price' => $price, 'discount' => $discount, 'total' => $total,
+            'status' => $reservation->status === ReservationStatus::Confirmed && $total > (int) $reservation->paid && $before === 0
+                ? ReservationStatus::Pending : $reservation->status,
+        ]);
+        AuditLog::record('reservation.price', $reservation, 'Valor de la reserva: $'.number_format($before, 0, ',', '.').' → $'.number_format($price, 0, ',', '.'),
+            ['by' => $actor?->id]);
+
+        return $reservation;
+    }
+
     public function delete(Reservation $reservation, ?User $actor = null): void
     {
         $paid = (int) $reservation->payments()->withoutGlobalScopes()->where('status', 'paid')->sum('amount');

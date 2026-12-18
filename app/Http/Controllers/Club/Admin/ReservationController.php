@@ -229,6 +229,15 @@ class ReservationController extends Controller
         return back()->with('success', 'Reserva eliminada.');
     }
 
+    /** Fija el valor de la reserva (p. ej. si se hizo en un horario sin tarifa). */
+    public function price(Request $request, Reservation $reservation)
+    {
+        $data = $request->validate(['price' => ['required', 'integer', 'min:0', 'max:10000000']]);
+        $this->service->setPrice($reservation, $data['price'], $request->user());
+
+        return back()->with('success', 'Valor de la reserva actualizado.');
+    }
+
     public function status(Request $request, Reservation $reservation)
     {
         $data = $request->validate(['status' => ['required', Rule::in(['played', 'no_show', 'confirmed'])]]);
