@@ -37,7 +37,17 @@ import { MethodPicker } from './method-picker';
 import { PlayersPanel } from './players-panel';
 
 /** Detalle de la reserva tal como lo entrega `admin.reservations.show`. */
-type Extra = { id: number; concept: string; quantity: number; unit_price: number; total: number; paid: number; balance: number };
+type Extra = {
+    id: number;
+    concept: string;
+    quantity: number;
+    unit_price: number;
+    total: number;
+    paid: number;
+    balance: number;
+    participant_id: number | null;
+    player: string | null;
+};
 type CatalogProduct = { id: number; name: string; price: number; stock: number | null };
 type SheetReservation = Reservation & {
     can?: { manage: boolean; cancel: boolean; discount: boolean; collect: boolean; refund?: boolean };
@@ -198,8 +208,8 @@ export function ReservationSheet({
                                 <Extras
                                     r={r}
                                     busy={busy}
-                                    onAdd={(product_id, quantity) =>
-                                        act('extra', route('admin.reservations.extras.store', r.id), { product_id, quantity })
+                                    onAdd={(product_id, quantity, participant_id) =>
+                                        act('extra', route('admin.reservations.extras.store', r.id), { product_id, quantity, participant_id })
                                     }
                                     onRemove={(sale) => {
                                         setBusy('extra-' + sale);
@@ -418,12 +428,14 @@ function Extras({
 }: {
     r: SheetReservation;
     busy: string | null;
-    onAdd: (productId: number, quantity: number) => void;
+    onAdd: (productId: number, quantity: number, participantId: number | null) => void;
     onRemove: (saleId: number) => void;
 }) {
     const products = r.products ?? [];
     const [productId, setProductId] = useState('');
     const [qty, setQty] = useState(1);
+    const players = (r.slots ?? []).map((s) => s.player).filter((p): p is NonNullable<typeof p> => !!p);
+    const [who, setWho] = useState('');
     const extras = r.extras ?? [];
     if (!products.length && !extras.length) return null;
     return (
@@ -438,6 +450,7 @@ function Extras({
                             <div className="min-w-0">
                                 <div className="font-medium">
                                     {e.quantity} × {e.concept}
+                                    {e.player && <span className="text-muted-foreground font-normal"> · {e.player}</span>}
                                 </div>
                                 <div className={cn('text-xs', e.balance > 0 ? 'text-amber-600' : 'text-emerald-600')}>
                                     {e.balance > 0 ? 'Por cobrar' : 'Pagado'}
@@ -465,16 +478,26 @@ function Extras({
             )}
             {products.length > 0 && (
                 <form
-                    className="flex gap-2"
+                    className="flex flex-wrap gap-2"
                     onSubmit={(e) => {
                         e.preventDefault();
                         if (productId) {
-                            onAdd(Number(productId), qty);
+                            onAdd(Number(productId), qty, who ? Number(who) : null);
                             setProductId('');
                             setQty(1);
                         }
                     }}
                 >
+                    {players.length > 0 && (
+                        <NativeSelect value={who} onChange={(e) => setWho(e.target.value)} className="w-full" aria-label="¿A quién?">
+                            <option value="">A la reserva (sin jugador)</option>
+                            {players.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                    A {p.name}
+                                </option>
+                            ))}
+                        </NativeSelect>
+                    )}
                     <NativeSelect value={productId} onChange={(e) => setProductId(e.target.value)} className="min-w-0 flex-1">
                         <option value="">Agregar producto…</option>
                         {products.map((p) => (

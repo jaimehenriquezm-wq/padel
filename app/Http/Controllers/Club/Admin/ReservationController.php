@@ -130,7 +130,14 @@ class ReservationController extends Controller
     {
         $reservation->load(['court', 'user', 'coach', 'participants.user', 'creator', 'payments.receiver', 'payments.participant.user']);
         $extras = Sale::withoutGlobalScopes()->where('reservation_id', $reservation->id)->whereNull('voided_at')
-            ->with('payments.receiver')->orderBy('id')->get();
+            ->with(['payments.receiver', 'participant'])->orderBy('id')->get();
+        $slots = Present::slots($reservation);
+        if ($slots) {
+            foreach ($slots as &$slot) {
+                $slot['extras_due'] = $slot['player'] ? (int) $extras->where('reservation_participant_id', $slot['player']['id'])->sum(fn (Sale $s) => $s->balance()) : 0;
+            }
+            unset($slot);
+        }
         $user = request()->user();
 
         return response()->json(Present::reservation($reservation) + [
@@ -138,6 +145,7 @@ class ReservationController extends Controller
                 ->concat($extras->flatMap(fn (Sale $s) => $s->payments->map(fn ($p) => Present::payment($p) + ['player' => $s->concept])))
                 ->sortBy('id')->values(),
             'extras' => $extras->map(fn (Sale $s) => ['id' => $s->id, 'concept' => $s->concept, 'quantity' => $s->quantity,
+                'participant_id' => $s->reservation_participant_id, 'player' => $s->participant?->displayName(),
                 'unit_price' => $s->unit_price, 'total' => $s->total, 'paid' => (int) $s->paid, 'balance' => $s->balance()])->values(),
             'extras_due' => $extras->sum(fn (Sale $s) => $s->balance()),
             // Catálogo para agregar consumos.
@@ -145,7 +153,7 @@ class ReservationController extends Controller
                 ? Product::where('active', true)->orderBy('name')->get(['id', 'name', 'price', 'track_stock', 'stock'])
                     ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'price' => (int) $p->price, 'stock' => $p->track_stock ? (int) $p->stock : null])
                 : [],
-            'slots' => Present::slots($reservation),
+            'slots' => $slots,
             'can' => [
                 'manage' => request()->user()->hasPermission(Permission::ReservationsManage),
                 'cancel' => request()->user()->hasPermission(Permission::ReservationsCancel),
@@ -251,10 +259,11 @@ class ReservationController extends Controller
     /** Agrega un consumo (producto del club) a la reserva; queda por cobrar. */
     public function addExtra(Request $request, Reservation $reservation, ReservationExtrasService $extras)
     {
-        $data = $request->validate(['product_id' => ['required', 'integer'], 'quantity' => ['required', 'integer', 'min:1', 'max:99']]);
-        $sale = $extras->add($reservation, $data['product_id'], $data['quantity'], $request->user());
+        $data = $request->validate(['product_id' => ['required', 'integer'], 'quantity' => ['required', 'integer', 'min:1', 'max:99'],
+            'participant_id' => ['nullable', 'integer']]);
+        $sale = $extras->add($reservation, $data['product_id'], $data['quantity'], $request->user(), $data['participant_id'] ?? null);
 
-        return back()->with('success', "Agregado: {$sale->quantity} × {$sale->concept}.");
+        return back()->with('success', "Agregado: {$sale->quantity} × {$sale->concept}".($sale->customer_name ? " a {$sale->customer_name}" : '').'.');
     }
 
     public function removeExtra(Request $request, Reservation $reservation, Sale $sale, ReservationExtrasService $extras)
@@ -269,6 +278,15 @@ class ReservationController extends Controller
     {
         $data = $request->validate(['method' => ['required', Rule::enum(PaymentMethod::class)]]);
         $total = $extras->payAll($reservation, $data['method'], $request->user());
+
+        return back()->with('success', 'Cobrado '.Money::clp($total).'.');
+    }
+
+    /** Cobra a un jugador su parte de la cancha y sus consumos. */
+    public function payPlayer(Request $request, Reservation $reservation, int $slot, ReservationExtrasService $extras)
+    {
+        $data = $request->validate(['method' => ['required', Rule::enum(PaymentMethod::class)]]);
+        $total = $extras->payPlayer($reservation, $slot, $data['method'], $request->user());
 
         return back()->with('success', 'Cobrado '.Money::clp($total).'.');
     }

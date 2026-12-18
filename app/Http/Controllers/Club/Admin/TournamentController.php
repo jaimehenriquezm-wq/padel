@@ -6,6 +6,7 @@ use App\Enums\CategoryFormat;
 use App\Enums\CategoryGender;
 use App\Enums\MatchStage;
 use App\Enums\PaymentMethod;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Enums\TournamentStatus;
 use App\Enums\TournamentType;
@@ -15,6 +16,8 @@ use App\Models\AuditLog;
 use App\Models\Court;
 use App\Models\Draw;
 use App\Models\Payment;
+use App\Models\Product;
+use App\Models\Sale;
 use App\Models\Tournament;
 use App\Models\TournamentCategory;
 use App\Models\TournamentMatch;
@@ -25,6 +28,7 @@ use App\Notifications\TournamentMatchesNotification;
 use App\Services\ClubSetupService;
 use App\Services\PaymentService;
 use App\Services\RankingService;
+use App\Services\ReservationExtrasService;
 use App\Services\Tournament\AvailabilityService;
 use App\Services\Tournament\DrawService;
 use App\Services\Tournament\MatchResultService;
@@ -64,7 +68,7 @@ class TournamentController extends Controller
 
     public function show(Tournament $tournament, StandingsService $standings, DrawService $draws)
     {
-        $tournament->load(['categories.registrations.player1', 'categories.registrations.player2', 'categories.registrations.payments', 'categories.groups.registrations']);
+        $tournament->load(['categories.registrations.player1', 'categories.registrations.player2', 'categories.registrations.payments', 'categories.registrations.extras', 'categories.groups.registrations']);
         $matches = TournamentMatch::with(['court', 'group', 'team1.player1', 'team1.player2', 'team2.player1', 'team2.player2', 't1p1', 't1p2', 't2p1', 't2p2'])
             ->whereIn('tournament_category_id', $tournament->categories->pluck('id'))
             ->orderBy('stage')->orderBy('round')->orderBy('position')->get();
@@ -112,6 +116,11 @@ class TournamentController extends Controller
             'statuses' => $tournament->status === TournamentStatus::Finished
                 ? TournamentStatus::options()
                 : array_diff_key(TournamentStatus::options(), [TournamentStatus::Finished->value => true]),
+            // Catálogo para anotar consumos (bebidas, grips…) a los jugadores.
+            'products' => request()->user()->hasPermission(Permission::PaymentsCollect)
+                ? Product::where('active', true)->orderBy('name')->get()
+                    ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'price' => (int) $p->price, 'stock' => $p->track_stock ? (int) $p->stock : null])->values()
+                : [],
             'methods' => collect(PaymentMethod::cases())->reject(fn ($m) => $m === PaymentMethod::Flow)->map(fn ($m) => ['value' => $m->value, 'label' => $m->getLabel()])->values(),
             'public_url' => route('club.tournaments.show', $tournament),
             'tv_url' => route('club.tournaments.tv', $tournament),
@@ -408,6 +417,39 @@ class TournamentController extends Controller
         $payments->register($registration, $data['amount'], $data['method'], $request->user());
 
         return back()->with('success', 'Pago de inscripción registrado.');
+    }
+
+    /** Anota un consumo (producto del club) a un jugador de la pareja. */
+    public function addRegistrationExtra(Request $request, TournamentRegistration $registration, ReservationExtrasService $extras)
+    {
+        $data = $request->validate(['product_id' => ['required', 'integer'], 'quantity' => ['required', 'integer', 'min:1', 'max:99'],
+            'player' => ['required', 'integer', Rule::in([1, 2])]]);
+        $sale = $extras->addToRegistration($registration, $data['product_id'], $data['quantity'], (int) $data['player'], $request->user());
+
+        return back()->with('success', "Anotado: {$sale->quantity} × {$sale->concept} a {$sale->customer_name}.");
+    }
+
+    public function removeRegistrationExtra(Request $request, TournamentRegistration $registration, Sale $sale, ReservationExtrasService $extras)
+    {
+        $extras->removeFromRegistration($registration, $sale, $request->user());
+
+        return back()->with('success', 'Consumo quitado.');
+    }
+
+    /** Cobra los consumos pendientes de la pareja (o de uno de sus jugadores). */
+    public function payRegistrationExtras(Request $request, TournamentRegistration $registration, ReservationExtrasService $extras)
+    {
+        $data = $request->validate(['method' => ['required', Rule::enum(PaymentMethod::class)], 'user_id' => ['nullable', 'integer']]);
+        $total = $extras->payRegistrationExtras($registration, $data['method'], $request->user(), $data['user_id'] ?? null);
+
+        return back()->with('success', 'Consumos cobrados: '.Money::clp($total).'.');
+    }
+
+    public function voidRegistrationExtraPayment(Request $request, TournamentRegistration $registration, Sale $sale, ReservationExtrasService $extras)
+    {
+        $extras->voidRegistrationExtraPayment($registration, $sale, $request->user());
+
+        return back()->with('success', 'Pago del consumo anulado: vuelve a quedar por cobrar.');
     }
 
     /** Rebaja en la inscripción (monto y motivo). 0 = sin rebaja. Queda en la auditoría. */

@@ -294,6 +294,18 @@ export interface Registration {
     discount_reason?: string | null;
     /** Valor menos la rebaja. */
     amount_due?: number;
+    /** Consumos anotados a la pareja (bebidas, grips…). */
+    extras?: {
+        id: number;
+        concept: string;
+        quantity: number;
+        total: number;
+        paid: number;
+        balance: number;
+        user_id: number | null;
+        player: string | null;
+    }[];
+    extras_due?: number;
     paid: number;
     balance: number;
     notes: string | null;
@@ -426,4 +438,6 @@ export type PlayerSlot = {
     /** Cubierto por un pago a la reserva completa. */
     covered: number;
     balance: number;
+    /** Consumos por cobrar de este jugador. */
+    extras_due?: number;
 };

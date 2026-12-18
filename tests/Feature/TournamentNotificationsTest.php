@@ -8,6 +8,8 @@ use App\Models\AuditLog;
 use App\Models\Court;
 use App\Models\CourtBlock;
 use App\Models\Payment;
+use App\Models\Product;
+use App\Models\Sale;
 use App\Models\Tournament;
 use App\Models\TournamentCategory;
 use App\Models\TournamentMatch;
@@ -274,5 +276,33 @@ class TournamentNotificationsTest extends TestCase
         // Quitar la rebaja vuelve a dejar saldo
         $this->actingAs($this->owner)->post($this->url("/inscripciones/{$reg->id}/rebaja"), ['discount' => 0]);
         $this->assertSame(5000, $reg->fresh()->balance());
+    }
+
+    public function test_extras_are_noted_to_a_tournament_player_and_charged(): void
+    {
+        $cat = $this->category();
+        [$reg] = $this->pairs($cat, 1);
+        $rb = Product::create(['club_id' => $this->club->id, 'name' => 'Red Bull', 'price' => 2500, 'track_stock' => true, 'stock' => 5]);
+        $grip = Product::create(['club_id' => $this->club->id, 'name' => 'Grip', 'price' => 4000, 'track_stock' => false]);
+
+        $this->actingAs($this->owner)->post($this->url("/inscripciones/{$reg->id}/consumos"), ['product_id' => $rb->id, 'quantity' => 2, 'player' => 1])
+            ->assertSessionHas('success');
+        $this->actingAs($this->owner)->post($this->url("/inscripciones/{$reg->id}/consumos"), ['product_id' => $grip->id, 'quantity' => 1, 'player' => 2]);
+        $this->assertSame(3, $rb->fresh()->stock);
+
+        $regs = $this->actingAs($this->owner)->get($this->url("/torneos/{$this->tournament->slug}"))
+            ->viewData('page')['props']['categories'][0]['registrations'];
+        $this->assertSame(9000, $regs[0]['extras_due']);
+        $this->assertSame($reg->player1->name, $regs[0]['extras'][0]['player']);
+
+        // Cobrar sólo los del jugador 2
+        $this->actingAs($this->owner)->post($this->url("/inscripciones/{$reg->id}/consumos/cobrar"), ['method' => 'cash', 'user_id' => $reg->player2_id])
+            ->assertSessionHas('success', fn ($m) => str_contains($m, '4.000'));
+        $gripSale = Sale::withoutGlobalScopes()->where('concept', 'Grip')->first();
+        $this->assertSame(0, $gripSale->fresh()->balance());
+
+        // Anular ese pago: vuelve a quedar por cobrar
+        $this->actingAs($this->owner)->post($this->url("/inscripciones/{$reg->id}/consumos/{$gripSale->id}/anular-pago"))->assertSessionHas('success');
+        $this->assertSame(4000, $gripSale->fresh()->balance());
     }
 }

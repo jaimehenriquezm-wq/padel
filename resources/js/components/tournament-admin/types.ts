@@ -46,8 +46,12 @@ export interface CategoryData extends Category {
 
 export type Options = Record<string, string>;
 
+/** Producto del club para anotar consumos. stock null = no lleva stock. */
+export type CatalogProduct = { id: number; name: string; price: number; stock: number | null };
+
 export interface ShowProps {
     tournament: Tournament;
+    products?: CatalogProduct[];
     categories: CategoryData[];
     /** Canchas del club y canchas temporales de otros clubes («Cancha 1 · Club Norte»). */
     courts: { id: number; name: string; venue?: string | null }[];

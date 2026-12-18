@@ -193,4 +193,5 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Eliminar jugador desde su ficha (reservas y pagos quedan a su nombre como invitado; no si es personal, jugó torneos o tiene sanciones).
 - [x] Reserva sin tarifa: «Sin valor» en vez de «Pagada», valor editable en la reserva y campo directo al crearla.
 - [x] Reservas: consumos (productos del club), «Cobrar todo» y «Anular» pago.
-- [ ] Consumos por jugador en la reserva y anotar consumos a jugadores en torneos (audio de Gustavo 18/12 10:09).
+- [x] Consumos por jugador en la reserva («Cobrar todo» a cada uno) y consumos anotados a jugadores en torneos (Pagos del torneo).
+- [x] Tarifas típicas: crear AM, PM y fin de semana de una vez.

@@ -406,6 +406,7 @@ const BAND_COLORS = ['bg-sky-500', 'bg-primary', 'bg-violet-500', 'bg-amber-500'
 
 function RatesTab({ rates, courts, hours }: { rates: RateRow[]; courts: Court[]; hours: HourRow[] }) {
     const [editing, setEditing] = useState<RateRow | 'new' | null>(null);
+    const [presets, setPresets] = useState(false);
     const activeRates = rates.filter((r) => r.active);
     const durations = Array.from(new Set(activeRates.map((r) => r.duration_minutes))).sort((a, b) => a - b);
     const [duration, setDuration] = useState<number>(durations.includes(90) ? 90 : (durations[0] ?? 90));
@@ -502,9 +503,14 @@ function RatesTab({ rates, courts, hours }: { rates: RateRow[]; courts: Court[];
             <div className="bg-card mt-6 overflow-hidden rounded-2xl border">
                 <div className="flex items-center justify-between border-b px-5 py-4">
                     <h2 className="font-bold">Tarifas</h2>
-                    <Button size="sm" onClick={() => setEditing('new')}>
-                        <Plus /> Nueva tarifa
-                    </Button>
+                    <div className="flex flex-wrap justify-end gap-2">
+                        <Button size="sm" variant="outline" onClick={() => setPresets(true)}>
+                            Tarifas típicas
+                        </Button>
+                        <Button size="sm" onClick={() => setEditing('new')}>
+                            <Plus /> Nueva tarifa
+                        </Button>
+                    </div>
                 </div>
                 {rates.length === 0 ? (
                     <EmptyState
@@ -616,6 +622,7 @@ function RatesTab({ rates, courts, hours }: { rates: RateRow[]; courts: Court[];
                 )}
             </div>
             {editing && <RateDialog rate={editing === 'new' ? null : editing} courts={courts} onClose={() => setEditing(null)} />}
+            <RatePresetsDialog open={presets} onClose={() => setPresets(false)} />
         </>
     );
 }
@@ -988,5 +995,77 @@ function SpecialDaysTab({ days }: { days: SpecialDay[] }) {
                 </DialogContent>
             </Dialog>
         </div>
+    );
+}
+
+/** Crea de una vez las tres tarifas típicas: AM y PM de lunes a viernes, y fin de semana. */
+function RatePresetsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+    const form = useForm({
+        opens: '08:00',
+        split: '18:00',
+        closes: '23:00',
+        duration_minutes: 90,
+        am_price: '' as number | '',
+        pm_price: '' as number | '',
+        weekend_price: '' as number | '',
+    });
+    const { data, setData, errors, processing } = form;
+    return (
+        <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+            <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>Tarifas típicas</DialogTitle>
+                    <DialogDescription>
+                        Crea de una vez tres tarifas: AM y PM de lunes a viernes, y fin de semana. Si cobras lo mismo siempre, pon el mismo precio en
+                        las tres. Después puedes editarlas una por una.
+                    </DialogDescription>
+                </DialogHeader>
+                <form
+                    className="grid gap-4"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        form.post(route('admin.rates.presets'), { preserveScroll: true, onSuccess: () => onClose() });
+                    }}
+                >
+                    <div className="grid grid-cols-3 gap-3">
+                        <Field label="Abre" error={errors.opens}>
+                            <Input type="time" value={data.opens} onChange={(e) => setData('opens', e.target.value)} />
+                        </Field>
+                        <Field label="Cambio a PM" error={errors.split}>
+                            <Input type="time" value={data.split} onChange={(e) => setData('split', e.target.value)} />
+                        </Field>
+                        <Field label="Cierra" error={errors.closes}>
+                            <Input type="time" value={data.closes} onChange={(e) => setData('closes', e.target.value)} />
+                        </Field>
+                    </div>
+                    <Field label="Duración de la reserva" error={errors.duration_minutes}>
+                        <NativeSelect value={data.duration_minutes} onChange={(e) => setData('duration_minutes', Number(e.target.value))}>
+                            <option value={60}>60 minutos</option>
+                            <option value={90}>90 minutos</option>
+                            <option value={120}>120 minutos</option>
+                        </NativeSelect>
+                    </Field>
+                    <div className="grid grid-cols-3 gap-3">
+                        <Field label="Precio AM" error={errors.am_price}>
+                            <MoneyInput value={data.am_price} onChange={(v) => setData('am_price', v)} />
+                        </Field>
+                        <Field label="Precio PM" error={errors.pm_price}>
+                            <MoneyInput value={data.pm_price} onChange={(v) => setData('pm_price', v)} />
+                        </Field>
+                        <Field label="Fin de semana" error={errors.weekend_price}>
+                            <MoneyInput value={data.weekend_price} onChange={(v) => setData('weekend_price', v)} />
+                        </Field>
+                    </div>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={onClose}>
+                            Volver
+                        </Button>
+                        <Button type="submit" disabled={processing}>
+                            Crear las tres tarifas
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
     );
 }

@@ -1,4 +1,5 @@
-import { Field, MoneyInput } from '@/components/padel/field';
+import { Field, MoneyInput, NativeSelect } from '@/components/padel/field';
+import { MethodPicker } from '@/components/reservations/method-picker';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -7,11 +8,11 @@ import { useCan } from '@/layouts/admin-layout';
 import { clp } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Option, Registration, Tournament, UserBrief } from '@/types';
-import { useForm } from '@inertiajs/react';
-import { Banknote, Download, MessageCircle, Percent, Search } from 'lucide-react';
+import { router, useForm } from '@inertiajs/react';
+import { Banknote, Download, Loader2, MessageCircle, Percent, Search, ShoppingBag, Trash2, Undo2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { PayDialog } from './registrations-panel';
-import { ACTIVE_REG, type CategoryData } from './types';
+import { ACTIVE_REG, type CatalogProduct, type CategoryData } from './types';
 
 type Filter = 'owed' | 'paid' | 'discount' | 'all';
 
@@ -34,14 +35,18 @@ export function PaymentsDialog({
     tournament,
     categories,
     methods,
+    products = [],
 }: {
     open: boolean;
     onOpenChange: (v: boolean) => void;
     tournament: Tournament;
     categories: CategoryData[];
     methods: Option[];
+    products?: CatalogProduct[];
 }) {
     const can = useCan();
+    const [adding, setAdding] = useState<Registration | null>(null);
+    const [payingExtras, setPayingExtras] = useState<Registration | null>(null);
     const [filter, setFilter] = useState<Filter>('owed');
     const [q, setQ] = useState('');
     const [paying, setPaying] = useState<Registration | null>(null);
@@ -56,12 +61,18 @@ export function PaymentsDialog({
     const discounts = rows.reduce((s, r) => s + (r.reg.discount ?? 0), 0);
     const paid = rows.reduce((s, r) => s + r.reg.paid, 0);
     const owed = rows.reduce((s, r) => s + Math.max(r.reg.balance, 0), 0);
-    const owedCount = rows.filter((r) => r.reg.balance > 0).length;
+    const owedCount = rows.filter((r) => r.reg.balance > 0 || (r.reg.extras_due ?? 0) > 0).length;
+    const extrasDue = rows.reduce((s, r) => s + (r.reg.extras_due ?? 0), 0);
 
     const needle = q.trim().toLowerCase();
     const visible = rows.filter(
         ({ reg, category }) =>
-            (filter === 'all' || (filter === 'owed' ? reg.balance > 0 : filter === 'discount' ? (reg.discount ?? 0) > 0 : reg.balance <= 0)) &&
+            (filter === 'all' ||
+                (filter === 'owed'
+                    ? reg.balance > 0 || (reg.extras_due ?? 0) > 0
+                    : filter === 'discount'
+                      ? (reg.discount ?? 0) > 0
+                      : reg.balance <= 0 && !(reg.extras_due ?? 0))) &&
             (!needle || `${reg.full_name} ${category}`.toLowerCase().includes(needle)),
     );
 
@@ -92,6 +103,8 @@ export function PaymentsDialog({
                 'Pagado',
                 'Saldo',
                 'Estado',
+                'Consumos',
+                'Consumos por cobrar',
             ]
                 .map(esc)
                 .join(';'),
@@ -109,6 +122,8 @@ export function PaymentsDialog({
                     reg.paid,
                     Math.max(reg.balance, 0),
                     reg.balance > 0 ? (reg.paid > 0 ? 'Abonado' : 'Por pagar') : 'Pagado',
+                    (reg.extras ?? []).map((e) => `${e.quantity} × ${e.concept} (${e.player ?? ''}) ${e.total}`).join(' | '),
+                    reg.extras_due ?? 0,
                 ]
                     .map(esc)
                     .join(';'),
@@ -137,9 +152,9 @@ export function PaymentsDialog({
                         <Stat label={discounts > 0 ? `Total · rebajas ${clp(discounts)}` : 'Total inscripciones'} value={clp(total - discounts)} />
                         <Stat label="Pagado" value={clp(paid)} tone="good" />
                         <Stat
-                            label={`Por cobrar · ${owedCount} ${owedCount === 1 ? 'pareja' : 'parejas'}`}
-                            value={clp(owed)}
-                            tone={owed > 0 ? 'bad' : undefined}
+                            label={`Por cobrar · ${owedCount} ${owedCount === 1 ? 'pareja' : 'parejas'}${extrasDue > 0 ? ` · consumos ${clp(extrasDue)}` : ''}`}
+                            value={clp(owed + extrasDue)}
+                            tone={owed + extrasDue > 0 ? 'bad' : undefined}
                         />
                     </div>
 
@@ -216,6 +231,9 @@ export function PaymentsDialog({
                                                 {reg.discount_reason ? ` · ${reg.discount_reason}` : ''}
                                             </div>
                                         )}
+                                        {(reg.extras_due ?? 0) > 0 && (
+                                            <div className="text-xs font-semibold text-amber-600">+ consumos {clp(reg.extras_due ?? 0)}</div>
+                                        )}
                                     </div>
                                     <div className="flex items-center gap-1.5">
                                         {reg.balance > 0 &&
@@ -234,12 +252,23 @@ export function PaymentsDialog({
                                                 <Percent /> <span className="hidden sm:inline">Rebaja</span>
                                             </Button>
                                         )}
+                                        {can('payments.collect') && products.length > 0 && (
+                                            <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => setAdding(reg)}>
+                                                <ShoppingBag /> <span className="hidden sm:inline">Consumo</span>
+                                            </Button>
+                                        )}
                                         {reg.balance > 0 && can('payments.collect') && (
                                             <Button size="sm" variant="outline" className="h-8 px-2.5" onClick={() => setPaying(reg)}>
                                                 <Banknote /> Cobrar
                                             </Button>
                                         )}
+                                        {(reg.extras_due ?? 0) > 0 && can('payments.collect') && (
+                                            <Button size="sm" variant="outline" className="h-8 px-2.5" onClick={() => setPayingExtras(reg)}>
+                                                <Banknote /> Cobrar consumos
+                                            </Button>
+                                        )}
                                     </div>
+                                    {(reg.extras ?? []).length > 0 && <ExtrasList reg={reg} canRefund={can('payments.refund')} />}
                                 </div>
                             );
                         })}
@@ -247,11 +276,231 @@ export function PaymentsDialog({
                 </DialogContent>
             </Dialog>
             <PayDialog reg={paying} onClose={() => setPaying(null)} methods={methods} />
+            <Dialog open={!!adding} onOpenChange={(v) => !v && setAdding(null)}>
+                <DialogContent className="sm:max-w-sm">
+                    {adding && <AddExtraForm key={adding.id} reg={adding} products={products} onClose={() => setAdding(null)} />}
+                </DialogContent>
+            </Dialog>
+            <Dialog open={!!payingExtras} onOpenChange={(v) => !v && setPayingExtras(null)}>
+                <DialogContent className="sm:max-w-sm">
+                    {payingExtras && (
+                        <PayExtrasForm
+                            key={payingExtras.id}
+                            reg={categories.flatMap((c) => c.registrations).find((r) => r.id === payingExtras.id) ?? payingExtras}
+                            methods={methods}
+                            onClose={() => setPayingExtras(null)}
+                        />
+                    )}
+                </DialogContent>
+            </Dialog>
             <Dialog open={!!discounting} onOpenChange={(v) => !v && setDiscounting(null)}>
                 <DialogContent className="sm:max-w-sm">
                     {discounting && <DiscountForm key={discounting.id} reg={discounting} onClose={() => setDiscounting(null)} />}
                 </DialogContent>
             </Dialog>
+        </>
+    );
+}
+
+/** Consumos anotados a la pareja, con quitar (si no se ha pagado) o anular su pago. */
+function ExtrasList({ reg, canRefund }: { reg: Registration; canRefund: boolean }) {
+    const [busy, setBusy] = useState<number | null>(null);
+    const run = (id: number, method: 'post' | 'delete', url: string) =>
+        router.visit(url, { method, preserveScroll: true, preserveState: true, onStart: () => setBusy(id), onFinish: () => setBusy(null) });
+    return (
+        <ul className="bg-muted/30 w-full divide-y rounded-xl border text-xs">
+            {(reg.extras ?? []).map((e) => (
+                <li key={e.id} className="flex items-center gap-2 px-3 py-1.5">
+                    <span className="min-w-0 flex-1 truncate">
+                        <span className="font-medium">
+                            {e.quantity} × {e.concept}
+                        </span>
+                        {e.player && <span className="text-muted-foreground"> · {e.player}</span>}
+                    </span>
+                    <span className={cn('font-semibold', e.balance > 0 ? 'text-amber-600' : 'text-emerald-600')}>
+                        {e.balance > 0 ? 'Por cobrar' : 'Pagado'}
+                    </span>
+                    <span className="tabular w-16 text-right font-semibold">{clp(e.total)}</span>
+                    {e.paid === 0 ? (
+                        <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="size-6"
+                            title="Quitar consumo"
+                            disabled={busy === e.id}
+                            onClick={() => run(e.id, 'delete', route('admin.registrations.extras.destroy', { registration: reg.id, sale: e.id }))}
+                        >
+                            <Trash2 className="size-3.5" />
+                        </Button>
+                    ) : canRefund ? (
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="h-6 px-1.5 text-[11px]"
+                            title="Anular el pago de este consumo"
+                            disabled={busy === e.id}
+                            onClick={() => run(e.id, 'post', route('admin.registrations.extras.void', { registration: reg.id, sale: e.id }))}
+                        >
+                            <Undo2 className="size-3" /> Anular pago
+                        </Button>
+                    ) : (
+                        <span className="w-6" />
+                    )}
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+/** Anotar un consumo a uno de los jugadores de la pareja. */
+function AddExtraForm({ reg, products, onClose }: { reg: Registration; products: CatalogProduct[]; onClose: () => void }) {
+    const form = useForm({ product_id: '', quantity: 1, player: 1 });
+    const { data, setData, processing } = form;
+    const product = products.find((p) => String(p.id) === data.product_id);
+    const players = [reg.player1, reg.player2].filter(Boolean) as UserBrief[];
+    return (
+        <>
+            <DialogHeader>
+                <DialogTitle className="font-display text-xl">Anotar consumo</DialogTitle>
+                <DialogDescription>{reg.full_name || reg.name}</DialogDescription>
+            </DialogHeader>
+            <form
+                className="grid gap-4"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    form.post(route('admin.registrations.extras.store', { registration: reg.id }), {
+                        preserveScroll: true,
+                        preserveState: true,
+                        onSuccess: (page) => {
+                            if (!(page.props.flash as { error?: string | null })?.error) onClose();
+                        },
+                    });
+                }}
+            >
+                <Field label="¿A quién?">
+                    <div className="flex gap-2">
+                        {players.map((p, i) => (
+                            <Button
+                                key={p.id}
+                                type="button"
+                                variant={data.player === i + 1 ? 'default' : 'outline'}
+                                className="flex-1"
+                                onClick={() => setData('player', i + 1)}
+                            >
+                                {p.name}
+                            </Button>
+                        ))}
+                    </div>
+                </Field>
+                <Field label="Producto">
+                    <NativeSelect value={data.product_id} onChange={(e) => setData('product_id', e.target.value)} autoFocus>
+                        <option value="">Elige…</option>
+                        {products.map((p) => (
+                            <option key={p.id} value={p.id} disabled={p.stock !== null && p.stock <= 0}>
+                                {p.name} · {clp(p.price)}
+                                {p.stock !== null && p.stock <= 0 ? ' (agotado)' : ''}
+                            </option>
+                        ))}
+                    </NativeSelect>
+                </Field>
+                <Field label="Cantidad">
+                    <Input
+                        type="number"
+                        min={1}
+                        max={99}
+                        value={data.quantity}
+                        onChange={(e) => setData('quantity', Math.max(1, Number(e.target.value) || 1))}
+                    />
+                </Field>
+                <DialogFooter className="gap-2">
+                    <Button type="button" variant="outline" onClick={onClose}>
+                        Volver
+                    </Button>
+                    <Button type="submit" disabled={processing || !data.product_id}>
+                        Anotar {product ? clp(product.price * data.quantity) : ''}
+                    </Button>
+                </DialogFooter>
+            </form>
+        </>
+    );
+}
+
+/** Cobrar los consumos pendientes de la pareja (de uno o de ambos). */
+function PayExtrasForm({ reg, methods, onClose }: { reg: Registration; methods: Option[]; onClose: () => void }) {
+    const [method, setMethod] = useState(methods[0]?.value ?? 'cash');
+    const [who, setWho] = useState<number | null>(null);
+    const [busy, setBusy] = useState(false);
+    const pending = (reg.extras ?? []).filter((e) => e.balance > 0);
+    const players = [reg.player1, reg.player2].filter(Boolean) as UserBrief[];
+    const total = pending.filter((e) => !who || e.user_id === who).reduce((s, e) => s + e.balance, 0);
+    return (
+        <>
+            <DialogHeader>
+                <DialogTitle className="font-display text-xl">Cobrar consumos</DialogTitle>
+                <DialogDescription>{reg.full_name || reg.name}</DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4">
+                {players.length > 1 && (
+                    <div className="bg-muted inline-flex rounded-full p-1 text-sm">
+                        {[{ id: null as number | null, name: 'Ambos' }, ...players].map((p) => (
+                            <button
+                                key={p.id ?? 0}
+                                type="button"
+                                onClick={() => setWho(p.id)}
+                                className={cn(
+                                    'flex-1 rounded-full px-3 py-1 font-semibold',
+                                    who === p.id ? 'bg-background shadow-sm' : 'text-muted-foreground',
+                                )}
+                            >
+                                {p.name.split(' ')[0]}
+                            </button>
+                        ))}
+                    </div>
+                )}
+                <ul className="divide-y rounded-xl border text-sm">
+                    {pending
+                        .filter((e) => !who || e.user_id === who)
+                        .map((e) => (
+                            <li key={e.id} className="flex justify-between gap-2 px-3 py-1.5">
+                                <span>
+                                    {e.quantity} × {e.concept}
+                                    {e.player && <span className="text-muted-foreground"> · {e.player.split(' ')[0]}</span>}
+                                </span>
+                                <span className="tabular font-semibold">{clp(e.balance)}</span>
+                            </li>
+                        ))}
+                </ul>
+                <MethodPicker methods={methods} value={method} onChange={setMethod} />
+                <DialogFooter className="gap-2">
+                    <Button type="button" variant="outline" onClick={onClose}>
+                        Volver
+                    </Button>
+                    <Button
+                        type="button"
+                        disabled={busy || total === 0}
+                        onClick={() =>
+                            router.post(
+                                route('admin.registrations.extras.pay', { registration: reg.id }),
+                                { method, user_id: who },
+                                {
+                                    preserveScroll: true,
+                                    preserveState: true,
+                                    onStart: () => setBusy(true),
+                                    onFinish: () => setBusy(false),
+                                    onSuccess: (page) => {
+                                        if (!(page.props.flash as { error?: string | null })?.error) onClose();
+                                    },
+                                },
+                            )
+                        }
+                    >
+                        {busy && <Loader2 className="animate-spin" />}
+                        Cobrar {clp(total)}
+                    </Button>
+                </DialogFooter>
+            </div>
         </>
     );
 }

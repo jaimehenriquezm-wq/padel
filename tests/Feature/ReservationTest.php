@@ -257,4 +257,36 @@ class ReservationTest extends TestCase
         $sale = Sale::withoutGlobalScopes()->where('reservation_id', $r->id)->first();
         $this->actingAs($this->owner)->delete("$base/consumos/{$sale->id}")->assertSessionHas('error');
     }
+
+    public function test_extras_per_player_are_charged_with_their_share(): void
+    {
+        $r = $this->reserve(['starts_at' => '2026-12-15 10:00']); // $18.000, 4 jugadores de $4.500
+        $drink = Product::create(['club_id' => $this->club->id, 'name' => 'Red Bull', 'price' => 2500, 'track_stock' => false]);
+        $base = "/c/{$this->club->slug}/admin/reservas/{$r->id}";
+        $slot1 = $this->actingAs($this->owner)->getJson($base)->json('slots.0');
+
+        $this->actingAs($this->owner)->post("$base/consumos", ['product_id' => $drink->id, 'quantity' => 1, 'participant_id' => $slot1['player']['id']])
+            ->assertSessionHas('success');
+        $show = $this->actingAs($this->owner)->getJson($base)->json();
+        $this->assertSame(2500, $show['slots'][0]['extras_due']);
+        $this->assertSame(0, $show['slots'][1]['extras_due']);
+
+        $this->actingAs($this->owner)->post("$base/jugadores/1/cobrar-todo", ['method' => 'cash'])
+            ->assertSessionHas('success', fn ($m) => str_contains($m, '7.000'));
+        $show = $this->actingAs($this->owner)->getJson($base)->json();
+        $this->assertSame(0, $show['slots'][0]['balance']);
+        $this->assertSame(0, $show['extras_due']);
+        $this->assertSame(13500, $r->fresh()->balance());
+    }
+
+    public function test_rate_presets_create_am_pm_and_weekend(): void
+    {
+        Rate::withoutGlobalScopes()->delete();
+        $this->actingAs($this->owner)->post("/c/{$this->club->slug}/admin/tarifas/tipicas", [
+            'opens' => '08:00', 'split' => '18:00', 'closes' => '23:00', 'duration_minutes' => 90,
+            'am_price' => 20000, 'pm_price' => 28000, 'weekend_price' => 26000,
+        ])->assertSessionHas('success');
+        $this->assertSame(['Fin de semana', 'Horario AM', 'Horario PM'], Rate::withoutGlobalScopes()->orderBy('name')->pluck('name')->all());
+        $this->assertSame(28000, $this->reserve(['starts_at' => '2026-12-15 19:00'])->total); // martes PM
+    }
 }

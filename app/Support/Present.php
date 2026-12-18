@@ -178,7 +178,11 @@ class Present
             'notes' => $r->notes, 'created_at' => $r->created_at->format('d/m/Y'),
             'unavailability' => $r->unavailability ?? [],
             'unavailability_text' => app(AvailabilityService::class)->describe($r->unavailability),
-        ];
+        ] + ($r->relationLoaded('extras') ? [
+            'extras' => $r->extras->map(fn (Sale $s) => ['id' => $s->id, 'concept' => $s->concept, 'quantity' => $s->quantity, 'total' => $s->total,
+                'paid' => (int) $s->paid, 'balance' => $s->balance(), 'user_id' => $s->user_id, 'player' => $s->customer_name])->values(),
+            'extras_due' => (int) $r->extras->sum(fn (Sale $s) => $s->balance()),
+        ] : []);
     }
 
     public static function match(TournamentMatch $m, bool $withRound = true): array

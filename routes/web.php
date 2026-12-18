@@ -85,6 +85,7 @@ $clubRoutes = function () {
         Route::delete('reservas/{reservation}', [Admin\ReservationController::class, 'destroy'])->name('reservations.destroy')->middleware($can('reservations.cancel'));
         Route::post('reservas/{reservation}/consumos', [Admin\ReservationController::class, 'addExtra'])->name('reservations.extras.store')->middleware($can('payments.collect'));
         Route::delete('reservas/{reservation}/consumos/{sale}', [Admin\ReservationController::class, 'removeExtra'])->name('reservations.extras.destroy')->middleware($can('payments.collect'));
+        Route::post('reservas/{reservation}/jugadores/{slot}/cobrar-todo', [Admin\ReservationController::class, 'payPlayer'])->whereNumber('slot')->name('reservations.players.pay-all')->middleware($can('payments.collect'));
         Route::post('reservas/{reservation}/cobrar-todo', [Admin\ReservationController::class, 'payAll'])->name('reservations.pay-all')->middleware($can('payments.collect'));
         Route::post('reservas/{reservation}/pagos/{payment}/anular', [Admin\ReservationController::class, 'voidPayment'])->name('reservations.payments.void')->middleware($can('payments.refund'));
         Route::post('reservas/{reservation}/valor', [Admin\ReservationController::class, 'price'])->name('reservations.price')->middleware($can('reservations.discount'));
@@ -154,6 +155,10 @@ $clubRoutes = function () {
         });
         Route::get('torneos/{tournament}', [Admin\TournamentController::class, 'show'])->name('tournaments.show')->middleware($can('tournaments.view'));
         Route::post('inscripciones/{registration}/pagos', [Admin\TournamentController::class, 'payRegistration'])->name('registrations.pay')->middleware($can('payments.collect'));
+        Route::post('inscripciones/{registration}/consumos', [Admin\TournamentController::class, 'addRegistrationExtra'])->name('registrations.extras.store')->middleware($can('payments.collect'));
+        Route::delete('inscripciones/{registration}/consumos/{sale}', [Admin\TournamentController::class, 'removeRegistrationExtra'])->name('registrations.extras.destroy')->middleware($can('payments.collect'));
+        Route::post('inscripciones/{registration}/consumos/cobrar', [Admin\TournamentController::class, 'payRegistrationExtras'])->name('registrations.extras.pay')->middleware($can('payments.collect'));
+        Route::post('inscripciones/{registration}/consumos/{sale}/anular-pago', [Admin\TournamentController::class, 'voidRegistrationExtraPayment'])->name('registrations.extras.void')->middleware($can('payments.refund'));
         Route::post('inscripciones/{registration}/rebaja', [Admin\TournamentController::class, 'discountRegistration'])->name('registrations.discount')->middleware($can('reservations.discount'));
         Route::post('inscripciones/{registration}/pagos/{payment}/reembolso', [Admin\TournamentController::class, 'refundRegistration'])->name('registrations.refund')->middleware($can('payments.refund'));
         Route::middleware($can('tournaments.manage'))->group(function () {
@@ -222,6 +227,7 @@ $clubRoutes = function () {
             Route::post('canchas', [Admin\CourtController::class, 'store'])->name('courts.store');
             Route::put('canchas/{court}', [Admin\CourtController::class, 'update'])->name('courts.update');
             Route::post('tarifas', [Admin\CourtController::class, 'storeRate'])->name('rates.store');
+            Route::post('tarifas/tipicas', [Admin\CourtController::class, 'storeRatePresets'])->name('rates.presets');
             Route::put('tarifas/{rate}', [Admin\CourtController::class, 'updateRate'])->name('rates.update');
             Route::delete('tarifas/{rate}', [Admin\CourtController::class, 'destroyRate'])->name('rates.destroy');
             Route::put('horario', [Admin\ScheduleController::class, 'updateHours'])->name('hours.update');

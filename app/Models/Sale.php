@@ -53,6 +53,11 @@ class Sale extends Model
         return $this->belongsTo(User::class, 'sold_by');
     }
 
+    public function participant(): BelongsTo
+    {
+        return $this->belongsTo(ReservationParticipant::class, 'reservation_participant_id');
+    }
+
     public function payments(): MorphMany
     {
         return $this->morphMany(Payment::class, 'payable');

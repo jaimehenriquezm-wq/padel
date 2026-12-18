@@ -6,6 +6,7 @@ use App\Enums\RegistrationStatus;
 use App\Models\Concerns\BelongsToClub;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /** Inscripción: una pareja (o un jugador en americanos individuales). */
@@ -35,6 +36,12 @@ class TournamentRegistration extends Model
     public function player2(): BelongsTo
     {
         return $this->belongsTo(User::class, 'player2_id');
+    }
+
+    /** Consumos vigentes anotados a la pareja (bebidas, grips…). */
+    public function extras(): HasMany
+    {
+        return $this->hasMany(Sale::class, 'tournament_registration_id')->withoutGlobalScopes()->whereNull('voided_at')->orderBy('id');
     }
 
     public function payments(): MorphMany

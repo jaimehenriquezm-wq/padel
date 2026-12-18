@@ -83,6 +83,9 @@ export function PlayersPanel({ r, methods }: { r: Reservation; methods: Option[]
                                         methods={methods}
                                         busy={busy}
                                         onPay={(data) => run('post', route('admin.reservations.pay', r.id), { ...data, slot: s.slot })}
+                                        onPayAll={(method) =>
+                                            run('post', route('admin.reservations.players.pay-all', { reservation: r.id, slot: s.slot }), { method })
+                                        }
                                     />
                                 )}
                             </div>
@@ -139,6 +142,7 @@ function SlotRow({
                 <div className="text-muted-foreground flex flex-wrap gap-x-2 text-[11px]">
                     {s.slot === 1 && <span>Titular</span>}
                     {p.guest && <span>Invitado</span>}
+                    {(s.extras_due ?? 0) > 0 && <span className="font-semibold text-amber-600">+ consumos {clp(s.extras_due ?? 0)}</span>}
                     {s.discount > 0 && (
                         <span className="text-emerald-600 dark:text-emerald-400">
                             −{clp(s.discount)}
@@ -162,7 +166,7 @@ function SlotRow({
                 )}
             </div>
             <div className="flex shrink-0 gap-0.5">
-                {can.collect && s.balance > 0 && (
+                {can.collect && (s.balance > 0 || (s.extras_due ?? 0) > 0) && (
                     <IconAction icon={Wallet} label="Cobrar su parte" active={active === 'pay'} onClick={() => onToggle('pay')} />
                 )}
                 {can.discount && (
@@ -338,9 +342,40 @@ function DiscountForm({ s, busy, onSave }: { s: PlayerSlot; busy: boolean; onSav
     );
 }
 
-function SlotPayForm({ s, methods, busy, onPay }: { s: PlayerSlot; methods: Option[]; busy: boolean; onPay: (d: Record<string, unknown>) => void }) {
+function SlotPayForm({
+    s,
+    methods,
+    busy,
+    onPay,
+    onPayAll,
+}: {
+    s: PlayerSlot;
+    methods: Option[];
+    busy: boolean;
+    onPay: (d: Record<string, unknown>) => void;
+    onPayAll: (method: string) => void;
+}) {
     const [amount, setAmount] = useState<number | ''>(s.balance);
     const [method, setMethod] = useState(methods[0]?.value ?? 'cash');
+    const extras = s.extras_due ?? 0;
+    if (extras > 0) {
+        const total = Math.max(s.balance, 0) + extras;
+        return (
+            <div className="grid gap-3">
+                <div className="flex items-end justify-between text-sm">
+                    <span className="text-muted-foreground">
+                        Cancha {clp(Math.max(s.balance, 0))} · consumos {clp(extras)}
+                    </span>
+                    <span className="tabular font-display text-xl font-bold">{clp(total)}</span>
+                </div>
+                <MethodPicker methods={methods} value={method} onChange={setMethod} />
+                <Button type="button" disabled={busy} onClick={() => onPayAll(method)}>
+                    {busy && <Loader2 className="animate-spin" />}
+                    Cobrar todo {clp(total)} a {s.player?.name.split(' ')[0]}
+                </Button>
+            </div>
+        );
+    }
     return (
         <div className="grid gap-3">
             <MoneyInput value={amount} onChange={setAmount} />

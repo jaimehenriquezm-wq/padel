@@ -50,7 +50,7 @@ import { useMemo, useState } from 'react';
 type SubTab = 'inscritos' | 'cuadro' | 'partidos';
 
 export default function TournamentShow(props: ShowProps) {
-    const { tournament: t, categories, courts, formats, genders, types, statuses, methods, public_url, tv_url } = props;
+    const { tournament: t, categories, courts, formats, genders, types, statuses, methods, public_url, tv_url, products = [] } = props;
     const [editing, setEditing] = useState(false);
     const [scheduling, setScheduling] = useState(false);
     const [venueCourts, setVenueCourts] = useState(false);
@@ -349,7 +349,7 @@ export default function TournamentShow(props: ShowProps) {
                     onManageCourts={() => setVenueCourts(true)}
                 />
             )}
-            <PaymentsDialog open={payments} onOpenChange={setPayments} tournament={t} categories={categories} methods={methods} />
+            <PaymentsDialog open={payments} onOpenChange={setPayments} tournament={t} categories={categories} methods={methods} products={products} />
             <ShareDialog open={sharing} onOpenChange={setSharing} tournament={t} url={public_url} />
             <VenueCourtsDialog open={venueCourts} onOpenChange={setVenueCourts} tournament={t} courts={props.venue_courts ?? []} />
             <ResultDialog match={selMatch} category={selCategory} courts={courts} onClose={() => setSelected(null)} />

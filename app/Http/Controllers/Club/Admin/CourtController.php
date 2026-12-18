@@ -64,6 +64,26 @@ class CourtController extends Controller
         return back()->with('success', 'Tarifa creada.');
     }
 
+    /** Crea de una vez las tres tarifas típicas: AM y PM de lunes a viernes, y fin de semana. */
+    public function storeRatePresets(Request $request)
+    {
+        $d = $request->validate([
+            'opens' => ['required', 'date_format:H:i'],
+            'split' => ['required', 'date_format:H:i', 'after:opens'],
+            'closes' => ['required', 'date_format:H:i', 'after:split'],
+            'duration_minutes' => ['required', 'integer', Rule::in([60, 90, 120])],
+            'am_price' => ['required', 'integer', 'min:0'],
+            'pm_price' => ['required', 'integer', 'min:0'],
+            'weekend_price' => ['required', 'integer', 'min:0'],
+        ], ['split.after' => 'El cambio a PM debe ser después de la apertura.', 'closes.after' => 'El cierre debe ser después del cambio a PM.']);
+        $base = ['club_id' => app(CurrentClub::class)->id(), 'duration_minutes' => $d['duration_minutes'], 'active' => true];
+        Rate::create($base + ['name' => 'Horario AM', 'weekdays' => [1, 2, 3, 4, 5], 'starts_at' => $d['opens'], 'ends_at' => $d['split'], 'price' => $d['am_price']]);
+        Rate::create($base + ['name' => 'Horario PM', 'weekdays' => [1, 2, 3, 4, 5], 'starts_at' => $d['split'], 'ends_at' => $d['closes'], 'price' => $d['pm_price']]);
+        Rate::create($base + ['name' => 'Fin de semana', 'weekdays' => [6, 7], 'starts_at' => $d['opens'], 'ends_at' => $d['closes'], 'price' => $d['weekend_price']]);
+
+        return back()->with('success', 'Tarifas creadas: AM, PM y fin de semana.');
+    }
+
     public function updateRate(Request $request, Rate $rate)
     {
         $rate->update($this->validatedRate($request));
