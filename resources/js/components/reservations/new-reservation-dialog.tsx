@@ -455,6 +455,13 @@ export function NewReservationDialog({
                     </div>
 
                     <DialogFooter className="bg-background/95 sticky bottom-0 gap-2 border-t px-6 py-4 backdrop-blur">
+                        {(mode === 'player' ? !player : !d.guest_name.trim()) && (
+                            <p className="w-full text-center text-xs font-medium text-amber-700 sm:order-first sm:mr-auto sm:w-auto sm:text-left dark:text-amber-300">
+                                {mode === 'player'
+                                    ? 'Falta el titular: búscalo arriba y elígelo de la lista, o anótalo como invitado.'
+                                    : 'Falta el nombre del invitado (titular).'}
+                            </p>
+                        )}
                         <Button type="button" variant="outline" onClick={onClose}>
                             Volver
                         </Button>
