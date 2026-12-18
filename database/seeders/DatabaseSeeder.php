@@ -70,7 +70,7 @@ class DatabaseSeeder extends Seeder
             'billing_cycle' => 'monthly',
             'paid_until' => today()->addDays(20),
             'online_booking_enabled' => true,
-            'regulations' => "1. Llega 10 minutos antes de tu turno.\n2. Usa calzado de pádel o de suela lisa.\n3. Las cancelaciones sin cargo se hacen con 24 horas de anticipación.\n4. Respeta a rivales, compañeros y personal del club: las conductas antideportivas se sancionan.\n\n(Reglamento de ejemplo: falta confirmarlo con el club.)",
+            'regulations' => "1. Llega 10 minutos antes de tu turno.\n2. Usa calzado de pádel o de suela lisa.\n3. Las cancelaciones sin cargo se hacen con 24 horas de anticipación.\n4. Respeta a rivales, compañeros y personal del club: las conductas antideportivas se sancionan.",
         ], ['name' => 'Dueño Padelíssimo', 'email' => 'dueno@padelissimo.cl', 'password' => config('padelea.seed_password')]);
 
         // Horario publicado: lunes a domingo de 7:30 a 21:30
