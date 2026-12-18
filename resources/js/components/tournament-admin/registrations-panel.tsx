@@ -445,7 +445,7 @@ function RegisterDialog({
     );
 }
 
-function PayDialog({ reg, onClose, methods }: { reg: Registration | null; onClose: () => void; methods: Option[] }) {
+export function PayDialog({ reg, onClose, methods }: { reg: Registration | null; onClose: () => void; methods: Option[] }) {
     return (
         <Dialog open={!!reg} onOpenChange={(v) => !v && onClose()}>
             <DialogContent className="sm:max-w-sm">{reg && <PayForm key={reg.id} reg={reg} onClose={onClose} methods={methods} />}</DialogContent>

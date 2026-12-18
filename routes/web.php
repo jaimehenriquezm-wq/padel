@@ -82,6 +82,7 @@ $clubRoutes = function () {
         Route::get('reservas/{reservation}', [Admin\ReservationController::class, 'show'])->name('reservations.show')->middleware($can('reservations.view'));
         Route::post('reservas/{reservation}/mover', [Admin\ReservationController::class, 'move'])->name('reservations.move')->middleware($can('reservations.manage'));
         Route::post('reservas/{reservation}/cancelar', [Admin\ReservationController::class, 'cancel'])->name('reservations.cancel')->middleware($can('reservations.cancel'));
+        Route::delete('reservas/{reservation}', [Admin\ReservationController::class, 'destroy'])->name('reservations.destroy')->middleware($can('reservations.cancel'));
         Route::post('reservas/{reservation}/estado', [Admin\ReservationController::class, 'status'])->name('reservations.status')->middleware($can('reservations.manage'));
         Route::post('reservas/{reservation}/pagos', [Admin\ReservationController::class, 'pay'])->name('reservations.pay')->middleware($can('payments.collect'));
         Route::put('reservas/{reservation}/jugadores/{slot}', [Admin\ReservationController::class, 'setPlayer'])->whereNumber('slot')->name('reservations.players.set')->middleware($can('reservations.manage'));

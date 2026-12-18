@@ -181,3 +181,7 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Duplicar torneo: copia en borrador con datos y categorías, sin inscripciones.
 - [x] Inscribir desde el panel a un jugador nuevo con nombre, correo, teléfono, categoría y género.
 - [x] Correos a los jugadores: inscripción (con pareja, forma de pago y enlace), cuadro sorteado (rivales), horarios programados, cambio de horario y próximo rival en la llave; todos con enlace al torneo.
+- [x] «Pagos» del torneo: planilla de todas las categorías con por cobrar / pagados / todos, cobro, recordatorio por WhatsApp y descarga CSV.
+- [x] «Compartir inscripción»: enlace del torneo para publicar con el flyer (copiar, WhatsApp, ver como jugador).
+- [x] Reserva solo por WhatsApp: con «Reservas en línea» apagado, el sitio no muestra horarios ni ocupación y «Reservar cancha» abre el WhatsApp del club.
+- [x] «Eliminar reserva» en la ficha de la reserva (con confirmación; si tiene pagos, pide reembolsarlos antes).

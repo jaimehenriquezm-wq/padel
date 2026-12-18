@@ -7,7 +7,9 @@ use App\Enums\ReservationStatus;
 use App\Enums\SanctionReason;
 use App\Enums\SanctionType;
 use App\Exceptions\BusinessRuleException;
+use App\Models\AuditLog;
 use App\Models\CourtBlock;
+use App\Models\Payment;
 use App\Models\Reservation;
 use App\Services\CashRegisterService;
 use App\Services\ClubSetupService;
@@ -180,5 +182,34 @@ class ReservationTest extends TestCase
         app(CurrentClub::class)->set($this->club);
         $this->assertSame(1, Reservation::count());
         app(CurrentClub::class)->set(null);
+    }
+
+    public function test_owner_can_delete_reservation_without_payments(): void
+    {
+        $r = $this->reserve();
+
+        $this->actingAs($this->owner)->delete("/c/{$this->club->slug}/admin/reservas/{$r->id}")->assertSessionHas('success');
+
+        $this->assertNull(Reservation::withoutGlobalScopes()->find($r->id));
+        $this->assertTrue(AuditLog::withoutGlobalScopes()->where('action', 'reservation.deleted')->exists());
+    }
+
+    public function test_reservation_with_payments_must_be_refunded_before_deleting(): void
+    {
+        $r = $this->reserve();
+        Payment::create(['club_id' => $this->club->id, 'payable_type' => $r->getMorphClass(), 'payable_id' => $r->id,
+            'amount' => 5000, 'method' => 'cash', 'paid_at' => now()]);
+
+        $this->actingAs($this->owner)->delete("/c/{$this->club->slug}/admin/reservas/{$r->id}")
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'Reembolsa'));
+        $this->assertNotNull(Reservation::withoutGlobalScopes()->find($r->id));
+    }
+
+    public function test_player_cannot_delete_reservations(): void
+    {
+        $r = $this->reserve();
+
+        $this->actingAs($this->player())->delete("/c/{$this->club->slug}/admin/reservas/{$r->id}")->assertForbidden();
+        $this->assertNotNull(Reservation::withoutGlobalScopes()->find($r->id));
     }
 }

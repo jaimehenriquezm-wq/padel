@@ -23,9 +23,10 @@ import {
     Receipt,
     Repeat,
     StickyNote,
+    Trash2,
     TriangleAlert,
-    UserX,
     Users,
+    UserX,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { getJson, sendAction } from './http';
@@ -291,6 +292,25 @@ export function ReservationSheet({
                                         })
                                     }
                                 />
+                            )}
+                            {can.cancel && (
+                                <ConfirmAction
+                                    variant="ghost"
+                                    className="text-destructive hover:bg-destructive/10 hover:text-destructive justify-start"
+                                    title={`¿Eliminar la reserva de ${r.holder}?`}
+                                    description={
+                                        r.paid > 0
+                                            ? `Esta reserva tiene pagos por ${clp(r.paid)}: reembolsa esos pagos antes de eliminarla, para que la caja cuadre.`
+                                            : `${r.court} · ${dateLabel(r.date)} · ${r.start}. Se borra de la agenda y de los reportes, sin aviso al jugador. Úsalo para reservas hechas por error o de prueba; si el jugador no viene, mejor «Cancelar reserva». No se puede deshacer.`
+                                    }
+                                    href={route('admin.reservations.destroy', r.id)}
+                                    method="delete"
+                                    destructive
+                                    confirmLabel="Sí, eliminar"
+                                    onSuccess={onClose}
+                                >
+                                    <Trash2 /> Eliminar reserva
+                                </ConfirmAction>
                             )}
                             {cancelled && r.cancel_reason && (
                                 <p className="bg-muted text-muted-foreground rounded-xl px-3 py-2 text-sm">

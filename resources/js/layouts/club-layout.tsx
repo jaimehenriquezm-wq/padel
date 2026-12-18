@@ -96,6 +96,17 @@ export default function ClubLayout({
                                     </Link>
                                 </Button>
                             )}
+                            {!club.online_booking && club.booking_by_whatsapp && club.whatsapp_url && (
+                                <Button
+                                    asChild
+                                    size="sm"
+                                    className="bg-club hover:bg-club/90 hidden rounded-full font-semibold text-white sm:inline-flex"
+                                >
+                                    <a href={club.whatsapp_url} target="_blank" rel="noreferrer">
+                                        <CalendarCheck /> Reservar cancha
+                                    </a>
+                                </Button>
+                            )}
                             {auth.user ? (
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>

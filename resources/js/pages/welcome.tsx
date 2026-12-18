@@ -27,7 +27,7 @@ const features: { icon: LucideIcon; title: string; text: string; tone: string }[
     {
         icon: CalendarCheck,
         title: 'Reservas en línea',
-        text: 'Tus jugadores reservan desde el celular a cualquier hora; tú ves la grilla de todas las canchas en una sola pantalla.',
+        text: 'Tus jugadores reservan desde el celular a cualquier hora, o, si prefieres no mostrar tu ocupación, el botón de reserva abre tu WhatsApp. Tú ves la grilla de todas las canchas en una sola pantalla.',
         tone: 'bg-sky-500/15 text-sky-300',
     },
     {
@@ -341,7 +341,7 @@ function FoundingClub({ club }: { club: ClubCard }) {
                 </div>
                 <div className="font-display mt-0.5 truncate text-lg font-bold text-white">{club.name}</div>
                 <div className="text-sm text-white/60">
-                    Fue el primer club en usar Padelea{club.city ? `, en ${club.city}` : ''}. Reserva tu cancha aquí.
+                    Fue el primer club en usar Padelea{club.city ? `, en ${club.city}` : ''}. Conoce el club y sus torneos.
                 </div>
             </div>
             <ChevronRight className="group-hover:text-ball size-5 shrink-0 text-white/50 transition-transform group-hover:translate-x-1" />

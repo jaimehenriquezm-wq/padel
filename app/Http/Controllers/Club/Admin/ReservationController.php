@@ -221,6 +221,14 @@ class ReservationController extends Controller
             : 'Reserva cancelada sin cargo.');
     }
 
+    /** Elimina una reserva (error o prueba). Distinto de cancelar: no queda registro en la agenda. */
+    public function destroy(Request $request, Reservation $reservation)
+    {
+        $this->service->delete($reservation, $request->user());
+
+        return back()->with('success', 'Reserva eliminada.');
+    }
+
     public function status(Request $request, Reservation $reservation)
     {
         $data = $request->validate(['status' => ['required', Rule::in(['played', 'no_show', 'confirmed'])]]);

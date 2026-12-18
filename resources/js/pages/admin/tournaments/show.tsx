@@ -4,9 +4,11 @@ import { EnumBadge, LiveBadge } from '@/components/padel/enum-badge';
 import { MatchCard } from '@/components/padel/match-card';
 import { CategoryFormDialog } from '@/components/tournament-admin/category-form-dialog';
 import { DrawPanel } from '@/components/tournament-admin/draw-panel';
+import { PaymentsDialog } from '@/components/tournament-admin/payments-dialog';
 import { RegistrationsPanel } from '@/components/tournament-admin/registrations-panel';
 import { ResultDialog } from '@/components/tournament-admin/result-dialog';
 import { ScheduleDialog } from '@/components/tournament-admin/schedule-dialog';
+import { ShareDialog } from '@/components/tournament-admin/share-dialog';
 import { TournamentFormDialog } from '@/components/tournament-admin/tournament-form-dialog';
 import { ACTIVE_REG, type CategoryData, type ShowProps } from '@/components/tournament-admin/types';
 import { UnscheduledPanel } from '@/components/tournament-admin/unscheduled-panel';
@@ -35,6 +37,7 @@ import {
     Plus,
     RefreshCw,
     Settings2,
+    Share2,
     Swords,
     Trash2,
     Trophy,
@@ -51,6 +54,8 @@ export default function TournamentShow(props: ShowProps) {
     const [editing, setEditing] = useState(false);
     const [scheduling, setScheduling] = useState(false);
     const [venueCourts, setVenueCourts] = useState(false);
+    const [payments, setPayments] = useState(false);
+    const [sharing, setSharing] = useState(false);
     const [addingCat, setAddingCat] = useState(false);
     const [editingCat, setEditingCat] = useState<CategoryData | null>(null);
     const [selected, setSelected] = useState<number | null>(null);
@@ -119,6 +124,12 @@ export default function TournamentShow(props: ShowProps) {
                             </HeroButton>
                             <HeroButton asLink href={tv_url} icon={Tv}>
                                 Pantalla TV
+                            </HeroButton>
+                            <HeroButton icon={Share2} onClick={() => setSharing(true)}>
+                                Compartir inscripción
+                            </HeroButton>
+                            <HeroButton icon={Wallet} onClick={() => setPayments(true)}>
+                                Pagos
                             </HeroButton>
                             <HeroButton icon={Pencil} onClick={() => setEditing(true)}>
                                 Editar
@@ -221,7 +232,14 @@ export default function TournamentShow(props: ShowProps) {
                         </div>
                         <HeroStat icon={Layers} label="Categorías" value={num(categories.length)} />
                         <HeroStat icon={Users} label="Inscritos" value={num(activeRegs.length)} />
-                        <HeroStat icon={Wallet} label="Recaudado" value={clp(collected)} hint={owed > 0 ? `${clp(owed)} por cobrar` : undefined} />
+                        <button type="button" onClick={() => setPayments(true)} className="text-left" title="Ver pagos de inscripciones">
+                            <HeroStat
+                                icon={Wallet}
+                                label="Recaudado"
+                                value={clp(collected)}
+                                hint={owed > 0 ? `${clp(owed)} por cobrar · ver pagos` : undefined}
+                            />
+                        </button>
                     </div>
                 </div>
 
@@ -331,6 +349,8 @@ export default function TournamentShow(props: ShowProps) {
                     onManageCourts={() => setVenueCourts(true)}
                 />
             )}
+            <PaymentsDialog open={payments} onOpenChange={setPayments} tournament={t} categories={categories} methods={methods} />
+            <ShareDialog open={sharing} onOpenChange={setSharing} tournament={t} url={public_url} />
             <VenueCourtsDialog open={venueCourts} onOpenChange={setVenueCourts} tournament={t} courts={props.venue_courts ?? []} />
             <ResultDialog match={selMatch} category={selCategory} courts={courts} onClose={() => setSelected(null)} />
         </AdminLayout>

@@ -62,6 +62,8 @@ export interface ClubInfo {
     commune: string | null;
     maps_url: string | null;
     online_booking: boolean;
+    /** Arrienda canchas, pero la reserva se hace por WhatsApp. */
+    booking_by_whatsapp?: boolean;
     /** Modalidad: «full» (todo Padelea) o «tournaments» (solo campeonatos). */
     edition: 'full' | 'tournaments';
     /** Club Padelea que organiza los campeonatos de este club externo. */

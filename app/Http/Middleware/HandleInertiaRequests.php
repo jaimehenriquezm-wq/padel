@@ -60,6 +60,8 @@ class HandleInertiaRequests extends Middleware
                 'commune' => $club->commune,
                 'maps_url' => $club->maps_url,
                 'online_booking' => $club->bookingOpen(),
+                // Club que arrienda canchas pero recibe las reservas por WhatsApp (no muestra su ocupación en línea).
+                'booking_by_whatsapp' => $club->edition->hasBookings() && ! $club->online_booking_enabled && (bool) $club->whatsapp,
                 'edition' => $club->edition->value,
                 'organizer' => $club->organizer ? ['name' => $club->organizer->name, 'slug' => $club->organizer->slug] : null,
                 'can_partner' => $request->user() && app(PartnerClubService::class)->canOrganize($club, $request->user()),

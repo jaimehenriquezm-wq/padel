@@ -289,6 +289,24 @@ class ReservationService
         return ['list_price' => $listPrice, 'discount' => $discount, 'total' => $total, 'coach_amount' => $coachAmount];
     }
 
+    /**
+     * Elimina una reserva hecha por error o de prueba (no queda en la agenda ni en los reportes).
+     * Si tiene pagos recibidos, hay que reembolsarlos antes para que la caja cuadre.
+     */
+    public function delete(Reservation $reservation, ?User $actor = null): void
+    {
+        $paid = (int) $reservation->payments()->withoutGlobalScopes()->where('status', 'paid')->sum('amount');
+        if ($paid > 0) {
+            throw new BusinessRuleException('Esta reserva tiene pagos por $'.number_format($paid, 0, ',', '.').'. Reembolsa esos pagos antes de eliminarla, para que la caja cuadre.');
+        }
+        $label = trim(($reservation->court?->name ?? 'Cancha').' · '.$reservation->starts_at->format('d/m/Y H:i').' · '.($reservation->user?->name ?? $reservation->guest_name ?? ''), ' ·');
+        DB::transaction(function () use ($reservation) {
+            $reservation->payments()->withoutGlobalScopes()->delete();
+            $reservation->delete();
+        });
+        AuditLog::record('reservation.deleted', null, "Reserva eliminada: {$label}", ['reservation_id' => $reservation->id, 'by' => $actor?->id]);
+    }
+
     /** Cancela. Dentro del plazo sin cargo queda «cancelada»; fuera de plazo, «cancelada tarde» con cargo. */
     public function cancel(Reservation $reservation, ?string $reason = null, bool $waiveCharge = false, ?User $actor = null): Reservation
     {

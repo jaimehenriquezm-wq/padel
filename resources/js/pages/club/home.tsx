@@ -106,7 +106,7 @@ export default function ClubHome({ courts, hours, from_price, tournaments, live,
                                     className="h-12 rounded-full bg-[#25D366] px-6 text-base font-bold text-white hover:bg-[#1ebe5a]"
                                 >
                                     <a href={club.whatsapp_url} target="_blank" rel="noreferrer">
-                                        <WhatsAppIcon className="size-5" /> WhatsApp
+                                        <WhatsAppIcon className="size-5" /> {club.booking_by_whatsapp ? 'Reservar por WhatsApp' : 'WhatsApp'}
                                     </a>
                                 </Button>
                             )}
@@ -178,10 +178,22 @@ export default function ClubHome({ courts, hours, from_price, tournaments, live,
                     <section className="bg-card rounded-2xl border p-5 shadow-xs">
                         <SectionTitle
                             action={
-                                club.online_booking && (
+                                club.online_booking ? (
                                     <Link href={route('club.booking')} className="text-club text-sm font-semibold hover:underline">
                                         Ver disponibilidad
                                     </Link>
+                                ) : (
+                                    club.booking_by_whatsapp &&
+                                    club.whatsapp_url && (
+                                        <a
+                                            href={club.whatsapp_url}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="text-club text-sm font-semibold hover:underline"
+                                        >
+                                            Reservar por WhatsApp
+                                        </a>
+                                    )
                                 )
                             }
                         >

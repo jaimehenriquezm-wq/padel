@@ -19,6 +19,7 @@ export function ConfirmAction({
     reasonField = 'reason',
     reasonRequired = false,
     destructive = false,
+    onSuccess,
     children,
     ...buttonProps
 }: {
@@ -32,6 +33,8 @@ export function ConfirmAction({
     reasonField?: string;
     reasonRequired?: boolean;
     destructive?: boolean;
+    /** Se llama si la acción terminó sin error (p. ej. para cerrar un panel). */
+    onSuccess?: () => void;
     children: React.ReactNode;
 } & ButtonProps) {
     const [open, setOpen] = useState(false);
@@ -45,6 +48,9 @@ export function ConfirmAction({
             data: reasonLabel ? { ...data, [reasonField]: reason } : data,
             preserveScroll: true,
             preserveState: true,
+            onSuccess: (page) => {
+                if (!(page.props.flash as { error?: string | null } | undefined)?.error) onSuccess?.();
+            },
             onFinish: () => {
                 setBusy(false);
                 setOpen(false);

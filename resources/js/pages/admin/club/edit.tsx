@@ -334,7 +334,7 @@ export default function ClubEdit({ form: initial, logo, cover, settings, ranking
                             hint={
                                 form.data.online_booking_enabled
                                     ? 'Los jugadores pueden reservar desde el sitio.'
-                                    : 'Solo el personal puede crear reservas.'
+                                    : 'El sitio no muestra horarios ni ocupación de las canchas: el botón «Reservar cancha» abre el WhatsApp del club. Las reservas las anota el personal en la Agenda.'
                             }
                             checked={form.data.online_booking_enabled}
                             onChange={(v) => form.setData('online_booking_enabled', v)}
