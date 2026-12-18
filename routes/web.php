@@ -170,6 +170,11 @@ $clubRoutes = function () {
             Route::post('torneos/{tournament}/duplicar', [Admin\TournamentController::class, 'duplicate'])->name('tournaments.duplicate');
             Route::post('torneos/{tournament}/visibilidad', [Admin\TournamentController::class, 'visibility'])->name('tournaments.visibility');
             Route::post('torneos/{tournament}/cerrar', [Admin\TournamentController::class, 'close'])->name('tournaments.close');
+            // Interclub: partidos cargados a mano y resultados.
+            Route::post('torneos/{tournament}/interclub/partidos', [Admin\InterclubController::class, 'store'])->name('interclub.matches.store');
+            Route::put('interclub/partidos/{match}', [Admin\InterclubController::class, 'update'])->name('interclub.matches.update');
+            Route::post('interclub/partidos/{match}/resultado', [Admin\InterclubController::class, 'result'])->name('interclub.matches.result');
+            Route::delete('interclub/partidos/{match}', [Admin\InterclubController::class, 'destroy'])->name('interclub.matches.destroy');
             Route::post('torneos/{tournament}/recalcular', [Admin\TournamentController::class, 'recalculate'])->name('tournaments.recalculate');
             Route::post('torneos/{tournament}/programar', [Admin\TournamentController::class, 'schedule'])->name('tournaments.schedule');
             Route::post('torneos/{tournament}/categorias', [Admin\TournamentController::class, 'storeCategory'])->name('categories.store');

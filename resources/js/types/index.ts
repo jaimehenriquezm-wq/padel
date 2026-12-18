@@ -228,6 +228,9 @@ export interface Tournament {
     awards_ranking: boolean;
     /** Porcentaje de los puntos de ranking que entrega (100 normal, 200 puntos dobles). */
     ranking_multiplier?: number;
+    /** Interclub: club rival y si se juega de local (true) o de visita (false). */
+    rival_club?: string | null;
+    is_home?: boolean | null;
     prizes: string | null;
     rules: string | null;
     cover: string | null;

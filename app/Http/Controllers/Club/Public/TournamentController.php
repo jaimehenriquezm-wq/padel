@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Club\Public;
 
 use App\Enums\MatchStage;
 use App\Enums\RegistrationStatus;
+use App\Enums\TournamentType;
 use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Models\Tournament;
@@ -12,6 +13,7 @@ use App\Models\TournamentRegistration;
 use App\Models\User;
 use App\Notifications\RegistrationNotification;
 use App\Services\ClubSetupService;
+use App\Services\InterclubService;
 use App\Services\PlayerCategoryService;
 use App\Services\RankingService;
 use App\Services\Tournament\AvailabilityService;
@@ -254,6 +256,10 @@ class TournamentController extends Controller
                 'category_id' => $m->tournament_category_id]);
 
         return [
+            ...($tournament->type === TournamentType::Interclub ? [
+                'interclub_matches' => app(InterclubService::class)->present($tournament),
+                'scoreboard' => app(InterclubService::class)->scoreboard($tournament),
+            ] : []),
             'tournament' => Present::tournament($tournament),
             'categories' => $categories,
             'schedule' => $schedule,

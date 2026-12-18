@@ -5,6 +5,7 @@ import { RegistrationWizard } from '@/components/club/registration-wizard';
 import { Bracket } from '@/components/padel/bracket';
 import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge, LiveBadge } from '@/components/padel/enum-badge';
+import { InterclubMatchRow, InterclubScoreboard, type InterclubMatch, type Scoreboard } from '@/components/padel/interclub';
 import { MatchCard } from '@/components/padel/match-card';
 import { PlayerNames } from '@/components/padel/player-avatar';
 import { LiveRoundClock } from '@/components/padel/round-clock';
@@ -96,13 +97,30 @@ interface Props {
     progress: { played: number; total: number };
     /** «Mis partidos» de quien mira (vacío si no juega o no ingresó). */
     my_matches?: MyMatchesBlock[];
+    /** Interclub: partidos cargados a mano y marcador por club. */
+    interclub_matches?: InterclubMatch[];
+    scoreboard?: Scoreboard;
 }
 
 const SCHEDULE = 'programacion';
 
-export default function TournamentShow({ tournament, categories, schedule, live_count, progress, my_matches = [] }: Props) {
+export default function TournamentShow({
+    tournament,
+    categories,
+    schedule,
+    live_count,
+    progress,
+    my_matches = [],
+    interclub_matches = [],
+    scoreboard,
+}: Props) {
     const inProgress = tournament.status.value === 'in_progress';
-    useAutoRefresh(['categories', 'schedule', 'live_count', 'progress', 'my_matches'], 20000, live_count > 0 || inProgress);
+    useAutoRefresh(
+        ['categories', 'schedule', 'live_count', 'progress', 'my_matches', 'interclub_matches', 'scoreboard'],
+        20000,
+        live_count > 0 || inProgress,
+    );
+    const clubName = usePage<SharedData>().props.club?.name ?? 'Club';
 
     const [tab, setTab] = useState<string>(() => {
         if (typeof window !== 'undefined') {
@@ -286,6 +304,23 @@ export default function TournamentShow({ tournament, categories, schedule, live_
 
             <MyMatches blocks={my_matches} className="mb-8" />
 
+            {scoreboard && (
+                <section className="mb-8 grid gap-4">
+                    <InterclubScoreboard board={scoreboard} club={clubName} rival={tournament.rival_club ?? null} />
+                    {categories
+                        .map((c) => ({ c, ms: interclub_matches.filter((m) => m.category_id === c.id) }))
+                        .filter(({ ms }) => ms.length > 0)
+                        .map(({ c, ms }) => (
+                            <div key={c.id} className="bg-card rounded-2xl border px-4 pt-3 shadow-xs">
+                                <h3 className="font-display font-bold">{c.name}</h3>
+                                {ms.map((m) => (
+                                    <InterclubMatchRow key={m.id} m={m} rival={null} />
+                                ))}
+                            </div>
+                        ))}
+                </section>
+            )}
+
             {showSchedule ? (
                 <ScheduleView schedule={schedule} slug={tournament.slug} />
             ) : current ? (
@@ -382,7 +417,7 @@ function CategoryView({ cat, tournament }: { cat: CategoryData; tournament: Tour
 
             {(cat.registration_open || cat.my_registration) && <RegistrationPanel cat={cat} tournament={tournament} loggedIn={!!auth.user} />}
 
-            {!hasDraw && (
+            {!hasDraw && tournament.type.value !== 'interclub' && (
                 <EmptyState
                     icon={Shuffle}
                     title="El sorteo aún no se realiza"

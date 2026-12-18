@@ -2,7 +2,7 @@ import { CategorySelect, useCategoryGroups } from '@/components/padel/category-s
 import { Field, MoneyInput, NativeSelect } from '@/components/padel/field';
 import { PageHeader } from '@/components/padel/page-header';
 import { FormatPreview } from '@/components/tournament-admin/format-preview';
-import { MultiplierField, ToggleRow } from '@/components/tournament-admin/tournament-form-dialog';
+import { InterclubFields, MultiplierField, ToggleRow } from '@/components/tournament-admin/tournament-form-dialog';
 import type { Options } from '@/components/tournament-admin/types';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -82,6 +82,8 @@ type WizardData = {
     is_public: boolean;
     awards_ranking: boolean;
     ranking_multiplier: number;
+    rival_club: string;
+    is_home: boolean | null;
     allow_unavailability: boolean;
     cover: File | null;
     categories: CategoryDraft[];
@@ -202,6 +204,8 @@ const TOURNAMENT_FIELDS = [
     'is_public',
     'awards_ranking',
     'ranking_multiplier',
+    'rival_club',
+    'is_home',
     'allow_unavailability',
     'cover',
 ];
@@ -270,6 +274,8 @@ export default function TournamentWizard(props: Props) {
         is_public: true,
         awards_ranking: true,
         ranking_multiplier: 100,
+        rival_club: '',
+        is_home: null,
         allow_unavailability: true,
         cover: null,
         categories: [],
@@ -626,6 +632,15 @@ function StepData({
                         placeholder="Lo que verán los jugadores en la página del torneo."
                     />
                 </Field>
+                {data.type === INTERCLUB && (
+                    <InterclubFields
+                        rival={data.rival_club}
+                        isHome={data.is_home}
+                        onRival={(v) => setData('rival_club', v)}
+                        onHome={(v) => setData('is_home', v)}
+                        errors={errors}
+                    />
+                )}
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Field label="Premios" error={errors.prizes}>
                         <Textarea

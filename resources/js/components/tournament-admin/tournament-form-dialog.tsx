@@ -37,6 +37,8 @@ export function TournamentFormDialog({
         is_public: t?.is_public ?? true,
         awards_ranking: t?.awards_ranking ?? true,
         ranking_multiplier: t?.ranking_multiplier ?? 100,
+        rival_club: t?.rival_club ?? '',
+        is_home: (t?.is_home ?? null) as boolean | null,
         allow_unavailability: t?.allow_unavailability ?? true,
         prizes: t?.prizes ?? '',
         payment_info: t?.payment_info ?? '',
@@ -170,6 +172,15 @@ export function TournamentFormDialog({
                             placeholder="Ej.: En el club antes del primer partido, o transferencia a…"
                         />
                     </Field>
+                    {data.type === 'interclub' && (
+                        <InterclubFields
+                            rival={data.rival_club}
+                            isHome={data.is_home}
+                            onRival={(v) => setData('rival_club', v)}
+                            onHome={(v) => setData('is_home', v)}
+                            errors={errors}
+                        />
+                    )}
                     <div className="grid gap-3 sm:grid-cols-2">
                         <ToggleRow
                             label="Visible en el sitio del club"
@@ -297,5 +308,47 @@ export function MultiplierField({ value, onChange, error }: { value: number; onC
                 ))}
             </NativeSelect>
         </Field>
+    );
+}
+
+/** Interclub: club rival y si el club juega de local (arma los cruces) o de visita. */
+export function InterclubFields({
+    rival,
+    isHome,
+    onRival,
+    onHome,
+    errors,
+}: {
+    rival: string;
+    isHome: boolean | null;
+    onRival: (v: string) => void;
+    onHome: (v: boolean | null) => void;
+    errors: Partial<Record<string, string>>;
+}) {
+    return (
+        <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Club rival" error={errors.rival_club}>
+                <Input value={rival} onChange={(e) => onRival(e.target.value)} placeholder="Ej.: Pádel del Sol" />
+            </Field>
+            <Field label="¿Dónde se juega?" error={errors.is_home} hint="De local, tu club define los cruces y los cargas en «Partidos».">
+                <div className="grid grid-cols-2 gap-2">
+                    {(
+                        [
+                            [true, 'Local'],
+                            [false, 'Visita'],
+                        ] as const
+                    ).map(([v, l]) => (
+                        <button
+                            key={l}
+                            type="button"
+                            onClick={() => onHome(isHome === v ? null : v)}
+                            className={`h-10 rounded-md border text-sm font-semibold transition ${isHome === v ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-accent'}`}
+                        >
+                            {l}
+                        </button>
+                    ))}
+                </div>
+            </Field>
+        </div>
     );
 }

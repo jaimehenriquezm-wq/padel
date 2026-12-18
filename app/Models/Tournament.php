@@ -45,6 +45,7 @@ class Tournament extends Model
             'is_public' => 'boolean',
             'awards_ranking' => 'boolean',
             'ranking_multiplier' => 'integer',
+            'is_home' => 'boolean',
             'allow_unavailability' => 'boolean',
             'schedule_options' => 'array',
             'status' => TournamentStatus::class,

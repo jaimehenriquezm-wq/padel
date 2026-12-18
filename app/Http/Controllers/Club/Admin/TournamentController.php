@@ -26,6 +26,7 @@ use App\Models\User;
 use App\Notifications\RegistrationNotification;
 use App\Notifications\TournamentMatchesNotification;
 use App\Services\ClubSetupService;
+use App\Services\InterclubService;
 use App\Services\ParticipationService;
 use App\Services\PaymentService;
 use App\Services\RankingService;
@@ -142,6 +143,10 @@ class TournamentController extends Controller
             'public_url' => route('club.tournaments.show', $tournament),
             'tv_url' => route('club.tournaments.tv', $tournament),
             'server_now' => now()->toIso8601String(),
+            ...($tournament->type === TournamentType::Interclub ? [
+                'interclub_matches' => app(InterclubService::class)->present($tournament),
+                'scoreboard' => app(InterclubService::class)->scoreboard($tournament),
+            ] : []),
         ]);
     }
 
@@ -678,6 +683,8 @@ class TournamentController extends Controller
             'is_public' => ['boolean'],
             'awards_ranking' => ['boolean'],
             'ranking_multiplier' => ['nullable', 'integer', 'min:10', 'max:500'],
+            'rival_club' => ['nullable', 'string', 'max:120'],
+            'is_home' => ['nullable', 'boolean'],
             'allow_unavailability' => ['boolean'],
             'prizes' => ['nullable', 'string', 'max:2000'],
             'rules' => ['nullable', 'string', 'max:5000'],

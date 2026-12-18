@@ -1,9 +1,11 @@
 import { ConfirmAction } from '@/components/padel/confirm-action';
 import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge, LiveBadge } from '@/components/padel/enum-badge';
+import { InterclubScoreboard } from '@/components/padel/interclub';
 import { MatchCard } from '@/components/padel/match-card';
 import { CategoryFormDialog } from '@/components/tournament-admin/category-form-dialog';
 import { DrawPanel } from '@/components/tournament-admin/draw-panel';
+import { InterclubPanel } from '@/components/tournament-admin/interclub-panel';
 import { PaymentsDialog } from '@/components/tournament-admin/payments-dialog';
 import { RegistrationsPanel } from '@/components/tournament-admin/registrations-panel';
 import { ResultDialog } from '@/components/tournament-admin/result-dialog';
@@ -18,8 +20,8 @@ import { Button } from '@/components/ui/button';
 import AdminLayout from '@/layouts/admin-layout';
 import { clp, num } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { Match } from '@/types';
-import { Link } from '@inertiajs/react';
+import type { Match, SharedData } from '@/types';
+import { Link, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
     CalendarClock,
@@ -76,6 +78,7 @@ export default function TournamentShow(props: ShowProps) {
     const finished = ['finished', 'cancelled'].includes(t.status.value);
     // Interclub: el cuadro lo arma el club organizador; aquí sólo nómina, pagos y consumos.
     const interclub = t.type.value === 'interclub';
+    const clubName = usePage<SharedData>().props.club?.name ?? 'Club';
 
     // El partido abierto se toma siempre de las props vigentes, para ver el marcador actualizado.
     const selMatch = selected ? (allMatches.find((m) => m.id === selected) ?? null) : null;
@@ -227,6 +230,15 @@ export default function TournamentShow(props: ShowProps) {
                             interclub ? 'sm:grid-cols-3' : 'sm:grid-cols-[1.4fr_1fr_1fr_1fr]',
                         )}
                     >
+                        {interclub && props.scoreboard && (
+                            <InterclubScoreboard
+                                board={props.scoreboard}
+                                club={clubName}
+                                rival={t.rival_club ?? null}
+                                dark
+                                className="sm:col-span-3"
+                            />
+                        )}
                         <div className={cn(interclub && 'hidden')}>
                             <div className="flex items-baseline justify-between text-xs font-semibold tracking-wide text-white/60 uppercase">
                                 <span>Partidos jugados</span>
@@ -316,7 +328,11 @@ export default function TournamentShow(props: ShowProps) {
                                 onEdit={() => setEditingCat(current)}
                                 onMatch={openMatch}
                                 methods={methods}
-                                interclub={interclub}
+                                interclub={
+                                    interclub
+                                        ? { tournament: t, matches: props.interclub_matches ?? [], board: props.scoreboard!, clubName }
+                                        : undefined
+                                }
                             />
                         )}
                     </>
@@ -420,9 +436,14 @@ function CategorySection({
     onEdit,
     onMatch,
     methods,
-    interclub = false,
+    interclub,
 }: {
-    interclub?: boolean;
+    interclub?: {
+        tournament: ShowProps['tournament'];
+        matches: NonNullable<ShowProps['interclub_matches']>;
+        board: NonNullable<ShowProps['scoreboard']>;
+        clubName: string;
+    };
     category: CategoryData;
     sub: SubTab;
     setSub: (v: SubTab) => void;
@@ -433,7 +454,10 @@ function CategorySection({
     const regCount = c.registrations.filter((r) => ACTIVE_REG.includes(r.status.value)).length;
     const matches = c.matches.filter((m) => m.status.value !== 'bye');
     const tabs: { key: SubTab; label: string; icon: typeof Users; count?: number }[] = interclub
-        ? [{ key: 'inscritos', label: 'Nómina', icon: Users, count: regCount }]
+        ? [
+              { key: 'inscritos', label: 'Nómina', icon: Users, count: regCount },
+              { key: 'partidos', label: 'Partidos', icon: Swords, count: interclub.matches.filter((m) => m.category_id === c.id).length },
+          ]
         : [
               { key: 'inscritos', label: 'Inscritos', icon: Users, count: regCount },
               { key: 'cuadro', label: 'Cuadro', icon: GitBranch },
@@ -519,8 +543,17 @@ function CategorySection({
 
             <div className="pt-5">
                 {sub === 'inscritos' && <RegistrationsPanel category={c} methods={methods} />}
-                {sub === 'cuadro' && <DrawPanel category={c} onMatch={onMatch} />}
-                {sub === 'partidos' && <MatchesPanel category={c} onMatch={onMatch} />}
+                {sub === 'cuadro' && !interclub && <DrawPanel category={c} onMatch={onMatch} />}
+                {sub === 'partidos' && !interclub && <MatchesPanel category={c} onMatch={onMatch} />}
+                {sub === 'partidos' && interclub && (
+                    <InterclubPanel
+                        tournament={interclub.tournament}
+                        category={c}
+                        matches={interclub.matches}
+                        board={interclub.board}
+                        clubName={interclub.clubName}
+                    />
+                )}
             </div>
         </div>
     );
