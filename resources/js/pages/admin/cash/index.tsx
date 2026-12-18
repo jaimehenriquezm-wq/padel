@@ -29,8 +29,10 @@ import {
     Loader2,
     Lock,
     LockOpen,
+    Plus,
     Receipt,
     ShoppingBag,
+    Trash2,
     Undo2,
     Wallet,
     X,
@@ -976,6 +978,9 @@ const QUICK_ITEMS = ['Arriendo de paletas', 'Tubo de pelotas', 'Bebida', 'Agua',
 
 type SaleProduct = { id: number; name: string; price: number; category: string; track_stock: boolean; stock: number; low: boolean };
 
+/** Línea del carrito de la venta de mesón. */
+type CartLine = { key: number; product_id: number | null; concept: string; quantity: number; unit_price: number };
+
 function SaleDialog({
     open,
     onOpenChange,
@@ -996,6 +1001,7 @@ function SaleDialog({
     const [noPlayer, setNoPlayer] = useState(false);
     const [productQuery, setProductQuery] = useState('');
     const [custom, setCustom] = useState(false);
+    const [cart, setCart] = useState<CartLine[]>([]);
     const form = useForm({
         product_id: null as number | null,
         concept: '',
@@ -1005,7 +1011,9 @@ function SaleDialog({
         customer_name: '',
     });
     const selected = products.find((p) => p.id === form.data.product_id) ?? null;
-    const maxQty = selected?.track_stock ? Math.max(0, selected.stock) : Infinity;
+    // Lo que ya está en el carrito descuenta del stock disponible.
+    const inCart = (id: number) => cart.filter((l) => l.product_id === id).reduce((a, l) => a + l.quantity, 0);
+    const maxQty = selected?.track_stock ? Math.max(0, selected.stock - inCart(selected.id)) : Infinity;
     const shown = productQuery.trim() ? products.filter((p) => p.name.toLowerCase().includes(productQuery.trim().toLowerCase())) : products;
     const pick = (p: SaleProduct) => {
         form.setData((d) => ({ ...d, product_id: p.id, concept: p.name, unit_price: p.price, quantity: 1 }));
@@ -1019,10 +1027,27 @@ function SaleDialog({
             form.setData({ product_id: null, concept: '', quantity: 1, unit_price: '', method: methods[0]?.value ?? 'cash', customer_name: '' });
             setPlayer(null);
             setNoPlayer(false);
+            setCart([]);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
-    const total = (form.data.quantity || 0) * (form.data.unit_price || 0);
+    const draftReady = !!(form.data.product_id || form.data.concept.trim());
+    const draftLine = (): CartLine => ({
+        key: Date.now(),
+        product_id: form.data.product_id,
+        concept: form.data.concept.trim(),
+        quantity: form.data.quantity,
+        unit_price: form.data.unit_price || 0,
+    });
+    const lines: CartLine[] = draftReady ? [...cart, draftLine()] : cart;
+    const total = lines.reduce((a, l) => a + l.quantity * l.unit_price, 0);
+    const addToCart = () => {
+        if (!draftReady) return;
+        setCart((c) => [...c, draftLine()]);
+        form.setData((d) => ({ ...d, product_id: null, concept: '', quantity: 1, unit_price: '' }));
+        setCustom(false);
+        setProductQuery('');
+    };
     const onAccount = form.data.method === 'account';
     // «A la cuenta» solo existe con un jugador elegido.
     const saleMethods: Option[] = player ? [...methods, { value: 'account', label: 'A la cuenta' }] : methods;
@@ -1030,7 +1055,8 @@ function SaleDialog({
         if (!player && form.data.method === 'account') form.setData('method', methods[0]?.value ?? 'cash');
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [player]);
-    const ready = (form.data.product_id || form.data.concept.trim()) && (player || noPlayer);
+    const ready = lines.length > 0 && (player || noPlayer);
+    const itemsError = Object.entries(form.errors as Record<string, string>).find(([k]) => k.startsWith('items'))?.[1];
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -1040,9 +1066,13 @@ function SaleDialog({
                     onSubmit={(e) => {
                         e.preventDefault();
                         form.transform((d) => ({
-                            ...d,
-                            concept: d.concept.trim(),
-                            unit_price: d.unit_price || 0,
+                            method: d.method,
+                            items: lines.map((l) => ({
+                                product_id: l.product_id,
+                                concept: l.product_id ? null : l.concept,
+                                quantity: l.quantity,
+                                unit_price: l.unit_price,
+                            })),
                             user_id: player?.id ?? null,
                             customer_name: player ? null : d.customer_name || null,
                         }));
@@ -1060,7 +1090,17 @@ function SaleDialog({
 
                     {!noPlayer ? (
                         <Field label="¿A quién le vendes?" hint="Asociar la venta al jugador permite saber quién consume más y anotarle a la cuenta.">
-                            <PlayerSearch value={player} onChange={setPlayer} placeholder="Buscar jugador por nombre, teléfono o RUT…" />
+                            <PlayerSearch
+                                value={player}
+                                onChange={setPlayer}
+                                placeholder="Buscar jugador o escribir un nombre…"
+                                onGuest={(name) => {
+                                    form.setData('customer_name', name);
+                                    setNoPlayer(true);
+                                }}
+                                guestLabel={(name) => `Vender a «${name}» (no es jugador)`}
+                                guestHint="Queda solo el nombre en la venta; no se agrega a la lista de jugadores."
+                            />
                             {!player && (
                                 <button
                                     type="button"
@@ -1086,8 +1126,35 @@ function SaleDialog({
                         </Field>
                     )}
 
+                    {cart.length > 0 && (
+                        <div className="grid gap-1 rounded-md border p-2">
+                            <p className="text-muted-foreground px-1 text-xs font-medium">En el carrito</p>
+                            {cart.map((l) => (
+                                <div key={l.key} className="flex items-center justify-between gap-2 px-1 text-sm">
+                                    <span className="min-w-0 truncate">
+                                        {l.quantity} × {l.concept}
+                                    </span>
+                                    <span className="flex shrink-0 items-center gap-2">
+                                        <span className="tabular">{clp(l.quantity * l.unit_price)}</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setCart((c) => c.filter((x) => x.key !== l.key))}
+                                            className="text-muted-foreground hover:text-destructive"
+                                            aria-label={`Quitar ${l.concept}`}
+                                        >
+                                            <Trash2 className="size-4" />
+                                        </button>
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
                     {products.length > 0 ? (
-                        <Field label="Producto" error={form.errors.product_id || form.errors.concept}>
+                        <Field
+                            label={cart.length > 0 ? 'Otro producto' : 'Producto'}
+                            error={form.errors.product_id || form.errors.concept || itemsError}
+                        >
                             {selected ? (
                                 <div className="bg-accent/40 flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
                                     <span className="min-w-0">
@@ -1174,8 +1241,8 @@ function SaleDialog({
                         </Field>
                     ) : (
                         <Field
-                            label="Producto"
-                            error={form.errors.concept}
+                            label={cart.length > 0 ? 'Otro producto' : 'Producto'}
+                            error={form.errors.concept || itemsError}
                             hint="Arma el catálogo en Productos para elegirlos con su precio y llevar el stock."
                         >
                             <Input
@@ -1200,39 +1267,46 @@ function SaleDialog({
                             </div>
                         </Field>
                     )}
-                    <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3">
-                        <Field label="Cantidad" error={form.errors.quantity}>
-                            <div className="flex h-10 items-center rounded-md border">
-                                <button
-                                    type="button"
-                                    className="text-muted-foreground hover:text-foreground h-full w-9 text-lg"
-                                    onClick={() => form.setData('quantity', Math.max(1, form.data.quantity - 1))}
-                                >
-                                    −
-                                </button>
-                                <span className="tabular flex-1 text-center font-semibold">{form.data.quantity}</span>
-                                <button
-                                    type="button"
-                                    className="text-muted-foreground hover:text-foreground h-full w-9 text-lg"
-                                    disabled={form.data.quantity >= maxQty}
-                                    onClick={() => form.setData('quantity', Math.min(maxQty, form.data.quantity + 1))}
-                                >
-                                    +
-                                </button>
-                            </div>
-                        </Field>
-                        <Field
-                            label="Precio unitario"
-                            error={form.errors.unit_price}
-                            hint={selected && !canChangePrice ? 'Precio del catálogo. Para cambiarlo se necesita permiso de descuentos.' : undefined}
-                        >
-                            <MoneyInput
-                                value={form.data.unit_price}
-                                onChange={(v) => form.setData('unit_price', v)}
-                                disabled={!!selected && !canChangePrice}
-                            />
-                        </Field>
-                    </div>
+                    {(products.length === 0 || selected || custom) && (
+                        <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3">
+                            <Field label="Cantidad" error={form.errors.quantity}>
+                                <div className="flex h-10 items-center rounded-md border">
+                                    <button
+                                        type="button"
+                                        className="text-muted-foreground hover:text-foreground h-full w-9 text-lg"
+                                        onClick={() => form.setData('quantity', Math.max(1, form.data.quantity - 1))}
+                                    >
+                                        −
+                                    </button>
+                                    <span className="tabular flex-1 text-center font-semibold">{form.data.quantity}</span>
+                                    <button
+                                        type="button"
+                                        className="text-muted-foreground hover:text-foreground h-full w-9 text-lg"
+                                        disabled={form.data.quantity >= maxQty}
+                                        onClick={() => form.setData('quantity', Math.min(maxQty, form.data.quantity + 1))}
+                                    >
+                                        +
+                                    </button>
+                                </div>
+                            </Field>
+                            <Field
+                                label="Precio unitario"
+                                error={form.errors.unit_price}
+                                hint={
+                                    selected && !canChangePrice ? 'Precio del catálogo. Para cambiarlo se necesita permiso de descuentos.' : undefined
+                                }
+                            >
+                                <MoneyInput
+                                    value={form.data.unit_price}
+                                    onChange={(v) => form.setData('unit_price', v)}
+                                    disabled={!!selected && !canChangePrice}
+                                />
+                            </Field>
+                        </div>
+                    )}
+                    <Button type="button" variant="outline" className="justify-self-start" disabled={!draftReady} onClick={addToCart}>
+                        <Plus /> Agregar otro producto
+                    </Button>
                     <Field
                         label="Medio de pago"
                         error={form.errors.method}

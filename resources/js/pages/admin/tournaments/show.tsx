@@ -74,6 +74,8 @@ export default function TournamentShow(props: ShowProps) {
     const collected = categories.flatMap((c) => c.registrations).reduce((s, r) => s + r.paid, 0);
     const owed = activeRegs.reduce((s, r) => s + Math.max(r.balance, 0), 0);
     const finished = ['finished', 'cancelled'].includes(t.status.value);
+    // Interclub: el cuadro lo arma el club organizador; aquí sólo nómina, pagos y consumos.
+    const interclub = t.type.value === 'interclub';
 
     // El partido abierto se toma siempre de las props vigentes, para ver el marcador actualizado.
     const selMatch = selected ? (allMatches.find((m) => m.id === selected) ?? null) : null;
@@ -122,11 +124,13 @@ export default function TournamentShow(props: ShowProps) {
                             <HeroButton asLink href={public_url} icon={ExternalLink}>
                                 Página pública
                             </HeroButton>
-                            <HeroButton asLink href={tv_url} icon={Tv}>
-                                Pantalla TV
-                            </HeroButton>
+                            {!interclub && (
+                                <HeroButton asLink href={tv_url} icon={Tv}>
+                                    Pantalla TV
+                                </HeroButton>
+                            )}
                             <HeroButton icon={Share2} onClick={() => setSharing(true)}>
-                                Compartir inscripción
+                                Compartir
                             </HeroButton>
                             <HeroButton icon={Wallet} onClick={() => setPayments(true)}>
                                 Pagos
@@ -134,12 +138,12 @@ export default function TournamentShow(props: ShowProps) {
                             <HeroButton icon={Pencil} onClick={() => setEditing(true)}>
                                 Editar
                             </HeroButton>
-                            {!finished && (
+                            {!finished && !interclub && (
                                 <HeroButton icon={MapPin} onClick={() => setVenueCourts(true)}>
                                     Canchas externas
                                 </HeroButton>
                             )}
-                            {!finished && (
+                            {!finished && !interclub && (
                                 <Button
                                     onClick={() => setScheduling(true)}
                                     disabled={!allMatches.length}
@@ -152,12 +156,14 @@ export default function TournamentShow(props: ShowProps) {
                                 <ConfirmAction
                                     title="Finalizar torneo"
                                     description={
-                                        t.awards_ranking
-                                            ? 'Se cierra el torneo y se asignan los puntos de ranking a cada jugador según la ronda que alcanzó. Todos los partidos deben estar jugados.'
-                                            : 'Se cierra el torneo. Todos los partidos deben estar jugados. Este torneo no suma puntos al ranking.'
+                                        interclub
+                                            ? 'Se cierra el interclub. Queda en el historial con su nómina, pagos y consumos.'
+                                            : t.awards_ranking
+                                              ? 'Se cierra el torneo y se asignan los puntos de ranking a cada jugador según la ronda que alcanzó. Todos los partidos deben estar jugados.'
+                                              : 'Se cierra el torneo. Todos los partidos deben estar jugados. Este torneo no suma puntos al ranking.'
                                     }
                                     href={route('admin.tournaments.close', { tournament: t.slug })}
-                                    confirmLabel="Finalizar y asignar puntos"
+                                    confirmLabel={t.awards_ranking ? 'Finalizar y asignar puntos' : 'Finalizar'}
                                     className="border border-white/20 bg-white/10 text-white hover:bg-white/20"
                                 >
                                     <Flag /> Finalizar
@@ -215,8 +221,13 @@ export default function TournamentShow(props: ShowProps) {
                     </div>
 
                     {/* Avance */}
-                    <div className="relative mt-6 grid gap-4 border-t border-white/10 pt-5 sm:grid-cols-[1.4fr_1fr_1fr_1fr]">
-                        <div>
+                    <div
+                        className={cn(
+                            'relative mt-6 grid gap-4 border-t border-white/10 pt-5',
+                            interclub ? 'sm:grid-cols-3' : 'sm:grid-cols-[1.4fr_1fr_1fr_1fr]',
+                        )}
+                    >
+                        <div className={cn(interclub && 'hidden')}>
                             <div className="flex items-baseline justify-between text-xs font-semibold tracking-wide text-white/60 uppercase">
                                 <span>Partidos jugados</span>
                                 <span className="tabular font-display text-base text-white">
@@ -243,7 +254,7 @@ export default function TournamentShow(props: ShowProps) {
                     </div>
                 </div>
 
-                {!finished && <UnscheduledPanel categories={categories} report={props.schedule_report ?? null} onMatch={openMatch} />}
+                {!finished && !interclub && <UnscheduledPanel categories={categories} report={props.schedule_report ?? null} onMatch={openMatch} />}
 
                 {/* Categorías */}
                 {categories.length === 0 ? (
@@ -305,6 +316,7 @@ export default function TournamentShow(props: ShowProps) {
                                 onEdit={() => setEditingCat(current)}
                                 onMatch={openMatch}
                                 methods={methods}
+                                interclub={interclub}
                             />
                         )}
                     </>
@@ -408,7 +420,9 @@ function CategorySection({
     onEdit,
     onMatch,
     methods,
+    interclub = false,
 }: {
+    interclub?: boolean;
     category: CategoryData;
     sub: SubTab;
     setSub: (v: SubTab) => void;
@@ -418,11 +432,13 @@ function CategorySection({
 }) {
     const regCount = c.registrations.filter((r) => ACTIVE_REG.includes(r.status.value)).length;
     const matches = c.matches.filter((m) => m.status.value !== 'bye');
-    const tabs: { key: SubTab; label: string; icon: typeof Users; count?: number }[] = [
-        { key: 'inscritos', label: 'Inscritos', icon: Users, count: regCount },
-        { key: 'cuadro', label: 'Cuadro', icon: GitBranch },
-        { key: 'partidos', label: 'Partidos', icon: Swords, count: matches.length },
-    ];
+    const tabs: { key: SubTab; label: string; icon: typeof Users; count?: number }[] = interclub
+        ? [{ key: 'inscritos', label: 'Nómina', icon: Users, count: regCount }]
+        : [
+              { key: 'inscritos', label: 'Inscritos', icon: Users, count: regCount },
+              { key: 'cuadro', label: 'Cuadro', icon: GitBranch },
+              { key: 'partidos', label: 'Partidos', icon: Swords, count: matches.length },
+          ];
     const mf = c.match_format;
     const rules = c.is_points
         ? mf.mode === 'time'

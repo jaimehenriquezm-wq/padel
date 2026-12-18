@@ -40,7 +40,7 @@ export interface CategoryData extends Category {
     /** null = sin cupo. */
     spots_left: number | null;
     /** Puntos de ranking del campeón con los inscritos actuales (escala por tamaño del club). */
-    champion_points?: { points: number; base: number; percent: number; teams: number } | null;
+    champion_points?: { points: number; base: number; percent: number; teams: number; multiplier?: number } | null;
     draws: { id: number; type: string; performer: string | null; at: string }[];
 }
 

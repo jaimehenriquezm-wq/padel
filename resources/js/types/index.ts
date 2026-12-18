@@ -226,6 +226,8 @@ export interface Tournament {
     registration_open: boolean;
     is_public: boolean;
     awards_ranking: boolean;
+    /** Porcentaje de los puntos de ranking que entrega (100 normal, 200 puntos dobles). */
+    ranking_multiplier?: number;
     prizes: string | null;
     rules: string | null;
     cover: string | null;
@@ -389,6 +391,8 @@ export interface ChampionPoints {
     base: number;
     percent: number;
     teams: number;
+    /** Porcentaje del torneo: 100 normal, 200 puntos dobles. */
+    multiplier?: number;
 }
 
 export interface RankingRow {

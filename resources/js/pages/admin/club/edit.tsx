@@ -57,6 +57,7 @@ type Settings = Record<string, number | string | boolean | ScaleRow[] | Category
     category_eligibility?: 'average' | 'each' | 'off';
     ask_player_category?: boolean;
     ranking_size_scale?: ScaleRow[];
+    ranking_description?: string;
 };
 /** Ajustes de «Torneos y ranking»: se editan en su propia tarjeta (visible también en clubes «Solo torneos»). */
 const TOURNAMENT_KEYS = [
@@ -471,7 +472,8 @@ export default function ClubEdit({ form: initial, logo, cover, settings, ranking
                 {/* Ranking */}
                 <Card icon={Medal} title="Puntos del ranking" className="mt-6">
                     <p className="text-muted-foreground -mt-2 mb-4 text-sm">
-                        Puntos que recibe cada jugador según hasta dónde llegó. Se aplican a los torneos que otorgan ranking.
+                        Puntos que recibe cada jugador según hasta dónde llegó. Se aplican a los torneos que otorgan ranking. Cada torneo puede
+                        entregar puntos dobles o triples (se elige al editarlo).
                     </p>
                     <div className="overflow-x-auto">
                         <table className="tabular w-full min-w-[420px] text-sm">
@@ -525,6 +527,19 @@ export default function ClubEdit({ form: initial, logo, cover, settings, ranking
                             </tbody>
                         </table>
                     </div>
+                    <Field
+                        label="Texto de la página del ranking"
+                        hint="Lo ven los jugadores sobre la tabla: premios de fin de año, auspiciadores, cómo se suman los puntos."
+                        error={err['settings.ranking_description']}
+                        className="mt-5"
+                    >
+                        <Textarea
+                            rows={3}
+                            value={form.data.settings.ranking_description ?? ''}
+                            onChange={(e) => form.setData('settings', { ...form.data.settings, ranking_description: e.target.value })}
+                            placeholder="Ej.: Los campeones del ranking de cada categoría en 2027 ganan premios de nuestros auspiciadores."
+                        />
+                    </Field>
                 </Card>
 
                 <div className="sticky bottom-4 z-10 mt-6 flex justify-end">

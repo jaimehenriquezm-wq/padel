@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useCan } from '@/layouts/admin-layout';
-import { clp, initials } from '@/lib/format';
+import { clp, initials, multiplierLabel } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Option, Registration } from '@/types';
 import { router, useForm, usePage } from '@inertiajs/react';
@@ -67,6 +67,8 @@ export function RegistrationsPanel({ category, methods }: { category: CategoryDa
                         >
                             El campeón suma <strong className="text-foreground">{category.champion_points.points} pts</strong> de ranking
                             {category.champion_points.percent !== 100 && ` (${category.champion_points.percent} %)`}
+                            {(category.champion_points.multiplier ?? 100) !== 100 &&
+                                ` · ${multiplierLabel(category.champion_points.multiplier ?? 100)}`}
                         </div>
                     )}
                 </div>

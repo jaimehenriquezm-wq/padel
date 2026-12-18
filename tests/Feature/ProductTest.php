@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\Role;
 use App\Models\Expense;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
@@ -158,5 +159,48 @@ class ProductTest extends TestCase
         $this->assertSame(2, $w[0]['units']);
         $this->assertSame('2 × Bebida', $w[0]['items'][0]);
         $this->assertSame(0, Sale::withoutGlobalScopes()->count());
+    }
+
+    public function test_carrito_vende_varios_productos_con_un_solo_cobro(): void
+    {
+        $tubo = $this->product();
+        $agua = $this->product(['name' => 'Agua', 'category' => 'drinks', 'price' => 1000, 'stock' => 20]);
+
+        $this->actingAs($this->owner)->post($this->url('/ventas'), [
+            'method' => 'cash',
+            'customer_name' => 'Papá de Juanita',
+            'items' => [
+                ['product_id' => $tubo->id, 'quantity' => 2],
+                ['product_id' => $agua->id, 'quantity' => 3],
+                ['concept' => 'Grip', 'quantity' => 1, 'unit_price' => 2500],
+            ],
+        ])->assertSessionHasNoErrors()->assertSessionMissing('error')->assertSessionHas('success', 'Venta registrada (3 productos).');
+
+        $this->assertSame(8, $tubo->fresh()->stock);
+        $this->assertSame(17, $agua->fresh()->stock);
+        $sales = Sale::orderBy('id')->get();
+        $this->assertCount(3, $sales);
+        $this->assertSame(['Papá de Juanita'], $sales->pluck('customer_name')->unique()->values()->all());
+        $this->assertNull($sales[0]->user_id);
+        $this->assertSame(3, Payment::where('payable_type', (new Sale)->getMorphClass())->count());
+        $this->assertSame(6500 * 2 + 1000 * 3 + 2500, (int) Payment::where('payable_type', (new Sale)->getMorphClass())->sum('amount'));
+    }
+
+    public function test_carrito_sin_stock_no_vende_nada(): void
+    {
+        $tubo = $this->product(['stock' => 1]);
+        $agua = $this->product(['name' => 'Agua', 'category' => 'drinks', 'price' => 1000, 'stock' => 20]);
+
+        $this->actingAs($this->owner)->post($this->url('/ventas'), [
+            'method' => 'cash',
+            'items' => [
+                ['product_id' => $agua->id, 'quantity' => 1],
+                ['product_id' => $tubo->id, 'quantity' => 2],
+            ],
+        ])->assertSessionHas('error', 'Solo quedan 1 de «Tubo de pelotas».');
+
+        $this->assertSame(0, Sale::count());
+        $this->assertSame(20, $agua->fresh()->stock);
+        $this->assertSame(1, $tubo->fresh()->stock);
     }
 }

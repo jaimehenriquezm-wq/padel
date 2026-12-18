@@ -9,6 +9,7 @@ enum TournamentType: string
     case Tournament = 'tournament';
     case Americano = 'americano';
     case League = 'league';
+    case Interclub = 'interclub';
 
     public function getLabel(): string
     {
@@ -16,6 +17,7 @@ enum TournamentType: string
             self::Tournament => 'Torneo',
             self::Americano => 'Americano',
             self::League => 'Liga',
+            self::Interclub => 'Interclub',
         };
     }
 
@@ -25,6 +27,7 @@ enum TournamentType: string
             self::Tournament => 'primary',
             self::Americano => 'success',
             self::League => 'info',
+            self::Interclub => 'warning',
         };
     }
 }

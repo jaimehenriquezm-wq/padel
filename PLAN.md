@@ -196,3 +196,8 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Consumos por jugador en la reserva («Cobrar todo» a cada uno) y consumos anotados a jugadores en torneos (Pagos del torneo).
 - [x] Tarifas típicas: crear AM, PM y fin de semana de una vez.
 - [x] Productos: «Retiro del equipo» (descuenta stock sin cobrar, a nombre de quien lo sacó) y resumen por persona de 30 días.
+- [x] Venta de mesón con carrito (varios productos, un solo cobro) y venta a cualquier persona sin ficha («Vender a «X»»).
+- [x] Interclub como tipo de evento: nómina por categoría, pagos y consumos, sin cuadro ni programación; filtro «Interclub» en Torneos.
+- [x] Participación del año por jugador (torneos, americanos, interclubes) con descarga CSV, para premiar a los que más juegan.
+- [x] Compartir evento por WhatsApp con mensajes de inscripción, «se está jugando» y resultados (editable).
+- [x] Ranking: puntos dobles/triples por torneo, texto del club en la página del ranking y el jugador ve por defecto su categoría.

@@ -61,6 +61,8 @@ class Club extends Model
         'ask_player_category' => true,
         // Escalas de categorías de jugador, de la mejor a la más baja. Vacío = 1ª … 6ª (ver App\Support\PlayerCategory).
         'category_scales' => [],
+        // Texto libre en la página del ranking: premios de fin de año, auspiciadores, cómo se suman puntos.
+        'ranking_description' => '',
         'ranking_size_scale' => [['min_teams' => 2, 'percent' => 40], ['min_teams' => 6, 'percent' => 70], ['min_teams' => 12, 'percent' => 100]],
     ];
 

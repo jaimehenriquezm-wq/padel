@@ -16,6 +16,7 @@ type Row = Tournament & { categories_count: number; registrations: number };
 const FILTERS = [
     { key: 'live', label: 'En curso', match: (t: Row) => t.status.value === 'in_progress' },
     { key: 'open', label: 'Inscripciones', match: (t: Row) => ['registration', 'draft'].includes(t.status.value) },
+    { key: 'interclub', label: 'Interclub', match: (t: Row) => t.type.value === 'interclub' },
     { key: 'done', label: 'Finalizados', match: (t: Row) => ['finished', 'cancelled'].includes(t.status.value) },
     { key: 'all', label: 'Todos', match: () => true },
 ] as const;
@@ -25,7 +26,7 @@ type FilterKey = (typeof FILTERS)[number]['key'];
 export default function TournamentsIndex({ tournaments }: { tournaments: Row[]; types?: Options }) {
     const defaultFilter: FilterKey = tournaments.some((t) => t.status.value === 'in_progress') ? 'live' : 'all';
     const [filter, setFilter] = useStickyState<FilterKey>('padelea.tournaments.filter', defaultFilter);
-    const active = FILTERS.find((f) => f.key === filter) ?? FILTERS[3];
+    const active = FILTERS.find((f) => f.key === filter) ?? FILTERS[FILTERS.length - 1];
     const list = tournaments.filter(active.match);
 
     return (
@@ -33,13 +34,20 @@ export default function TournamentsIndex({ tournaments }: { tournaments: Row[]; 
             <PageHeader
                 eyebrow="Competencias"
                 title="Torneos"
-                description="Crea torneos, administra inscripciones, sortea los cuadros y carga resultados en vivo."
+                description="Crea torneos, americanos e interclubes; administra inscripciones, pagos, cuadros y resultados en vivo."
                 actions={
-                    <Button asChild size="lg" className="px-5">
-                        <Link href={route('admin.tournaments.create')}>
-                            <Plus /> Nuevo torneo
-                        </Link>
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        <Button asChild size="lg" variant="outline">
+                            <Link href={route('admin.tournaments.participation')}>
+                                <Medal /> Participación
+                            </Link>
+                        </Button>
+                        <Button asChild size="lg" className="px-5">
+                            <Link href={route('admin.tournaments.create')}>
+                                <Plus /> Nuevo evento
+                            </Link>
+                        </Button>
+                    </div>
                 }
             />
 

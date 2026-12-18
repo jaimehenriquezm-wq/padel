@@ -79,6 +79,23 @@ class SaleService
         });
     }
 
+    /**
+     * Carrito: varias líneas con el mismo comprador y medio de pago. Crea una venta por línea (cada una con su
+     * pago y su movimiento de stock); si una falla, no queda ninguna.
+     *
+     * @param  array<int, array{product_id?:?int, concept?:?string, quantity:int, unit_price?:?int}>  $items
+     * @param  array{method:string, user_id?:?int, customer_name?:?string}  $buyer
+     * @return array<int, Sale>
+     */
+    public function sellMany(Club $club, array $items, array $buyer, User $seller): array
+    {
+        if (! $items) {
+            throw new BusinessRuleException('Agrega al menos un producto.');
+        }
+
+        return DB::transaction(fn () => array_map(fn (array $item) => $this->sell($club, $item + $buyer, $seller), array_values($items)));
+    }
+
     /** Anula una venta: reembolsa sus pagos vigentes, deja de ser deuda y devuelve el stock. */
     public function void(Sale $sale, string $reason, ?User $by = null): Sale
     {

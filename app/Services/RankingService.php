@@ -106,7 +106,8 @@ class RankingService
             RankingPoint::withoutGlobalScopes()->where('tournament_id', $tournament->id)->delete();
             foreach ($tournament->categories as $category) {
                 // Los puntos se escalan según cuántas parejas jugaron la categoría (ajuste «ranking_size_scale»).
-                $percent = $this->sizePercent($tournament->club, $this->teamsPlayed($category));
+                // y por el multiplicador del torneo (p. ej. puntos dobles en invierno).
+                $percent = $this->sizePercent($tournament->club, $this->teamsPlayed($category)) * $this->multiplier($tournament) / 100;
                 foreach ($this->stagesReached($category) as $userId => $stage) {
                     $points = (int) round(((int) ($rules[$stage->value] ?? 0)) * $percent / 100);
                     if ($points <= 0) {
@@ -175,7 +176,7 @@ class RankingService
     /**
      * Puntos que recibe el campeón de la categoría con las parejas que hay ahora (para mostrar en el torneo).
      *
-     * @return array{points: int, base: int, percent: int, teams: int}|null null si el torneo no suma ranking
+     * @return array{points: int, base: int, percent: int, teams: int, multiplier: int}|null null si el torneo no suma ranking
      */
     public function championPoints(TournamentCategory $category): ?array
     {
@@ -189,8 +190,15 @@ class RankingService
             ->where('stage_reached', StageReached::Champion->value)->value('points') ?? RankingPointRule::DEFAULTS[$type]['champion']);
         $teams = $this->teamsPlayed($category);
         $percent = $this->sizePercent($club, $teams);
+        $multiplier = $this->multiplier($tournament);
 
-        return ['points' => (int) round($base * $percent / 100), 'base' => $base, 'percent' => $percent, 'teams' => $teams];
+        return ['points' => (int) round($base * $percent / 100 * $multiplier / 100), 'base' => $base, 'percent' => $percent, 'teams' => $teams, 'multiplier' => $multiplier];
+    }
+
+    /** Porcentaje de puntos que entrega el torneo: 100 normal, 200 puntos dobles. */
+    public function multiplier(Tournament $tournament): int
+    {
+        return max(0, (int) ($tournament->ranking_multiplier ?? 100));
     }
 
     /** Ronda alcanzada por cada jugador de la categoría. @return array<int, StageReached> */

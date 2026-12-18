@@ -36,6 +36,7 @@ export function TournamentFormDialog({
         registration_closes_at: t?.registration_closes_at ?? '',
         is_public: t?.is_public ?? true,
         awards_ranking: t?.awards_ranking ?? true,
+        ranking_multiplier: t?.ranking_multiplier ?? 100,
         allow_unavailability: t?.allow_unavailability ?? true,
         prizes: t?.prizes ?? '',
         payment_info: t?.payment_info ?? '',
@@ -182,6 +183,13 @@ export function TournamentFormDialog({
                             checked={data.awards_ranking}
                             onChange={(v) => setData('awards_ranking', v)}
                         />
+                        {data.awards_ranking && (
+                            <MultiplierField
+                                value={data.ranking_multiplier}
+                                onChange={(v) => setData('ranking_multiplier', v)}
+                                error={errors.ranking_multiplier}
+                            />
+                        )}
                         <ToggleRow
                             label="Restricciones horarias"
                             hint="Las parejas indican al inscribirse los horarios en que no pueden jugar; la programación los respeta."
@@ -266,5 +274,28 @@ export function ToggleRow({ label, hint, checked, onChange }: { label: string; h
             </span>
             <Switch checked={checked} onCheckedChange={(v) => onChange(v === true)} />
         </label>
+    );
+}
+
+const MULTIPLIERS: [number, string][] = [
+    [100, 'Normales'],
+    [150, '1,5 veces (150 %)'],
+    [200, 'Dobles'],
+    [300, 'Triples'],
+];
+
+/** Puntos de ranking que entrega el torneo: sirve para premiar fechas difíciles (p. ej. puntos dobles en invierno). */
+export function MultiplierField({ value, onChange, error }: { value: number; onChange: (v: number) => void; error?: string }) {
+    const options = MULTIPLIERS.some(([v]) => v === value) ? MULTIPLIERS : [...MULTIPLIERS, [value, `${value} %`] as [number, string]];
+    return (
+        <Field label="Puntos de ranking" error={error} hint="Puntos dobles en fechas difíciles (invierno, feriados) para motivar a jugar.">
+            <NativeSelect value={value} onChange={(e) => onChange(Number(e.target.value))}>
+                {options.map(([v, l]) => (
+                    <option key={v} value={v}>
+                        {l}
+                    </option>
+                ))}
+            </NativeSelect>
+        </Field>
     );
 }

@@ -61,3 +61,10 @@ export function initials(name: string): string {
 export function ucfirst(text: string | null | undefined): string {
     return text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
 }
+
+/** «puntos dobles», «150 % de los puntos»… según el multiplicador de ranking de un torneo. */
+export function multiplierLabel(percent: number): string {
+    if (percent === 200) return 'puntos dobles';
+    if (percent === 300) return 'puntos triples';
+    return `${percent} % de los puntos`;
+}

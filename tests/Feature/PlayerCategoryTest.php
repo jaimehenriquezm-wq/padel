@@ -259,7 +259,7 @@ class PlayerCategoryTest extends TestCase
         for ($i = 0; $i < 4; $i++) {
             $regs[] = $this->register($cat, $this->player("A$i"), $this->player("B$i"));
         }
-        $this->assertSame(['points' => 40, 'base' => 100, 'percent' => 40, 'teams' => 4], app(RankingService::class)->championPoints($cat->fresh()));
+        $this->assertSame(['points' => 40, 'base' => 100, 'percent' => 40, 'teams' => 4, 'multiplier' => 100], app(RankingService::class)->championPoints($cat->fresh()));
 
         app(DrawService::class)->generate($cat->fresh());
         foreach ([1, 2] as $round) {
@@ -270,6 +270,60 @@ class PlayerCategoryTest extends TestCase
         app(RankingService::class)->closeTournament($this->tournament->fresh());
         $final = $cat->matches()->where('round', 2)->first();
         $this->assertSame(40, (int) RankingPoint::where('user_id', $final->team1_player1_id)->sum('points'));
+    }
+
+    public function test_double_points_tournament_awards_twice_the_points(): void
+    {
+        $this->tournament->update(['ranking_multiplier' => 200]);
+        $cat = $this->category('Abierta');
+        for ($i = 0; $i < 4; $i++) {
+            $this->register($cat, $this->player("A$i"), $this->player("B$i"));
+        }
+        $this->assertSame(80, app(RankingService::class)->championPoints($cat->fresh())['points']);
+
+        app(DrawService::class)->generate($cat->fresh());
+        foreach ([1, 2] as $round) {
+            foreach ($cat->matches()->where('round', $round)->where('status', '!=', 'bye')->get() as $m) {
+                app(MatchResultService::class)->record($m->fresh(), [[6, 3], [6, 4]]);
+            }
+        }
+        app(RankingService::class)->closeTournament($this->tournament->fresh());
+        $final = $cat->matches()->where('round', 2)->first();
+        $this->assertSame(80, (int) RankingPoint::where('user_id', $final->team1_player1_id)->sum('points'));
+    }
+
+    public function test_ranking_page_defaults_to_player_category_and_shows_club_text(): void
+    {
+        $this->setting('ranking_description', 'Premios para los campeones 2027');
+        $me = $this->ofCategory('4ª', 'Yo');
+        foreach (['4ª', '5ª'] as $level) {
+            RankingPoint::create(['club_id' => $this->club->id, 'user_id' => $me->id, 'tournament_id' => $this->tournament->id,
+                'level' => $level, 'gender' => 'male', 'points' => 10, 'stage_reached' => 'champion', 'reason' => 'x',
+                'awarded_on' => today(), 'expires_on' => today()->addYear()]);
+        }
+        $this->actingAs($me)->get("/c/{$this->club->slug}/ranking")
+            ->assertInertia(fn ($p) => $p->where('level', '4ª')->where('description', 'Premios para los campeones 2027'));
+        $this->actingAs($me)->get("/c/{$this->club->slug}/ranking?categoria=todas")->assertInertia(fn ($p) => $p->where('level', null));
+    }
+
+    public function test_participation_counts_events_per_player_in_the_year(): void
+    {
+        $a = $this->player('Ana');
+        $b = $this->player('Bea');
+        $this->register($this->category('4ª'), $a, $b);
+        $this->register($this->category('5ª'), $a, $this->player('Cata')); // mismo evento: cuenta una vez
+        $inter = Tournament::create(['club_id' => $this->club->id, 'name' => 'Interclub El Sol', 'type' => 'interclub', 'starts_on' => '2026-12-27',
+            'status' => 'registration', 'awards_ranking' => false]);
+        $cat = TournamentCategory::create(['club_id' => $this->club->id, 'tournament_id' => $inter->id, 'name' => '4ª', 'level' => '4ª',
+            'format' => CategoryFormat::RoundRobin, 'capacity' => null, 'price' => 5000]);
+        $this->register($cat, $a, $b);
+
+        $this->actingAs($this->owner)->get("/c/{$this->club->slug}/admin/torneos/participacion?anio=2026")
+            ->assertInertia(fn ($p) => $p->component('admin/tournaments/participation')
+                ->where('rows.0.user_id', $a->id)->where('rows.0.total', 2)->where('rows.0.by_type.interclub', 1)
+                ->where('rows.1.user_id', $b->id)->where('rows.1.total', 2)->where('rows.2.total', 1));
+        $this->actingAs($this->owner)->get("/c/{$this->club->slug}/admin/torneos/participacion?anio=2026&tipo=interclub")
+            ->assertInertia(fn ($p) => $p->has('rows', 2));
     }
 
     // ── Perfil público ─────────────────────────────────────────────────

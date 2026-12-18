@@ -2,7 +2,7 @@ import { CategorySelect, useCategoryGroups } from '@/components/padel/category-s
 import { Field, MoneyInput, NativeSelect } from '@/components/padel/field';
 import { PageHeader } from '@/components/padel/page-header';
 import { FormatPreview } from '@/components/tournament-admin/format-preview';
-import { ToggleRow } from '@/components/tournament-admin/tournament-form-dialog';
+import { MultiplierField, ToggleRow } from '@/components/tournament-admin/tournament-form-dialog';
 import type { Options } from '@/components/tournament-admin/types';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -21,6 +21,7 @@ import {
     ChevronDown,
     Copy,
     GitBranch,
+    Handshake,
     ImagePlus,
     LayoutGrid,
     ListOrdered,
@@ -80,6 +81,7 @@ type WizardData = {
     payment_info: string;
     is_public: boolean;
     awards_ranking: boolean;
+    ranking_multiplier: number;
     allow_unavailability: boolean;
     cover: File | null;
     categories: CategoryDraft[];
@@ -152,7 +154,18 @@ const EVENT_TYPES: { format: string; title: string; icon: LucideIcon; text: stri
         example: 'Ej.: 8 jugadores, el 1º y el 4º contra el 2º y el 3º.',
         ideal: 'Grupos de distintos niveles.',
     },
+    {
+        format: 'interclub',
+        title: 'Interclub',
+        icon: Handshake,
+        text: 'Anotas a tus jugadores por categoría para un interclub. El cuadro lo arma el club organizador; aquí llevas la nómina, los pagos y los consumos.',
+        example: 'Ej.: Interclub con El Sol, 30 parejas en 5 categorías.',
+        ideal: 'Saber quién fue, quién pagó y quién participa más en el año.',
+    },
 ];
+
+/** Interclub: en el asistente es un tipo de evento; por dentro sus categorías son «todos contra todos» sin cuadro. */
+const INTERCLUB = 'interclub';
 
 const EXPECTED = [
     { value: 5, label: 'Hasta 6' },
@@ -188,6 +201,7 @@ const TOURNAMENT_FIELDS = [
     'payment_info',
     'is_public',
     'awards_ranking',
+    'ranking_multiplier',
     'allow_unavailability',
     'cover',
 ];
@@ -255,6 +269,7 @@ export default function TournamentWizard(props: Props) {
         payment_info: '',
         is_public: true,
         awards_ranking: true,
+        ranking_multiplier: 100,
         allow_unavailability: true,
         cover: null,
         categories: [],
@@ -264,11 +279,15 @@ export default function TournamentWizard(props: Props) {
 
     const coverPreview = useObjectUrl(data.cover);
 
-    const pickFormat = (format: string) => {
+    const pickFormat = (picked: string) => {
+        const interclub = picked === INTERCLUB;
+        const format = interclub ? 'round_robin' : picked;
         setData((d) => ({
             ...d,
             format,
-            type: typeFor(format),
+            type: interclub ? INTERCLUB : typeFor(format),
+            // Un interclub no suma ranking del club; si se vuelve a un torneo, se reactiva.
+            awards_ranking: interclub ? false : d.type === INTERCLUB ? true : d.awards_ranking,
             // Las categorías ya agregadas toman el nuevo formato (se puede cambiar por categoría en el paso 4).
             categories: d.categories.map((c) => ({
                 ...blankCategory(format),
@@ -317,7 +336,8 @@ export default function TournamentWizard(props: Props) {
             forceFormData: !!data.cover,
             onSuccess: () => {
                 form.clearErrors();
-                setStep((s) => Math.min(STEPS.length, s + 1));
+                // El interclub no tiene «Cómo se juega»: el cuadro lo arma el club organizador.
+                setStep((s) => Math.min(STEPS.length, s === 3 && data.type === INTERCLUB ? 5 : s + 1));
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             },
             onError: goToFirstError,
@@ -331,7 +351,7 @@ export default function TournamentWizard(props: Props) {
 
     const back = () => {
         form.clearErrors();
-        setStep((s) => Math.max(1, s - 1));
+        setStep((s) => Math.max(1, s === 5 && data.type === INTERCLUB ? 3 : s - 1));
     };
 
     // Paso 3 sin categorías: se agrega una para empezar.
@@ -363,7 +383,15 @@ export default function TournamentWizard(props: Props) {
             <Stepper step={step} onGo={(s) => s < step && (form.clearErrors(), setStep(s))} />
 
             <div className="mt-6">
-                {step === 1 && <StepType value={data.format} expected={expected} onExpected={setExpected} onPick={pickFormat} error={err.format} />}
+                {step === 1 && (
+                    <StepType
+                        value={data.type === INTERCLUB ? INTERCLUB : data.format}
+                        expected={expected}
+                        onExpected={setExpected}
+                        onPick={pickFormat}
+                        error={err.format}
+                    />
+                )}
                 {step === 2 && <StepData data={data} setData={setData} errors={err} types={props.types} coverPreview={coverPreview} />}
                 {step === 3 && (
                     <StepCategories
@@ -623,6 +651,13 @@ function StepData({
                         checked={data.awards_ranking}
                         onChange={(v) => setData('awards_ranking', v)}
                     />
+                    {data.awards_ranking && (
+                        <MultiplierField
+                            value={data.ranking_multiplier}
+                            onChange={(v) => setData('ranking_multiplier', v)}
+                            error={errors.ranking_multiplier}
+                        />
+                    )}
                     <ToggleRow
                         label="Pueden indicar cuándo NO pueden jugar"
                         hint="Al inscribirse, cada pareja marca sus horarios imposibles."

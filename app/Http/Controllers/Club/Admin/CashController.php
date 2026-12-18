@@ -119,20 +119,36 @@ class CashController extends Controller
 
     public function sale(Request $request, SaleService $sales)
     {
-        $data = $request->validate([
-            'product_id' => ['nullable', 'integer'],
-            'concept' => ['required_without:product_id', 'nullable', 'string', 'max:120'],
-            'quantity' => ['required', 'integer', 'min:1', 'max:999'],
-            'unit_price' => ['required_without:product_id', 'nullable', 'integer', 'min:0'],
+        $buyer = $request->validate([
             'method' => ['required', Rule::in([...array_column(PaymentMethod::cases(), 'value'), SaleService::ON_ACCOUNT])],
             'user_id' => ['nullable', 'integer', Rule::exists('club_user', 'user_id')->where('club_id', $this->current->id())],
             'customer_name' => ['nullable', 'string', 'max:120'],
         ]);
-        $sale = $sales->sell($this->current->get(), $data, $request->user());
+        // Carrito (`items`) o una sola línea con los campos sueltos.
+        if ($request->has('items')) {
+            $items = $request->validate([
+                'items' => ['required', 'array', 'min:1', 'max:30'],
+                'items.*.product_id' => ['nullable', 'integer'],
+                'items.*.concept' => ['required_without:items.*.product_id', 'nullable', 'string', 'max:120'],
+                'items.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
+                'items.*.unit_price' => ['required_without:items.*.product_id', 'nullable', 'integer', 'min:0'],
+            ])['items'];
+        } else {
+            $items = [$request->validate([
+                'product_id' => ['nullable', 'integer'],
+                'concept' => ['required_without:product_id', 'nullable', 'string', 'max:120'],
+                'quantity' => ['required', 'integer', 'min:1', 'max:999'],
+                'unit_price' => ['required_without:product_id', 'nullable', 'integer', 'min:0'],
+            ])];
+        }
+        $items = array_map(fn (array $i) => array_intersect_key($i, array_flip(['product_id', 'concept', 'quantity', 'unit_price'])), $items);
+        $sold = $sales->sellMany($this->current->get(), $items, $buyer, $request->user());
+        $n = count($sold);
+        $what = $n === 1 ? '' : " ({$n} productos)";
 
-        return back()->with('success', $data['method'] === SaleService::ON_ACCOUNT
-            ? "Venta anotada a la cuenta de {$sale->customerName()}."
-            : 'Venta registrada.');
+        return back()->with('success', $buyer['method'] === SaleService::ON_ACCOUNT
+            ? "Venta{$what} anotada a la cuenta de {$sold[0]->customerName()}."
+            : "Venta registrada{$what}.");
     }
 
     /** Cobra un consumo que había quedado anotado a la cuenta. */

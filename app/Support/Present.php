@@ -152,6 +152,7 @@ class Present
             'description' => $t->description, 'starts_on' => $t->starts_on->format('Y-m-d'), 'ends_on' => $t->ends_on?->format('Y-m-d'),
             'date_range' => $t->dateRange(), 'registration_closes_at' => $t->registration_closes_at?->format('Y-m-d\TH:i'),
             'registration_open' => $t->registrationOpen(), 'is_public' => $t->is_public, 'awards_ranking' => $t->awards_ranking,
+            'ranking_multiplier' => (int) ($t->ranking_multiplier ?? 100),
             'prizes' => $t->prizes, 'rules' => $t->rules, 'cover' => $t->coverUrl(), 'venue' => $t->venue,
             'allow_unavailability' => (bool) $t->allow_unavailability, 'days' => $t->days(), 'payment_info' => $t->payment_info,
         ];

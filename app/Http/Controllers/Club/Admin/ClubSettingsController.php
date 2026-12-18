@@ -64,6 +64,7 @@ class ClubSettingsController extends Controller
             'settings.category_eligibility' => ['nullable', Rule::in(EligibilityService::MODES)],
             'settings.ask_player_category' => ['nullable', 'boolean'],
             'settings.ranking_size_scale' => ['nullable'],
+            'settings.ranking_description' => ['nullable', 'string', 'max:3000'],
             'settings.category_scales' => ['nullable'],
             'ranking_rules' => ['array'],
             'logo' => ['nullable', 'image', 'max:2048'],
@@ -96,6 +97,10 @@ class ClubSettingsController extends Controller
     {
         $out = [];
         foreach (Club::DEFAULT_SETTINGS as $key => $default) {
+            // Un texto vaciado llega como null: se guarda vacío (así se puede borrar).
+            if (is_string($default) && array_key_exists($key, $input) && $input[$key] === null) {
+                $input[$key] = '';
+            }
             if (! array_key_exists($key, $input) || $input[$key] === null) {
                 continue;
             }

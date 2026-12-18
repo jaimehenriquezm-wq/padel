@@ -148,6 +148,7 @@ $clubRoutes = function () {
 
         // Torneos
         Route::get('torneos', [Admin\TournamentController::class, 'index'])->name('tournaments.index')->middleware($can('tournaments.view'));
+        Route::get('torneos/participacion', [Admin\TournamentController::class, 'participation'])->name('tournaments.participation')->middleware($can('tournaments.view'));
         // Asistente para crear torneos (antes de torneos/{tournament} para que «nuevo» no se lea como un torneo).
         Route::middleware($can('tournaments.manage'))->group(function () {
             Route::get('torneos/nuevo', [Admin\TournamentWizardController::class, 'create'])->name('tournaments.create');

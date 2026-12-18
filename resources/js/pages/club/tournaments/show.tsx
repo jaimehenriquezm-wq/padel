@@ -16,7 +16,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import ClubLayout from '@/layouts/club-layout';
 import { useAuthLinks } from '@/lib/auth-links';
-import { clp, dateLabel, ucfirst } from '@/lib/format';
+import { clp, dateLabel, multiplierLabel, ucfirst } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Category, ChampionPoints, Match, PlayerLink, SharedData, StandingRow, Tournament, Unavailability } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
@@ -363,8 +363,16 @@ function CategoryView({ cat, tournament }: { cat: CategoryData; tournament: Tour
                                 </span>
                             ) : (
                                 <span>
-                                    El campeón suma hasta <strong className="text-foreground">{cat.champion_points.base} puntos</strong> de ranking:
-                                    mientras más parejas jueguen, más puntos reparte (hoy, {cat.champion_points.points}).
+                                    El campeón suma hasta{' '}
+                                    <strong className="text-foreground">
+                                        {Math.round((cat.champion_points.base * (cat.champion_points.multiplier ?? 100)) / 100)} puntos
+                                    </strong>{' '}
+                                    de ranking: mientras más parejas jueguen, más puntos reparte (hoy, {cat.champion_points.points}).
+                                </span>
+                            )}
+                            {(cat.champion_points.multiplier ?? 100) !== 100 && (
+                                <span className="bg-ball text-ball-foreground rounded-full px-2 py-0.5 text-xs font-bold">
+                                    ¡{ucfirst(multiplierLabel(cat.champion_points.multiplier ?? 100))}!
                                 </span>
                             )}
                         </p>

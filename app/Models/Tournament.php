@@ -19,7 +19,7 @@ class Tournament extends Model
 
     protected $guarded = ['id'];
 
-    protected $attributes = ['type' => 'tournament', 'status' => 'draft', 'is_public' => true, 'awards_ranking' => true, 'allow_unavailability' => true];
+    protected $attributes = ['type' => 'tournament', 'status' => 'draft', 'is_public' => true, 'awards_ranking' => true, 'ranking_multiplier' => 100, 'allow_unavailability' => true];
 
     protected static function booted(): void
     {
@@ -44,6 +44,7 @@ class Tournament extends Model
             'registration_closes_at' => 'datetime',
             'is_public' => 'boolean',
             'awards_ranking' => 'boolean',
+            'ranking_multiplier' => 'integer',
             'allow_unavailability' => 'boolean',
             'schedule_options' => 'array',
             'status' => TournamentStatus::class,

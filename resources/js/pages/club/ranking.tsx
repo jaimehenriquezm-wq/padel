@@ -15,10 +15,12 @@ interface Props {
     genders: Record<string, string>;
     rows: RankingRow[];
     validity_months: number;
+    /** Texto del club: premios de fin de año, auspiciadores… */
+    description: string | null;
     me: number | null;
 }
 
-export default function Ranking({ levels, level, gender, genders, rows, validity_months, me }: Props) {
+export default function Ranking({ levels, level, gender, genders, rows, validity_months, description, me }: Props) {
     const { club } = usePage<SharedData>().props;
     const [q, setQ] = useState('');
     const go = (params: { categoria?: string | null; genero?: string | null }) => {
@@ -48,7 +50,7 @@ export default function Ranking({ levels, level, gender, genders, rows, validity
                         {[null, ...levels].map((l) => (
                             <button
                                 key={l ?? 'todas'}
-                                onClick={() => go({ categoria: l })}
+                                onClick={() => go({ categoria: l ?? 'todas' })}
                                 className={cn(
                                     'shrink-0 rounded-full px-4 py-2 text-sm font-bold transition',
                                     l === (level ?? null)
@@ -91,6 +93,12 @@ export default function Ranking({ levels, level, gender, genders, rows, validity
     return (
         <ClubLayout title="Ranking" hero={hero}>
             <div className="mx-auto max-w-4xl">
+                {description && (
+                    <div className="bg-card mb-5 flex gap-3 rounded-2xl border p-4 shadow-xs">
+                        <Trophy className="mt-0.5 size-5 shrink-0 text-amber-500" />
+                        <p className="text-sm whitespace-pre-line">{description}</p>
+                    </div>
+                )}
                 {rows.length === 0 ? (
                     <EmptyState
                         icon={Trophy}

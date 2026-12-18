@@ -26,6 +26,7 @@ use App\Models\User;
 use App\Notifications\RegistrationNotification;
 use App\Notifications\TournamentMatchesNotification;
 use App\Services\ClubSetupService;
+use App\Services\ParticipationService;
 use App\Services\PaymentService;
 use App\Services\RankingService;
 use App\Services\ReservationExtrasService;
@@ -55,6 +56,22 @@ class TournamentController extends Controller
                 'categories_count' => $t->categories_count,
                 'registrations' => $t->registrations()->whereIn('tournament_registrations.status', ['pending', 'confirmed'])->count(),
             ]),
+            'types' => TournamentType::options(),
+        ]);
+    }
+
+    /** Quiénes participan en los eventos del año (torneos, americanos, interclubes), de más a menos. */
+    public function participation(Request $request, ParticipationService $participation, CurrentClub $current)
+    {
+        $club = $current->get();
+        $year = max(2000, min(2100, $request->integer('anio', (int) now()->format('Y'))));
+        $type = TournamentType::tryFrom((string) $request->query('tipo'))?->value;
+
+        return Inertia::render('admin/tournaments/participation', [
+            'rows' => $participation->table($club, $year, $type),
+            'year' => $year,
+            'type' => $type,
+            'years' => $participation->years($club),
             'types' => TournamentType::options(),
         ]);
     }
@@ -166,7 +183,9 @@ class TournamentController extends Controller
         }
         $n = $ranking->closeTournament($tournament);
 
-        return back()->with('success', "Torneo finalizado. Se asignaron puntos de ranking a {$n} jugadores.");
+        return back()->with('success', $tournament->awards_ranking
+            ? "Torneo finalizado. Se asignaron puntos de ranking a {$n} jugadores."
+            : 'Evento finalizado. Queda en el historial con su nómina y pagos.');
     }
 
     public function schedule(Request $request, Tournament $tournament, SchedulingService $scheduler)
@@ -658,6 +677,7 @@ class TournamentController extends Controller
             'registration_closes_at' => ['nullable', 'date'],
             'is_public' => ['boolean'],
             'awards_ranking' => ['boolean'],
+            'ranking_multiplier' => ['nullable', 'integer', 'min:10', 'max:500'],
             'allow_unavailability' => ['boolean'],
             'prizes' => ['nullable', 'string', 'max:2000'],
             'rules' => ['nullable', 'string', 'max:5000'],
@@ -668,6 +688,9 @@ class TournamentController extends Controller
         ], ['cover.max' => 'El flyer no puede pesar más de 4 MB.', 'cover.image' => 'El flyer debe ser una imagen.']);
         // Flyer del torneo: se guarda al validar; «remove_cover» lo quita.
         unset($data['cover'], $data['remove_cover']);
+        if (array_key_exists('ranking_multiplier', $data)) {
+            $data['ranking_multiplier'] = $data['ranking_multiplier'] ?? 100;
+        }
         if ($request->hasFile('cover')) {
             $data['cover_path'] = $request->file('cover')->store('tournaments/'.app(CurrentClub::class)->id(), 'public');
         } elseif ($request->boolean('remove_cover')) {

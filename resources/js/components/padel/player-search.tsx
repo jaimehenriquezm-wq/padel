@@ -19,6 +19,8 @@ export function PlayerSearch({
     exclude = [],
     createLabel = (text: string) => `Registrar «${text}» como jugador nuevo`,
     onGuest,
+    guestLabel = (text: string) => `Anotar «${text}» como invitado`,
+    guestHint = 'No se guarda en la lista de jugadores.',
 }: {
     value: FoundPlayer | null;
     onChange: (p: FoundPlayer | null) => void;
@@ -29,6 +31,8 @@ export function PlayerSearch({
     createLabel?: (text: string) => string;
     /** Opción principal para anotar el nombre como invitado, sin guardarlo en la lista de jugadores. */
     onGuest?: (text: string) => void;
+    guestLabel?: (text: string) => string;
+    guestHint?: string;
 }) {
     const [q, setQ] = useState('');
     const [open, setOpen] = useState(false);
@@ -127,8 +131,8 @@ export function PlayerSearch({
                     >
                         <UserRound className="mt-0.5 size-4 shrink-0" />
                         <span>
-                            Anotar «{q.trim()}» como invitado
-                            <span className="text-muted-foreground block text-xs font-normal">No se guarda en la lista de jugadores.</span>
+                            {guestLabel(q.trim())}
+                            <span className="text-muted-foreground block text-xs font-normal">{guestHint}</span>
                         </span>
                     </button>
                 )}

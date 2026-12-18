@@ -99,6 +99,20 @@ class TournamentWizardTest extends TestCase
         $this->assertTrue($t->registrationOpen());
     }
 
+    public function test_creates_interclub_without_ranking(): void
+    {
+        $this->actingAs($this->owner)->post($this->url('/admin/torneos/asistente'), [
+            'step' => 5, 'publish' => true, 'format' => 'round_robin', 'name' => 'Interclub El Sol', 'type' => 'interclub',
+            'starts_on' => '2026-12-20', 'awards_ranking' => false, 'is_public' => true,
+            'categories' => [['name' => '4ª', 'level' => '4ª', 'gender' => 'male', 'format' => 'round_robin', 'price' => 5000]],
+        ])->assertRedirect();
+
+        $t = Tournament::where('name', 'Interclub El Sol')->firstOrFail();
+        $this->assertSame('interclub', $t->type->value);
+        $this->assertFalse($t->awards_ranking);
+        $this->assertSame(1, $t->categories()->count());
+    }
+
     public function test_saves_as_draft_without_opening_registration(): void
     {
         // Como lo envía Inertia sin flyer: JSON.
