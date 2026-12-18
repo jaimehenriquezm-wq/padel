@@ -146,6 +146,7 @@ class TournamentController extends Controller
             ...($tournament->type === TournamentType::Interclub ? [
                 'interclub_matches' => app(InterclubService::class)->present($tournament),
                 'interclub_teams' => app(InterclubService::class)->presentTeams($tournament),
+                'interclub_pairs' => app(InterclubService::class)->presentPairs($tournament),
                 'standings' => app(InterclubService::class)->standings($tournament),
             ] : []),
         ]);
@@ -685,6 +686,7 @@ class TournamentController extends Controller
             'awards_ranking' => ['boolean'],
             'ranking_multiplier' => ['nullable', 'integer', 'min:10', 'max:500'],
             'is_home' => ['nullable', 'boolean'],
+            'matches_per_pair' => ['nullable', 'integer', 'min:1', 'max:10'],
             'allow_unavailability' => ['boolean'],
             'prizes' => ['nullable', 'string', 'max:2000'],
             'rules' => ['nullable', 'string', 'max:5000'],
@@ -695,6 +697,9 @@ class TournamentController extends Controller
         ], ['cover.max' => 'El flyer no puede pesar más de 4 MB.', 'cover.image' => 'El flyer debe ser una imagen.']);
         // Flyer del torneo: se guarda al validar; «remove_cover» lo quita.
         unset($data['cover'], $data['remove_cover']);
+        if (array_key_exists('matches_per_pair', $data)) {
+            $data['matches_per_pair'] = $data['matches_per_pair'] ?? 2;
+        }
         if (array_key_exists('ranking_multiplier', $data)) {
             $data['ranking_multiplier'] = $data['ranking_multiplier'] ?? 100;
         }

@@ -84,6 +84,7 @@ type WizardData = {
     ranking_multiplier: number;
     rival_teams: string;
     is_home: boolean | null;
+    matches_per_pair: number;
     allow_unavailability: boolean;
     cover: File | null;
     categories: CategoryDraft[];
@@ -160,7 +161,7 @@ const EVENT_TYPES: { format: string; title: string; icon: LucideIcon; text: stri
         format: 'interclub',
         title: 'Interclub',
         icon: Handshake,
-        text: 'Dos o más clubes por categoría. Anotas tu nómina, cobras inscripciones y consumos, y cargas a mano los partidos y resultados por equipo.',
+        text: 'Dos o más clubes. En cada categoría las parejas se numeran por equipo y cada una juega 2 partidos; los cruces se asignan a mano.',
         example: 'Ej.: Padelíssimo, Pádel del Sol y Club Norte; 7 parejas por categoría.',
         ideal: 'Saber quién fue, quién pagó y quién participa más en el año.',
     },
@@ -206,6 +207,7 @@ const TOURNAMENT_FIELDS = [
     'ranking_multiplier',
     'rival_teams',
     'is_home',
+    'matches_per_pair',
     'allow_unavailability',
     'cover',
 ];
@@ -276,6 +278,7 @@ export default function TournamentWizard(props: Props) {
         ranking_multiplier: 100,
         rival_teams: '',
         is_home: null,
+        matches_per_pair: 2,
         allow_unavailability: true,
         cover: null,
         categories: [],
@@ -638,6 +641,8 @@ function StepData({
                         isHome={data.is_home}
                         onRival={(v) => setData('rival_teams', v)}
                         onHome={(v) => setData('is_home', v)}
+                        perPair={data.matches_per_pair}
+                        onPerPair={(v) => setData('matches_per_pair', v)}
                         errors={errors}
                     />
                 )}
@@ -1251,12 +1256,14 @@ function StepReview({
                                     {c.name} <span className="text-muted-foreground font-sans text-sm font-normal">· {genders[c.gender]}</span>
                                 </div>
                                 <div className="text-muted-foreground text-sm">
-                                    {formats[c.format]} ·{' '}
-                                    {c.capacity ? `hasta ${c.capacity} ${individual ? 'jugadores' : 'parejas'}` : 'sin límite de cupos'} ·{' '}
+                                    {data.type === INTERCLUB
+                                        ? `Interclub: cada pareja juega ${data.matches_per_pair} partidos, cruces a mano`
+                                        : formats[c.format]}{' '}
+                                    · {c.capacity ? `hasta ${c.capacity} ${individual ? 'jugadores' : 'parejas'}` : 'sin límite de cupos'} ·{' '}
                                     {c.price ? `${clp(Number(c.price))} ${individual ? 'por jugador' : 'por pareja'}` : 'Gratis'}
                                 </div>
                             </div>
-                            <FormatPreview category={c} className="mt-3" />
+                            {data.type !== INTERCLUB && <FormatPreview category={c} className="mt-3" />}
                         </div>
                     );
                 })}

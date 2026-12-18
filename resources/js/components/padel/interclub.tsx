@@ -4,8 +4,23 @@ import { Clock, MapPin } from 'lucide-react';
 
 export type InterclubTeam = { id: number; name: string; is_own: boolean };
 
+export type InterclubPair = {
+    id: number;
+    category_id: number;
+    team_id: number;
+    number: number;
+    names: string | null;
+    /** Pareja de la nómina del club (no se edita aquí). */
+    from_roster: boolean;
+    label: string;
+    /** Partidos ya asignados. */
+    matches: number;
+};
+
 export type InterclubMatch = {
     id: number;
+    pair1_id: number | null;
+    pair2_id: number | null;
     category_id: number | null;
     label: string | null;
     team1_id: number;

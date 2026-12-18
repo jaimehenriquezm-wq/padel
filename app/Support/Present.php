@@ -153,7 +153,7 @@ class Present
             'date_range' => $t->dateRange(), 'registration_closes_at' => $t->registration_closes_at?->format('Y-m-d\TH:i'),
             'registration_open' => $t->registrationOpen(), 'is_public' => $t->is_public, 'awards_ranking' => $t->awards_ranking,
             'ranking_multiplier' => (int) ($t->ranking_multiplier ?? 100),
-            'is_home' => $t->is_home === null ? null : (bool) $t->is_home,
+            'is_home' => $t->is_home === null ? null : (bool) $t->is_home, 'matches_per_pair' => (int) ($t->matches_per_pair ?? 2),
             'prizes' => $t->prizes, 'rules' => $t->rules, 'cover' => $t->coverUrl(), 'venue' => $t->venue,
             'allow_unavailability' => (bool) $t->allow_unavailability, 'days' => $t->days(), 'payment_info' => $t->payment_info,
         ];

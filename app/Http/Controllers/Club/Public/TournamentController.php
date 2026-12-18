@@ -259,6 +259,7 @@ class TournamentController extends Controller
             ...($tournament->type === TournamentType::Interclub ? [
                 'interclub_matches' => app(InterclubService::class)->present($tournament),
                 'interclub_teams' => app(InterclubService::class)->presentTeams($tournament),
+                'interclub_pairs' => app(InterclubService::class)->presentPairs($tournament),
                 'standings' => app(InterclubService::class)->standings($tournament),
             ] : []),
             'tournament' => Present::tournament($tournament),

@@ -323,7 +323,12 @@ export default function TournamentShow(props: ShowProps) {
                                 methods={methods}
                                 interclub={
                                     interclub
-                                        ? { tournament: t, matches: props.interclub_matches ?? [], teams: props.interclub_teams ?? [] }
+                                        ? {
+                                              tournament: t,
+                                              matches: props.interclub_matches ?? [],
+                                              teams: props.interclub_teams ?? [],
+                                              pairs: props.interclub_pairs ?? [],
+                                          }
                                         : undefined
                                 }
                             />
@@ -435,6 +440,7 @@ function CategorySection({
         tournament: ShowProps['tournament'];
         matches: NonNullable<ShowProps['interclub_matches']>;
         teams: NonNullable<ShowProps['interclub_teams']>;
+        pairs: NonNullable<ShowProps['interclub_pairs']>;
     };
     category: CategoryData;
     sub: SubTab;
@@ -542,7 +548,13 @@ function CategorySection({
                 {sub === 'cuadro' && !interclub && <DrawPanel category={c} onMatch={onMatch} />}
                 {sub === 'partidos' && !interclub && <MatchesPanel category={c} onMatch={onMatch} />}
                 {sub === 'partidos' && interclub && (
-                    <InterclubPanel tournament={interclub.tournament} category={c} matches={interclub.matches} teams={interclub.teams} />
+                    <InterclubPanel
+                        tournament={interclub.tournament}
+                        category={c}
+                        matches={interclub.matches}
+                        teams={interclub.teams}
+                        pairs={interclub.pairs}
+                    />
                 )}
             </div>
         </div>

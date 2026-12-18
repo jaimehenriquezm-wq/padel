@@ -376,20 +376,29 @@ function CategoryView({ cat, tournament }: { cat: CategoryData; tournament: Tour
                     <h2 className="font-display text-2xl font-extrabold sm:text-3xl">{cat.full_name}</h2>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         {!cat.full_name.includes(cat.gender.label) && <EnumBadge value={cat.gender} />}
-                        <EnumBadge tone="gray">{cat.format.label}</EnumBadge>
+                        {tournament.type.value === 'interclub' ? (
+                            <EnumBadge tone="gray">Interclub</EnumBadge>
+                        ) : (
+                            <EnumBadge tone="gray">{cat.format.label}</EnumBadge>
+                        )}
                         {cat.price > 0 && (
                             <EnumBadge tone="primary">
                                 {clp(cat.price)} {cat.is_individual ? 'por jugador' : 'por pareja'}
                             </EnumBadge>
                         )}
-                        {!cat.is_points && (
+                        {tournament.type.value === 'interclub' && (
+                            <span className="text-muted-foreground ml-1 text-xs">
+                                Cada pareja juega {tournament.matches_per_pair ?? 2} partidos · cruces asignados por los clubes
+                            </span>
+                        )}
+                        {!cat.is_points && tournament.type.value !== 'interclub' && (
                             <span className="text-muted-foreground ml-1 text-xs">
                                 {cat.match_format.sets === 1 ? '1 set' : `Al mejor de ${cat.match_format.sets} sets`}
                                 {cat.match_format.golden_point ? ' · punto de oro' : ''}
                                 {cat.match_format.super_tiebreak ? ' · súper tie-break' : ''}
                             </span>
                         )}
-                        {cat.is_points && (
+                        {cat.is_points && tournament.type.value !== 'interclub' && (
                             <span className="text-muted-foreground ml-1 text-xs">
                                 {cat.match_format.mode === 'time'
                                     ? `Por tiempo · ${cat.match_format.minutes ?? 20} min por ronda · se permiten empates`

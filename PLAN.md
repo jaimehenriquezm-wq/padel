@@ -202,3 +202,4 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Compartir evento por WhatsApp con mensajes de inscripción, «se está jugando» y resultados (editable).
 - [x] Ranking: puntos dobles/triples por torneo, texto del club en la página del ranking y el jugador ve por defecto su categoría.
 - [x] Interclub por equipos: 2 o más clubes, local/visita, partidos y llaves cargados a mano por categoría (otros clubes sólo con nombres), resultados y tabla por equipo en la ficha y en la página pública.
+- [x] Interclub: parejas numeradas por equipo y categoría (las del club desde la nómina), partidos por pareja configurables (2 por defecto) con contador, cruces eligiendo parejas; sin «todos contra todos» en el interclub.

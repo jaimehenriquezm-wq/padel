@@ -174,6 +174,9 @@ $clubRoutes = function () {
             Route::post('torneos/{tournament}/interclub/equipos', [Admin\InterclubController::class, 'storeTeam'])->name('interclub.teams.store');
             Route::put('interclub/equipos/{team}', [Admin\InterclubController::class, 'updateTeam'])->name('interclub.teams.update');
             Route::delete('interclub/equipos/{team}', [Admin\InterclubController::class, 'destroyTeam'])->name('interclub.teams.destroy');
+            Route::post('torneos/{tournament}/interclub/parejas', [Admin\InterclubController::class, 'storePairs'])->name('interclub.pairs.store');
+            Route::put('interclub/parejas/{pair}', [Admin\InterclubController::class, 'updatePair'])->name('interclub.pairs.update');
+            Route::delete('interclub/parejas/{pair}', [Admin\InterclubController::class, 'destroyPair'])->name('interclub.pairs.destroy');
             Route::post('torneos/{tournament}/interclub/partidos', [Admin\InterclubController::class, 'store'])->name('interclub.matches.store');
             Route::put('interclub/partidos/{match}', [Admin\InterclubController::class, 'update'])->name('interclub.matches.update');
             Route::post('interclub/partidos/{match}/resultado', [Admin\InterclubController::class, 'result'])->name('interclub.matches.result');

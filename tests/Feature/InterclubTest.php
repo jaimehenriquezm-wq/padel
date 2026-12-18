@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\CategoryFormat;
 use App\Exceptions\BusinessRuleException;
 use App\Models\InterclubMatch;
+use App\Models\InterclubPair;
 use App\Models\InterclubTeam;
 use App\Models\Tournament;
 use App\Models\TournamentCategory;
@@ -98,6 +99,39 @@ class InterclubTest extends TestCase
 
         $this->expectException(BusinessRuleException::class);
         $this->service()->removeTeam($teams['Norte']);
+    }
+
+    public function test_numbered_pairs_and_matches_by_pair(): void
+    {
+        $own = $this->service()->ownTeam($this->t);
+        $sol = $this->service()->addTeam($this->t, 'Sol');
+        $regs = [];
+        for ($i = 0; $i < 3; $i++) {
+            $regs[] = app(RegistrationService::class)->register($this->cat->fresh(), $this->player("A$i"), $this->player("B$i"));
+        }
+        $this->actingAs($this->owner)->post($this->url("/admin/torneos/{$this->t->slug}/interclub/parejas"), [
+            'category_id' => $this->cat->id, 'team_id' => $sol->id, 'count' => 7,
+        ])->assertSessionHas('success');
+
+        $pairs = collect($this->service()->presentPairs($this->t));
+        $this->assertSame([1, 2, 3], $pairs->where('team_id', $own->id)->pluck('number')->all());
+        $this->assertTrue($pairs->where('team_id', $own->id)->every('from_roster'));
+        $this->assertSame(range(1, 7), $pairs->where('team_id', $sol->id)->pluck('number')->values()->all());
+
+        $p1 = $pairs->where('team_id', $own->id)->firstWhere('number', 1);
+        $p5 = $pairs->where('team_id', $sol->id)->firstWhere('number', 5);
+        $this->actingAs($this->owner)->post($this->url("/admin/torneos/{$this->t->slug}/interclub/partidos"), [
+            'pair1_id' => $p1['id'], 'pair2_id' => $p5['id'], 'label' => 'Partido 1',
+        ])->assertSessionHas('success');
+        $m = InterclubMatch::firstOrFail();
+        $this->assertSame([$own->id, $sol->id, $this->cat->id, $regs[0]->id], [$m->team1_id, $m->team2_id, $m->tournament_category_id, $m->team1_registration_id]);
+        $this->assertStringStartsWith('Pareja 5', $m->pairName(2));
+
+        $pairs = collect($this->service()->presentPairs($this->t));
+        $this->assertSame(1, $pairs->firstWhere('id', $p5['id'])['matches']);
+
+        $this->expectException(BusinessRuleException::class);
+        $this->service()->removePair(InterclubPair::find($p5['id']));
     }
 
     public function test_validations(): void

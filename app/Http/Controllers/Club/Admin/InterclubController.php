@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Club\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\InterclubMatch;
+use App\Models\InterclubPair;
 use App\Models\InterclubTeam;
 use App\Models\Tournament;
 use App\Services\InterclubService;
@@ -35,6 +36,36 @@ class InterclubController extends Controller
         $this->interclub->removeTeam($team);
 
         return back()->with('success', 'Equipo quitado.');
+    }
+
+    public function storePairs(Request $request, Tournament $tournament)
+    {
+        $data = $request->validate([
+            'category_id' => ['required', 'integer'],
+            'team_id' => ['required', 'integer'],
+            'count' => ['nullable', 'integer', 'min:1', 'max:30'],
+            'names' => ['nullable', 'array', 'max:30'],
+            'names.*' => ['nullable', 'string', 'max:160'],
+        ]);
+        $team = InterclubTeam::where('tournament_id', $tournament->id)->findOrFail($data['team_id']);
+        $this->interclub->addPairs($tournament, (int) $data['category_id'], $team, (int) ($data['count'] ?? 1), $data['names'] ?? []);
+
+        return back()->with('success', 'Parejas agregadas.');
+    }
+
+    public function updatePair(Request $request, InterclubPair $pair)
+    {
+        $data = $request->validate(['names' => ['nullable', 'string', 'max:160']]);
+        $this->interclub->updatePair($pair, $data['names'] ?? null);
+
+        return back()->with('success', 'Pareja actualizada.');
+    }
+
+    public function destroyPair(InterclubPair $pair)
+    {
+        $this->interclub->removePair($pair);
+
+        return back()->with('success', 'Pareja quitada.');
     }
 
     public function store(Request $request, Tournament $tournament)
@@ -74,14 +105,16 @@ class InterclubController extends Controller
         return $request->validate([
             'category_id' => ['nullable', 'integer'],
             'label' => ['nullable', 'string', 'max:60'],
-            'team1_id' => ['required', 'integer'],
-            'team2_id' => ['required', 'integer', 'different:team1_id'],
+            'pair1_id' => ['nullable', 'integer'],
+            'pair2_id' => ['nullable', 'integer', 'different:pair1_id'],
+            'team1_id' => ['required_without:pair1_id', 'nullable', 'integer'],
+            'team2_id' => ['required_without:pair2_id', 'nullable', 'integer'],
             'team1_registration_id' => ['nullable', 'integer'],
             'team2_registration_id' => ['nullable', 'integer'],
             'team1_names' => ['nullable', 'string', 'max:160'],
             'team2_names' => ['nullable', 'string', 'max:160'],
             'scheduled_at' => ['nullable', 'date'],
             'court' => ['nullable', 'string', 'max:60'],
-        ], ['team1_id.required' => 'Elige los dos equipos.', 'team2_id.required' => 'Elige los dos equipos.', 'team2_id.different' => 'Un partido es entre dos equipos distintos.']);
+        ], ['team1_id.required' => 'Elige los dos equipos.', 'team2_id.required' => 'Elige los dos equipos.', 'pair2_id.different' => 'Elige dos parejas distintas.', 'team1_id.required_without' => 'Elige la pareja de cada equipo.', 'team2_id.required_without' => 'Elige la pareja de cada equipo.']);
     }
 }

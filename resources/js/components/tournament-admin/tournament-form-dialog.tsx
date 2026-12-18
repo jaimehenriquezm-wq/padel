@@ -38,6 +38,7 @@ export function TournamentFormDialog({
         awards_ranking: t?.awards_ranking ?? true,
         ranking_multiplier: t?.ranking_multiplier ?? 100,
         is_home: (t?.is_home ?? null) as boolean | null,
+        matches_per_pair: t?.matches_per_pair ?? 2,
         allow_unavailability: t?.allow_unavailability ?? true,
         prizes: t?.prizes ?? '',
         payment_info: t?.payment_info ?? '',
@@ -171,7 +172,15 @@ export function TournamentFormDialog({
                             placeholder="Ej.: En el club antes del primer partido, o transferencia a…"
                         />
                     </Field>
-                    {data.type === 'interclub' && <InterclubFields isHome={data.is_home} onHome={(v) => setData('is_home', v)} errors={errors} />}
+                    {data.type === 'interclub' && (
+                        <InterclubFields
+                            isHome={data.is_home}
+                            onHome={(v) => setData('is_home', v)}
+                            perPair={data.matches_per_pair}
+                            onPerPair={(v) => setData('matches_per_pair', v)}
+                            errors={errors}
+                        />
+                    )}
                     <div className="grid gap-3 sm:grid-cols-2">
                         <ToggleRow
                             label="Visible en el sitio del club"
@@ -308,11 +317,15 @@ export function InterclubFields({
     isHome,
     onRival,
     onHome,
+    perPair,
+    onPerPair,
     errors,
 }: {
     rival?: string;
     isHome: boolean | null;
     onRival?: (v: string) => void;
+    perPair: number;
+    onPerPair: (v: number) => void;
     onHome: (v: boolean | null) => void;
     errors: Partial<Record<string, string>>;
 }) {
@@ -341,6 +354,9 @@ export function InterclubFields({
                         </button>
                     ))}
                 </div>
+            </Field>
+            <Field label="Partidos por pareja" error={errors.matches_per_pair} hint="Cuántos partidos juega cada pareja en su categoría.">
+                <Input type="number" min={1} max={10} value={perPair} onChange={(e) => onPerPair(Math.max(1, Number(e.target.value) || 1))} />
             </Field>
         </div>
     );

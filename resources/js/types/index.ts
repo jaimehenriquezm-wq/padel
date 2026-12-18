@@ -230,6 +230,8 @@ export interface Tournament {
     ranking_multiplier?: number;
     /** Interclub: se juega de local (true) o de visita (false). */
     is_home?: boolean | null;
+    /** Interclub: partidos que juega cada pareja. */
+    matches_per_pair?: number;
     prizes: string | null;
     rules: string | null;
     cover: string | null;

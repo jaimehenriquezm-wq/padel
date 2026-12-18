@@ -1,7 +1,14 @@
 import { ConfirmAction } from '@/components/padel/confirm-action';
 import { EmptyState } from '@/components/padel/empty-state';
 import { Field, NativeSelect } from '@/components/padel/field';
-import { computeStandings, InterclubMatchRow, InterclubStandings, type InterclubMatch, type InterclubTeam } from '@/components/padel/interclub';
+import {
+    computeStandings,
+    InterclubMatchRow,
+    InterclubStandings,
+    type InterclubMatch,
+    type InterclubPair,
+    type InterclubTeam,
+} from '@/components/padel/interclub';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -10,7 +17,7 @@ import type { Tournament } from '@/types';
 import { router, useForm } from '@inertiajs/react';
 import { Check, Loader2, Pencil, Plus, Shield, Swords, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
-import { ACTIVE_REG, type CategoryData } from './types';
+import { type CategoryData } from './types';
 
 /** Equipos (clubes) del interclub: el del club viene solo; se agregan los demás. */
 export function InterclubTeams({ tournament, teams }: { tournament: Tournament; teams: InterclubTeam[] }) {
@@ -120,12 +127,15 @@ export function InterclubPanel({
     category,
     matches,
     teams,
+    pairs,
 }: {
     tournament: Tournament;
     category: CategoryData;
     matches: InterclubMatch[];
     teams: InterclubTeam[];
+    pairs: InterclubPair[];
 }) {
+    const perPair = tournament.matches_per_pair ?? 2;
     const [editing, setEditing] = useState<InterclubMatch | 'new' | null>(null);
     const [scoring, setScoring] = useState<InterclubMatch | null>(null);
     const mine = matches.filter((m) => m.category_id === category.id);
@@ -134,10 +144,12 @@ export function InterclubPanel({
         <div className="grid gap-4">
             {mine.length > 0 && <InterclubStandings standings={computeStandings(teams, mine)} title={category.name} what="la categoría" />}
 
+            <PairsBoard tournament={tournament} category={category} teams={teams} pairs={pairs} perPair={perPair} />
+
             <div className="flex items-center justify-between gap-2">
                 <p className="text-muted-foreground text-sm">
-                    Arma los cruces a mano: cada partido es una pareja de un equipo contra una pareja de otro. Las de otros clubes van sólo con
-                    nombres.
+                    Cada pareja juega {perPair} {perPair === 1 ? 'partido' : 'partidos'}. Los cruces se asignan a mano: «Pareja 1 de un equipo contra
+                    Pareja 5 de otro».
                 </p>
                 <Button onClick={() => setEditing('new')} className="shrink-0" disabled={teams.length < 2}>
                     <Plus /> Agregar partido
@@ -186,6 +198,8 @@ export function InterclubPanel({
                     tournament={tournament}
                     category={category}
                     teams={teams}
+                    icPairs={pairs}
+                    perPair={perPair}
                     match={editing === 'new' ? null : editing}
                     next={mine.length + 1}
                     onClose={() => setEditing(null)}
@@ -200,6 +214,8 @@ function MatchDialog({
     tournament,
     category,
     teams,
+    icPairs,
+    perPair,
     match,
     next,
     onClose,
@@ -207,19 +223,20 @@ function MatchDialog({
     tournament: Tournament;
     category: CategoryData;
     teams: InterclubTeam[];
+    icPairs: InterclubPair[];
+    perPair: number;
     match: InterclubMatch | null;
     next: number;
     onClose: () => void;
 }) {
-    const pairs = category.registrations.filter((r) => ACTIVE_REG.includes(r.status.value));
     const own = teams.find((t) => t.is_own);
     const form = useForm({
         category_id: category.id as number,
         label: match?.label ?? `Partido ${next}`,
         team1_id: (match?.team1_id ?? own?.id ?? '') as number | '',
         team2_id: (match?.team2_id ?? teams.find((t) => !t.is_own)?.id ?? '') as number | '',
-        team1_registration_id: (match?.team1_registration_id ?? '') as number | '',
-        team2_registration_id: (match?.team2_registration_id ?? '') as number | '',
+        pair1_id: (match?.pair1_id ?? '') as number | '',
+        pair2_id: (match?.pair2_id ?? '') as number | '',
         team1_names: match?.team1_names ?? '',
         team2_names: match?.team2_names ?? '',
         scheduled_at: match?.scheduled_at ?? `${tournament.starts_on}T`,
@@ -229,8 +246,8 @@ function MatchDialog({
         e.preventDefault();
         form.transform((d) => ({
             ...d,
-            team1_registration_id: d.team1_registration_id || null,
-            team2_registration_id: d.team2_registration_id || null,
+            pair1_id: d.pair1_id || null,
+            pair2_id: d.pair2_id || null,
             scheduled_at: d.scheduled_at && d.scheduled_at.length >= 16 ? d.scheduled_at : null,
         }));
         const opts = { preserveScroll: true, preserveState: true, onSuccess: onClose };
@@ -240,15 +257,15 @@ function MatchDialog({
 
     const side = (n: 1 | 2) => {
         const teamKey = n === 1 ? 'team1_id' : 'team2_id';
-        const regKey = n === 1 ? 'team1_registration_id' : 'team2_registration_id';
+        const pairKey = n === 1 ? 'pair1_id' : 'pair2_id';
         const namesKey = n === 1 ? 'team1_names' : 'team2_names';
-        const team = teams.find((t) => t.id === form.data[teamKey]);
+        const options = icPairs.filter((p) => p.team_id === form.data[teamKey] && p.category_id === category.id);
         return (
             <div className="grid gap-2 rounded-xl border p-3">
                 <Field label={n === 1 ? 'Equipo' : 'Contra el equipo'} error={form.errors[teamKey]}>
                     <NativeSelect
                         value={form.data[teamKey]}
-                        onChange={(e) => form.setData((d) => ({ ...d, [teamKey]: e.target.value ? Number(e.target.value) : '', [regKey]: '' }))}
+                        onChange={(e) => form.setData((d) => ({ ...d, [teamKey]: e.target.value ? Number(e.target.value) : '', [pairKey]: '' }))}
                     >
                         <option value="">Elige…</option>
                         {teams.map((t) => (
@@ -258,27 +275,31 @@ function MatchDialog({
                         ))}
                     </NativeSelect>
                 </Field>
-                {team?.is_own && pairs.length > 0 && (
-                    <NativeSelect
-                        value={form.data[regKey]}
-                        onChange={(e) => form.setData(regKey, e.target.value ? Number(e.target.value) : '')}
-                        aria-label="Pareja de la nómina"
-                    >
-                        <option value="">Pareja de la nómina…</option>
-                        {pairs.map((r) => (
-                            <option key={r.id} value={r.id}>
-                                {r.name}
-                            </option>
-                        ))}
-                    </NativeSelect>
-                )}
-                {!form.data[regKey] && (
-                    <Input
-                        value={form.data[namesKey]}
-                        onChange={(e) => form.setData(namesKey, e.target.value)}
-                        placeholder="Nombres de la pareja (ej.: Pérez / Soto)"
-                    />
-                )}
+                {form.data[teamKey] !== '' &&
+                    (options.length > 0 ? (
+                        <Field label="Pareja" error={form.errors[pairKey]}>
+                            <NativeSelect
+                                value={form.data[pairKey]}
+                                onChange={(e) => form.setData(pairKey, e.target.value ? Number(e.target.value) : '')}
+                            >
+                                <option value="">Elige la pareja…</option>
+                                {options.map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                        {p.label} ({p.matches}/{perPair} partidos)
+                                    </option>
+                                ))}
+                            </NativeSelect>
+                        </Field>
+                    ) : (
+                        <>
+                            <p className="text-xs text-amber-700">Este equipo no tiene parejas en esta categoría: agrégalas en «Parejas».</p>
+                            <Input
+                                value={form.data[namesKey]}
+                                onChange={(e) => form.setData(namesKey, e.target.value)}
+                                placeholder="O escribe los nombres (ej.: Pérez / Soto)"
+                            />
+                        </>
+                    ))}
             </div>
         );
     };
@@ -404,5 +425,137 @@ function ResultDialog({ match, teams, onClose }: { match: InterclubMatch; teams:
                 </form>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** Parejas numeradas de cada equipo en la categoría, con cuántos partidos tiene asignados cada una. */
+function PairsBoard({
+    tournament,
+    category,
+    teams,
+    pairs,
+    perPair,
+}: {
+    tournament: Tournament;
+    category: CategoryData;
+    teams: InterclubTeam[];
+    pairs: InterclubPair[];
+    perPair: number;
+}) {
+    const [count, setCount] = useState<Record<number, number>>({});
+    const [editing, setEditing] = useState<{ id: number; names: string } | null>(null);
+    const add = (team: InterclubTeam) =>
+        router.post(
+            route('admin.interclub.pairs.store', { tournament: tournament.slug }),
+            { category_id: category.id, team_id: team.id, count: count[team.id] ?? 1 },
+            { preserveScroll: true, preserveState: true },
+        );
+    const save = () =>
+        editing &&
+        router.put(
+            route('admin.interclub.pairs.update', { pair: editing.id }),
+            { names: editing.names },
+            { preserveScroll: true, preserveState: true, onSuccess: () => setEditing(null) },
+        );
+
+    return (
+        <div className="bg-card rounded-2xl border p-4">
+            <div className="font-bold">Parejas</div>
+            <p className="text-muted-foreground mb-3 text-sm">
+                Las de {teams.find((t) => t.is_own)?.name ?? 'tu club'} salen de la nómina. A los otros equipos agrégales sus parejas (los nombres son
+                opcionales).
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {teams.map((team) => {
+                    const list = pairs.filter((p) => p.team_id === team.id && p.category_id === category.id);
+                    return (
+                        <div key={team.id} className={cn('rounded-xl border p-3', team.is_own && 'border-primary/40 bg-primary/5')}>
+                            <div className="mb-2 text-sm font-bold">{team.name}</div>
+                            {list.length === 0 && (
+                                <p className="text-muted-foreground text-xs">
+                                    {team.is_own ? 'Inscribe parejas en «Nómina».' : 'Sin parejas todavía.'}
+                                </p>
+                            )}
+                            <ul className="grid gap-1">
+                                {list.map((p) => (
+                                    <li key={p.id} className="flex items-center gap-1.5 text-sm">
+                                        <span className="bg-muted tabular flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold">
+                                            {p.number}
+                                        </span>
+                                        {editing?.id === p.id ? (
+                                            <Input
+                                                value={editing.names}
+                                                onChange={(e) => setEditing({ ...editing, names: e.target.value })}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') {
+                                                        e.preventDefault();
+                                                        save();
+                                                    }
+                                                    if (e.key === 'Escape') setEditing(null);
+                                                }}
+                                                onBlur={save}
+                                                className="h-7"
+                                                placeholder="Nombres (opcional)"
+                                                autoFocus
+                                            />
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                disabled={p.from_roster}
+                                                onClick={() => setEditing({ id: p.id, names: p.names ?? '' })}
+                                                className="min-w-0 flex-1 truncate text-left enabled:hover:underline"
+                                                title={p.from_roster ? undefined : 'Escribir nombres'}
+                                            >
+                                                {p.names ?? <span className="text-muted-foreground italic">sin nombres</span>}
+                                            </button>
+                                        )}
+                                        <span
+                                            className={cn(
+                                                'tabular shrink-0 text-xs',
+                                                p.matches >= perPair ? 'font-semibold text-emerald-600' : 'text-muted-foreground',
+                                            )}
+                                            title="Partidos asignados"
+                                        >
+                                            {p.matches}/{perPair}
+                                        </span>
+                                        {!p.from_roster && p.matches === 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    router.delete(route('admin.interclub.pairs.destroy', { pair: p.id }), {
+                                                        preserveScroll: true,
+                                                        preserveState: true,
+                                                    })
+                                                }
+                                                className="text-muted-foreground hover:text-destructive shrink-0"
+                                                aria-label={`Quitar pareja ${p.number}`}
+                                            >
+                                                <X className="size-3.5" />
+                                            </button>
+                                        )}
+                                    </li>
+                                ))}
+                            </ul>
+                            {!team.is_own && (
+                                <div className="mt-2 flex items-center gap-1">
+                                    <Input
+                                        type="number"
+                                        min={1}
+                                        max={30}
+                                        value={count[team.id] ?? 1}
+                                        onChange={(e) => setCount({ ...count, [team.id]: Math.max(1, Number(e.target.value) || 1) })}
+                                        className="h-8 w-16"
+                                        aria-label="Cuántas parejas agregar"
+                                    />
+                                    <Button size="sm" variant="outline" onClick={() => add(team)}>
+                                        <Plus /> {(count[team.id] ?? 1) === 1 ? 'Pareja' : 'Parejas'}
+                                    </Button>
+                                </div>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
     );
 }

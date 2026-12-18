@@ -6,6 +6,7 @@ use App\Enums\TournamentType;
 use App\Exceptions\BusinessRuleException;
 use App\Models\AuditLog;
 use App\Models\InterclubMatch;
+use App\Models\InterclubPair;
 use App\Models\InterclubTeam;
 use App\Models\Tournament;
 use App\Models\TournamentCategory;
@@ -95,6 +96,96 @@ class InterclubService
     }
 
     /**
+     * Parejas numeradas de cada equipo, por categoría. Las del club se sincronizan con la nómina: cada pareja
+     * inscrita recibe el siguiente número libre; si se retira y no tiene partidos, se quita.
+     *
+     * @return Collection<int, InterclubPair>
+     */
+    public function pairs(Tournament $tournament): Collection
+    {
+        $own = $this->ownTeam($tournament);
+        $categories = $tournament->categories()->withoutGlobalScopes()->where('tournament_id', $tournament->id)
+            ->with(['registrations' => fn ($q) => $q->withoutGlobalScopes()])->get();
+        $used = InterclubMatch::withoutGlobalScopes()->where('tournament_id', $tournament->id)->get(['pair1_id', 'pair2_id'])
+            ->flatMap(fn ($m) => [$m->pair1_id, $m->pair2_id])->filter()->countBy();
+        foreach ($categories as $category) {
+            $mine = InterclubPair::withoutGlobalScopes()->where('tournament_category_id', $category->id)->where('team_id', $own->id)->get();
+            $active = $category->registrations->filter->isActive()->sortBy('id');
+            foreach ($mine as $pair) {
+                if ($pair->tournament_registration_id && ! $active->contains('id', $pair->tournament_registration_id) && ! isset($used[$pair->id])) {
+                    $pair->delete();
+                }
+            }
+            $linked = $mine->pluck('tournament_registration_id')->filter()->all();
+            foreach ($active as $reg) {
+                if (! in_array($reg->id, $linked, true)) {
+                    $this->createPair($tournament, $category->id, $own->id, ['tournament_registration_id' => $reg->id]);
+                }
+            }
+        }
+
+        return InterclubPair::withoutGlobalScopes()->with('registration.player1', 'registration.player2')
+            ->where('tournament_id', $tournament->id)->orderBy('tournament_category_id')->orderBy('team_id')->orderBy('number')->get()
+            ->each(fn ($p) => $p->setAttribute('matches_count', (int) ($used[$p->id] ?? 0)));
+    }
+
+    /** Agrega parejas a un equipo rival en una categoría (con nombres opcionales). */
+    public function addPairs(Tournament $tournament, int $categoryId, InterclubTeam $team, int $count = 1, array $names = []): void
+    {
+        $this->ensureInterclub($tournament);
+        if ($team->tournament_id !== $tournament->id) {
+            throw new BusinessRuleException('Ese equipo no es de este interclub.');
+        }
+        if ($team->is_own) {
+            throw new BusinessRuleException('Las parejas del club salen de la nómina: inscríbelas en «Nómina».');
+        }
+        TournamentCategory::withoutGlobalScopes()->where('tournament_id', $tournament->id)->findOrFail($categoryId);
+        $count = max(1, min(30, $count));
+        for ($i = 0; $i < $count; $i++) {
+            $this->createPair($tournament, $categoryId, $team->id, ['names' => trim((string) ($names[$i] ?? '')) ?: null]);
+        }
+    }
+
+    public function updatePair(InterclubPair $pair, ?string $names): InterclubPair
+    {
+        if ($pair->tournament_registration_id) {
+            throw new BusinessRuleException('Esta pareja es de la nómina del club: cámbiala desde «Nómina».');
+        }
+        $pair->update(['names' => trim((string) $names) ?: null]);
+
+        return $pair;
+    }
+
+    public function removePair(InterclubPair $pair): void
+    {
+        if ($pair->tournament_registration_id) {
+            throw new BusinessRuleException('Esta pareja es de la nómina del club: retírala desde «Nómina».');
+        }
+        if (InterclubMatch::withoutGlobalScopes()->where(fn ($q) => $q->where('pair1_id', $pair->id)->orWhere('pair2_id', $pair->id))->exists()) {
+            throw new BusinessRuleException("La pareja {$pair->number} tiene partidos: elimínalos primero.");
+        }
+        $pair->delete();
+    }
+
+    protected function createPair(Tournament $tournament, int $categoryId, int $teamId, array $attrs): InterclubPair
+    {
+        $next = (int) InterclubPair::withoutGlobalScopes()->where('tournament_category_id', $categoryId)->where('team_id', $teamId)->max('number') + 1;
+
+        return InterclubPair::create(['club_id' => $tournament->club_id, 'tournament_id' => $tournament->id,
+            'tournament_category_id' => $categoryId, 'team_id' => $teamId, 'number' => $next] + $attrs);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function presentPairs(Tournament $tournament): array
+    {
+        return $this->pairs($tournament)->map(fn (InterclubPair $p) => [
+            'id' => $p->id, 'category_id' => $p->tournament_category_id, 'team_id' => $p->team_id, 'number' => $p->number,
+            'names' => $p->registration?->name() ?? $p->names, 'from_roster' => (bool) $p->tournament_registration_id,
+            'label' => $p->label(), 'matches' => (int) $p->matches_count,
+        ])->all();
+    }
+
+    /**
      * @param  array{category_id?: ?int, label?: ?string, team1_id: int, team2_id: int, team1_registration_id?: ?int, team2_registration_id?: ?int, team1_names?: ?string, team2_names?: ?string, scheduled_at?: ?string, court?: ?string}  $data
      */
     public function add(Tournament $tournament, array $data): InterclubMatch
@@ -181,12 +272,13 @@ class InterclubService
     /** @return list<array<string, mixed>> */
     public function present(Tournament $tournament): array
     {
-        return InterclubMatch::withoutGlobalScopes()->with(['registration1.player1', 'registration1.player2', 'registration2.player1', 'registration2.player2'])
+        return InterclubMatch::withoutGlobalScopes()->with(['registration1.player1', 'registration1.player2', 'registration2.player1', 'registration2.player2',
+            'pair1.registration', 'pair2.registration'])
             ->where('tournament_id', $tournament->id)
             ->orderByRaw('scheduled_at is null')->orderBy('scheduled_at')->orderBy('id')->get()
             ->map(fn (InterclubMatch $m) => [
                 'id' => $m->id, 'category_id' => $m->tournament_category_id, 'label' => $m->label,
-                'team1_id' => $m->team1_id, 'team2_id' => $m->team2_id,
+                'team1_id' => $m->team1_id, 'team2_id' => $m->team2_id, 'pair1_id' => $m->pair1_id, 'pair2_id' => $m->pair2_id,
                 'team1_registration_id' => $m->team1_registration_id, 'team2_registration_id' => $m->team2_registration_id,
                 'team1_names' => $m->team1_names, 'team2_names' => $m->team2_names,
                 'pair1' => $m->pairName(1), 'pair2' => $m->pairName(2),
@@ -224,6 +316,19 @@ class InterclubService
     protected function attributes(Tournament $tournament, array $data): array
     {
         $teams = $this->teams($tournament)->keyBy('id');
+        // Con parejas numeradas, el equipo y la categoría salen de la pareja elegida.
+        $pairs = [];
+        foreach ([1, 2] as $side) {
+            if (! empty($data["pair{$side}_id"])) {
+                $pairs[$side] = InterclubPair::withoutGlobalScopes()->where('tournament_id', $tournament->id)->find($data["pair{$side}_id"])
+                    ?? throw new BusinessRuleException('Esa pareja no es de este interclub.');
+                $data["team{$side}_id"] = $pairs[$side]->team_id;
+                $data['category_id'] ??= $pairs[$side]->tournament_category_id;
+            }
+        }
+        if (count($pairs) === 2 && $pairs[1]->tournament_category_id !== $pairs[2]->tournament_category_id) {
+            throw new BusinessRuleException('Las dos parejas deben ser de la misma categoría.');
+        }
         $team1 = $teams[(int) ($data['team1_id'] ?? 0)] ?? throw new BusinessRuleException('Elige los dos equipos del partido.');
         $team2 = $teams[(int) ($data['team2_id'] ?? 0)] ?? throw new BusinessRuleException('Elige los dos equipos del partido.');
         if ($team1->id === $team2->id) {
@@ -243,6 +348,13 @@ class InterclubService
             'court' => trim((string) ($data['court'] ?? '')) ?: null,
         ];
         foreach ([1 => $team1, 2 => $team2] as $side => $team) {
+            $out["pair{$side}_id"] = isset($pairs[$side]) ? $pairs[$side]->id : null;
+            if (isset($pairs[$side])) {
+                $out["team{$side}_registration_id"] = $pairs[$side]->tournament_registration_id;
+                $out["team{$side}_names"] = null;
+
+                continue;
+            }
             $regId = $data["team{$side}_registration_id"] ?? null;
             $reg = null;
             // Sólo el equipo del club tiene nómina en el sistema; los otros van con nombres.

@@ -33,6 +33,16 @@ class InterclubMatch extends Model
         return $this->belongsTo(InterclubTeam::class, 'team2_id');
     }
 
+    public function pair1(): BelongsTo
+    {
+        return $this->belongsTo(InterclubPair::class, 'pair1_id');
+    }
+
+    public function pair2(): BelongsTo
+    {
+        return $this->belongsTo(InterclubPair::class, 'pair2_id');
+    }
+
     public function registration1(): BelongsTo
     {
         return $this->belongsTo(TournamentRegistration::class, 'team1_registration_id');
@@ -46,6 +56,9 @@ class InterclubMatch extends Model
     /** Nombre de la pareja de un lado: la inscrita en la nómina o el texto libre. */
     public function pairName(int $side): string
     {
+        if ($pair = $side === 1 ? $this->pair1 : $this->pair2) {
+            return $pair->label();
+        }
         $reg = $side === 1 ? $this->registration1 : $this->registration2;
 
         return $reg?->name() ?? (($side === 1 ? $this->team1_names : $this->team2_names) ?: 'Pareja por definir');
