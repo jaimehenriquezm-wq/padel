@@ -1,11 +1,11 @@
 import { ConfirmAction } from '@/components/padel/confirm-action';
 import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge, LiveBadge } from '@/components/padel/enum-badge';
-import { InterclubStandings } from '@/components/padel/interclub';
+import { InterclubGrid, InterclubStandings, type InterclubMatch } from '@/components/padel/interclub';
 import { MatchCard } from '@/components/padel/match-card';
 import { CategoryFormDialog } from '@/components/tournament-admin/category-form-dialog';
 import { DrawPanel } from '@/components/tournament-admin/draw-panel';
-import { InterclubPanel, InterclubTeams } from '@/components/tournament-admin/interclub-panel';
+import { InterclubPanel, ResultDialog as InterclubResultDialog, InterclubTeams } from '@/components/tournament-admin/interclub-panel';
 import { PaymentsDialog } from '@/components/tournament-admin/payments-dialog';
 import { RegistrationsPanel } from '@/components/tournament-admin/registrations-panel';
 import { ResultDialog } from '@/components/tournament-admin/result-dialog';
@@ -61,6 +61,7 @@ export default function TournamentShow(props: ShowProps) {
     const [addingCat, setAddingCat] = useState(false);
     const [editingCat, setEditingCat] = useState<CategoryData | null>(null);
     const [selected, setSelected] = useState<number | null>(null);
+    const [icMatch, setIcMatch] = useState<InterclubMatch | null>(null);
     const [catId, setCatId] = useStickyState<number | null>(`padelea.t${t.id}.cat`, categories[0]?.id ?? null);
     const [subTabs, setSubTabs] = useStickyState<Record<string, SubTab>>(`padelea.t${t.id}.sub`, {});
 
@@ -258,6 +259,21 @@ export default function TournamentShow(props: ShowProps) {
                 </div>
 
                 {interclub && <InterclubTeams tournament={t} teams={props.interclub_teams ?? []} />}
+                {interclub && (props.interclub_matches ?? []).length > 0 && (
+                    <details className="bg-card mt-4 rounded-2xl border p-4 shadow-xs" open>
+                        <summary className="cursor-pointer font-bold">Fixture por horario y cancha</summary>
+                        <p className="text-muted-foreground mt-1 mb-3 text-sm">Toca un partido para anotar su resultado.</p>
+                        <InterclubGrid
+                            matches={props.interclub_matches ?? []}
+                            teams={props.interclub_teams ?? []}
+                            categories={categories}
+                            onMatch={setIcMatch}
+                        />
+                    </details>
+                )}
+                {icMatch && (
+                    <InterclubResultDialog key={icMatch.id} match={icMatch} teams={props.interclub_teams ?? []} onClose={() => setIcMatch(null)} />
+                )}
 
                 {!finished && !interclub && <UnscheduledPanel categories={categories} report={props.schedule_report ?? null} onMatch={openMatch} />}
 

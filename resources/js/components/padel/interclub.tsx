@@ -12,6 +12,7 @@ export type InterclubPair = {
     names: string | null;
     /** Pareja de la nómina del club (no se edita aquí). */
     from_roster: boolean;
+    registration_id: number | null;
     label: string;
     /** Partidos ya asignados. */
     matches: number;
@@ -204,6 +205,109 @@ export function InterclubMatchRow({ m, teams, children }: { m: InterclubMatch; t
                 )}
                 {children}
             </div>
+        </div>
+    );
+}
+
+/** Fixture por horario y cancha (como el afiche): horas hacia abajo, canchas hacia el lado. */
+export function InterclubGrid({
+    matches,
+    teams,
+    categories,
+    onMatch,
+}: {
+    matches: InterclubMatch[];
+    teams: InterclubTeam[];
+    categories: { id: number; name: string }[];
+    onMatch?: (m: InterclubMatch) => void;
+}) {
+    const timed = matches.filter((m) => m.scheduled_at && m.court);
+    if (timed.length === 0) {
+        return <p className="text-muted-foreground text-sm">Los partidos aún no tienen hora y cancha.</p>;
+    }
+    const courts = [...new Set(timed.map((m) => m.court as string))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
+    const slots = [...new Set(timed.map((m) => (m.scheduled_at as string).slice(0, 16)))].sort();
+    const days = new Set(slots.map((s) => s.slice(0, 10)));
+    const team = (id: number) => teams.find((t) => t.id === id)?.name ?? '';
+    const cat = (id: number | null) => categories.find((c) => c.id === id)?.name ?? '';
+    const strip = (label: string) => label.replace(/^Pareja \d+ · /, '');
+    const untimed = matches.filter((m) => !m.scheduled_at || !m.court);
+
+    return (
+        <div className="grid gap-3">
+            <div className="overflow-x-auto rounded-2xl border">
+                <table className="w-full min-w-[720px] border-collapse text-xs">
+                    <thead>
+                        <tr className="bg-muted/60">
+                            <th className="w-20 border-r px-2 py-2 text-left">Hora</th>
+                            {courts.map((c) => (
+                                <th key={c} className="border-r px-2 py-2 text-left last:border-r-0">
+                                    Cancha {c}
+                                </th>
+                            ))}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {slots.map((slot) => (
+                            <tr key={slot} className="border-t align-top">
+                                <td className="bg-muted/30 border-r px-2 py-2 font-bold whitespace-nowrap">
+                                    {days.size > 1 && <div className="text-muted-foreground font-normal">{dateLabel(slot.slice(0, 10))}</div>}
+                                    {slot.slice(11, 16)}
+                                </td>
+                                {courts.map((c) => {
+                                    const m = timed.find((x) => x.court === c && (x.scheduled_at as string).slice(0, 16) === slot);
+                                    if (!m) {
+                                        return (
+                                            <td key={c} className="text-muted-foreground/60 border-r px-2 py-2 text-center last:border-r-0">
+                                                Libre
+                                            </td>
+                                        );
+                                    }
+                                    const Wrapper = onMatch ? 'button' : 'div';
+                                    return (
+                                        <td key={c} className="border-r p-0 last:border-r-0">
+                                            <Wrapper
+                                                {...(onMatch ? { type: 'button' as const, onClick: () => onMatch(m) } : {})}
+                                                className={cn('block w-full px-2 py-1.5 text-left', onMatch && 'hover:bg-accent')}
+                                            >
+                                                <span className="bg-ball text-ball-foreground rounded px-1 text-[10px] font-bold">
+                                                    {cat(m.category_id)}
+                                                </span>
+                                                <span
+                                                    className={cn(
+                                                        'mt-0.5 block font-semibold',
+                                                        m.winner === 1 && 'text-emerald-600 dark:text-emerald-400',
+                                                    )}
+                                                >
+                                                    {strip(m.pair1)}
+                                                </span>
+                                                <span
+                                                    className={cn(
+                                                        'block',
+                                                        m.winner === 2
+                                                            ? 'font-semibold text-emerald-600 dark:text-emerald-400'
+                                                            : 'text-muted-foreground',
+                                                    )}
+                                                >
+                                                    vs {strip(m.pair2)}
+                                                </span>
+                                                {m.winner ? (
+                                                    <span className="mt-0.5 block font-bold">
+                                                        {m.score ?? 'Ganó'} · {team(m.winner === 1 ? m.team1_id : m.team2_id)}
+                                                    </span>
+                                                ) : null}
+                                            </Wrapper>
+                                        </td>
+                                    );
+                                })}
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+            {untimed.length > 0 && (
+                <p className="text-muted-foreground text-xs">{untimed.length} partidos sin hora o cancha (ver «Por categoría»).</p>
+            )}
         </div>
     );
 }

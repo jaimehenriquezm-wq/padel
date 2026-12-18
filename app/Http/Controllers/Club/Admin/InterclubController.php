@@ -61,6 +61,30 @@ class InterclubController extends Controller
         return back()->with('success', 'Pareja actualizada.');
     }
 
+    public function linkPair(Request $request, InterclubPair $pair)
+    {
+        $data = $request->validate(['registration_id' => ['required', 'integer']]);
+        $this->interclub->linkPair($pair, (int) $data['registration_id']);
+
+        return back()->with('success', 'Pareja vinculada con la nómina.');
+    }
+
+    /** Fixture pegado: una línea por partido (hora | cancha | categoría | pareja | pareja rival). */
+    public function import(Request $request, Tournament $tournament)
+    {
+        $data = $request->validate([
+            'text' => ['required', 'string', 'max:30000'],
+            'team1_id' => ['required', 'integer'],
+            'team2_id' => ['required', 'integer', 'different:team1_id'],
+            'date' => ['nullable', 'date'],
+        ], ['text.required' => 'Pega el fixture.', 'team2_id.different' => 'Elige dos equipos distintos.']);
+        $stats = $this->interclub->importFixture($tournament, $data['text'], (int) $data['team1_id'], (int) $data['team2_id'], $data['date'] ?? null);
+
+        return back()->with('success', "Fixture cargado: {$stats['matches']} partidos"
+            .($stats['pairs'] ? ", {$stats['pairs']} parejas nuevas" : '')
+            .($stats['categories'] ? ", {$stats['categories']} categorías nuevas" : '').'.');
+    }
+
     public function destroyPair(InterclubPair $pair)
     {
         $this->interclub->removePair($pair);

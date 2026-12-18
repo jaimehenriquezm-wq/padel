@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge, LiveBadge } from '@/components/padel/enum-badge';
 import {
     computeStandings,
+    InterclubGrid,
     InterclubMatchRow,
     InterclubStandings,
     type InterclubMatch,
@@ -315,6 +316,12 @@ export default function TournamentShow({
             {standings && (
                 <section className="mb-8 grid gap-4">
                     <InterclubStandings standings={standings} />
+                    {interclub_matches.some((m) => m.scheduled_at && m.court) && (
+                        <div className="bg-card rounded-2xl border p-4 shadow-xs">
+                            <h3 className="font-display mb-3 font-bold">Fixture por horario y cancha</h3>
+                            <InterclubGrid matches={interclub_matches} teams={interclub_teams} categories={categories} />
+                        </div>
+                    )}
                     {categories
                         .map((c) => ({ c, ms: interclub_matches.filter((m) => m.category_id === c.id) }))
                         .filter(({ ms }) => ms.length > 0)

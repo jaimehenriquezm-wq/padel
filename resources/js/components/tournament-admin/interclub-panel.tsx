@@ -12,15 +12,17 @@ import {
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import type { Tournament } from '@/types';
 import { router, useForm } from '@inertiajs/react';
-import { Check, Loader2, Pencil, Plus, Shield, Swords, Trash2, X } from 'lucide-react';
+import { Check, ClipboardPaste, Loader2, Pencil, Plus, Shield, Swords, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { type CategoryData } from './types';
 
 /** Equipos (clubes) del interclub: el del club viene solo; se agregan los demás. */
 export function InterclubTeams({ tournament, teams }: { tournament: Tournament; teams: InterclubTeam[] }) {
+    const [importing, setImporting] = useState(false);
     const [name, setName] = useState('');
     const [editing, setEditing] = useState<{ id: number; name: string } | null>(null);
     const [busy, setBusy] = useState(false);
@@ -45,9 +47,15 @@ export function InterclubTeams({ tournament, teams }: { tournament: Tournament; 
 
     return (
         <div className="bg-card mt-6 rounded-2xl border p-4 shadow-xs">
-            <div className="flex items-center gap-2 font-bold">
-                <Shield className="size-4" /> Equipos ({teams.length})
+            <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-bold">
+                    <Shield className="size-4" /> Equipos ({teams.length})
+                </div>
+                <Button size="sm" onClick={() => setImporting(true)} disabled={teams.length < 2}>
+                    <ClipboardPaste /> Pegar fixture
+                </Button>
             </div>
+            {importing && <ImportDialog tournament={tournament} teams={teams} onClose={() => setImporting(false)} />}
             <p className="text-muted-foreground mt-0.5 text-sm">
                 Los clubes que juegan este interclub. Pueden ser dos o más (por ejemplo, cuatro equipos).
             </p>
@@ -344,7 +352,7 @@ function MatchDialog({
     );
 }
 
-function ResultDialog({ match, teams, onClose }: { match: InterclubMatch; teams: InterclubTeam[]; onClose: () => void }) {
+export function ResultDialog({ match, teams, onClose }: { match: InterclubMatch; teams: InterclubTeam[]; onClose: () => void }) {
     const form = useForm({ score: match.score ?? '', winner: match.winner as 1 | 2 | null });
     const name = (id: number) => teams.find((t) => t.id === id)?.name ?? '';
     const submit = (e: React.FormEvent) => {
@@ -443,6 +451,9 @@ function PairsBoard({
     perPair: number;
 }) {
     const [count, setCount] = useState<Record<number, number>>({});
+    // Inscripciones de la nómina sin pareja con partidos: para vincular las parejas cargadas con nombres (p. ej. desde el fixture).
+    const linkedRegs = new Set(pairs.filter((p) => p.from_roster && p.matches > 0).map((p) => p.registration_id));
+    const unlinked = category.registrations.filter((r) => ['pending', 'confirmed'].includes(r.status.value) && !linkedRegs.has(r.id));
     const [editing, setEditing] = useState<{ id: number; names: string } | null>(null);
     const add = (team: InterclubTeam) =>
         router.post(
@@ -518,6 +529,29 @@ function PairsBoard({
                                         >
                                             {p.matches}/{perPair}
                                         </span>
+                                        {team.is_own && !p.from_roster && unlinked.length > 0 && (
+                                            <select
+                                                value=""
+                                                onChange={(e) =>
+                                                    e.target.value &&
+                                                    router.post(
+                                                        route('admin.interclub.pairs.link', { pair: p.id }),
+                                                        { registration_id: Number(e.target.value) },
+                                                        { preserveScroll: true, preserveState: true },
+                                                    )
+                                                }
+                                                className="bg-background h-6 max-w-24 shrink-0 rounded border text-[11px]"
+                                                aria-label={`Vincular pareja ${p.number} con la nómina`}
+                                                title="Vincular con la nómina"
+                                            >
+                                                <option value="">Vincular…</option>
+                                                {unlinked.map((r) => (
+                                                    <option key={r.id} value={r.id}>
+                                                        {r.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        )}
                                         {!p.from_roster && p.matches === 0 && (
                                             <button
                                                 type="button"
@@ -557,5 +591,140 @@ function PairsBoard({
                 })}
             </div>
         </div>
+    );
+}
+
+/** Lectura previa del fixture pegado (las mismas reglas que InterclubService::parseFixture). */
+function parseFixture(text: string) {
+    const rows: { time: string; court: string; category: string; pair1: string; pair2: string }[] = [];
+    const errors: string[] = [];
+    text.split(/\r\n|\r|\n/).forEach((raw, i) => {
+        const line = raw.trim();
+        if (!line || /cancha\s+libre|^horario\b/i.test(line)) return;
+        let parts = line
+            .split(/\t|\||;/)
+            .map((p) => p.trim())
+            .filter(Boolean);
+        if (parts.length === 4 && /\s+vs\.?\s+/i.test(parts[3])) {
+            const [a, b] = parts[3].split(/\s+vs\.?\s+/i);
+            parts = [parts[0], parts[1], parts[2], a.trim(), b.trim()];
+        }
+        if (parts.length !== 5) {
+            errors.push(`Línea ${i + 1}: se esperan 5 datos.`);
+            return;
+        }
+        const t = parts[0].match(/(\d{1,2})[:.h](\d{2})/);
+        if (!t) {
+            errors.push(`Línea ${i + 1}: no entiendo la hora «${parts[0]}».`);
+            return;
+        }
+        rows.push({
+            time: `${t[1].padStart(2, '0')}:${t[2]}`,
+            court: parts[1].replace(/^cancha\s*/i, ''),
+            category: parts[2],
+            pair1: parts[3],
+            pair2: parts[4],
+        });
+    });
+    return { rows, errors };
+}
+
+function ImportDialog({ tournament, teams, onClose }: { tournament: Tournament; teams: InterclubTeam[]; onClose: () => void }) {
+    const own = teams.find((t) => t.is_own);
+    const form = useForm({
+        team1_id: (own?.id ?? '') as number | '',
+        team2_id: (teams.find((t) => !t.is_own)?.id ?? '') as number | '',
+        date: tournament.starts_on,
+        text: '',
+    });
+    const { rows, errors } = parseFixture(form.data.text);
+    const name = (id: number | '') => teams.find((t) => t.id === id)?.name ?? '…';
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        form.post(route('admin.interclub.import', { tournament: tournament.slug }), {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: onClose,
+        });
+    };
+    return (
+        <Dialog open onOpenChange={(v) => !v && onClose()}>
+            <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
+                <form onSubmit={submit} className="grid gap-4">
+                    <DialogHeader>
+                        <DialogTitle>Pegar fixture</DialogTitle>
+                        <DialogDescription>
+                            Una línea por partido: <strong>hora | cancha | categoría | pareja | pareja rival</strong>. Puedes copiarlo desde una
+                            planilla (Excel o Google Sheets) con esas 5 columnas. Las categorías y parejas que no existan se crean solas.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                        <Field label="Primera pareja de cada línea" error={form.errors.team1_id}>
+                            <NativeSelect value={form.data.team1_id} onChange={(e) => form.setData('team1_id', Number(e.target.value))}>
+                                {teams.map((t) => (
+                                    <option key={t.id} value={t.id}>
+                                        {t.name}
+                                    </option>
+                                ))}
+                            </NativeSelect>
+                        </Field>
+                        <Field label="Segunda pareja (rival)" error={form.errors.team2_id}>
+                            <NativeSelect value={form.data.team2_id} onChange={(e) => form.setData('team2_id', Number(e.target.value))}>
+                                {teams.map((t) => (
+                                    <option key={t.id} value={t.id}>
+                                        {t.name}
+                                    </option>
+                                ))}
+                            </NativeSelect>
+                        </Field>
+                        <Field label="Día" error={form.errors.date}>
+                            <Input type="date" value={form.data.date} onChange={(e) => form.setData('date', e.target.value)} />
+                        </Field>
+                    </div>
+                    <Field label="Fixture" error={form.errors.text}>
+                        <Textarea
+                            rows={8}
+                            value={form.data.text}
+                            onChange={(e) => form.setData('text', e.target.value)}
+                            placeholder={
+                                '08:00 | 1 | 5ª | Felipe Ávila / Pilar Verdejo | Cristian Balbontín / Héctor Tudela\n08:00 | 2 | 5ª | Franco Aguirre / Partner | Diego Tapia / Gustavo Shele'
+                            }
+                            className="font-mono text-xs"
+                        />
+                    </Field>
+                    {(rows.length > 0 || errors.length > 0) && (
+                        <div className="rounded-xl border p-3 text-sm">
+                            <div className="font-semibold">
+                                {rows.length} partidos listos
+                                {errors.length > 0 && <span className="text-destructive"> · {errors.length} líneas con problemas</span>}
+                            </div>
+                            {errors.slice(0, 4).map((e) => (
+                                <p key={e} className="text-destructive text-xs">
+                                    {e}
+                                </p>
+                            ))}
+                            <ul className="text-muted-foreground mt-1 grid gap-0.5 text-xs">
+                                {rows.slice(0, 4).map((r, i) => (
+                                    <li key={i}>
+                                        {r.time} · Cancha {r.court} · {r.category}: {r.pair1} ({name(form.data.team1_id)}) vs {r.pair2} (
+                                        {name(form.data.team2_id)})
+                                    </li>
+                                ))}
+                                {rows.length > 4 && <li>…</li>}
+                            </ul>
+                        </div>
+                    )}
+                    <DialogFooter className="gap-2">
+                        <Button type="button" variant="outline" onClick={onClose}>
+                            Volver
+                        </Button>
+                        <Button type="submit" disabled={form.processing || rows.length === 0 || errors.length > 0}>
+                            {form.processing && <Loader2 className="animate-spin" />}
+                            Cargar {rows.length} partidos
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
     );
 }

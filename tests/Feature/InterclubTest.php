@@ -134,6 +134,50 @@ class InterclubTest extends TestCase
         $this->service()->removePair(InterclubPair::find($p5['id']));
     }
 
+    public function test_paste_fixture_creates_categories_pairs_and_matches(): void
+    {
+        $own = $this->service()->ownTeam($this->t);
+        $sol = $this->service()->addTeam($this->t, 'Pádel del Sol');
+        $text = "HORARIO\tCANCHA\n"
+            ."08:00-09:00\tCancha 1\t5ª\tFelipe Ávila / Pilar Verdejo\tCristian Balbontín / Héctor Tudela\n"
+            ."08:00 | 2 | Damas C | Matilda Lavín / Rafi Henríquez vs Javiera Parra / Carolina Montecinos\n"
+            ."10:00 | Cancha 1 | 5ª | Felipe Ávila / Pilar Verdejo | Diego Tapia / Gustavo Shele\n"
+            ."12:00 | Cancha 3 | CANCHA LIBRE\n";
+
+        $this->actingAs($this->owner)->post($this->url("/admin/torneos/{$this->t->slug}/interclub/fixture"), [
+            'text' => $text, 'team1_id' => $own->id, 'team2_id' => $sol->id, 'date' => '2026-12-20',
+        ])->assertSessionHas('success');
+
+        $this->assertSame(3, InterclubMatch::count());
+        $this->assertSame(2, TournamentCategory::where('tournament_id', $this->t->id)->whereIn('name', ['5ª', 'Damas C'])->count());
+        $this->assertSame('female', TournamentCategory::where('name', 'Damas C')->first()->gender->value);
+        // Felipe/Pilar se repite: es la misma pareja (Pareja 1 de Padelíssimo en 5ª).
+        $pairs = collect($this->service()->presentPairs($this->t));
+        $felipe = $pairs->firstWhere('names', 'Felipe Ávila / Pilar Verdejo');
+        $this->assertSame(2, $felipe['matches']);
+        $this->assertSame(1, $felipe['number']);
+        $first = InterclubMatch::orderBy('id')->first();
+        $this->assertSame(['2026-12-20 08:00', '1'], [$first->scheduled_at->format('Y-m-d H:i'), $first->court]);
+
+        // Después se vincula con la inscripción de la nómina, sin duplicar la pareja.
+        $cat5 = TournamentCategory::where('name', '5ª')->where('tournament_id', $this->t->id)->first();
+        $reg = app(RegistrationService::class)->register($cat5->fresh(), $this->player('Felipe'), $this->player('Pilar'));
+        $this->service()->pairs($this->t); // crea la pareja automática de la nómina
+        $this->actingAs($this->owner)->post($this->url("/admin/interclub/parejas/{$felipe['id']}/vincular"), ['registration_id' => $reg->id])->assertSessionHas('success');
+        $own5 = collect($this->service()->presentPairs($this->t))->where('team_id', $own->id)->where('category_id', $cat5->id);
+        $this->assertCount(1, $own5);
+        $this->assertTrue($own5->first()['from_roster']);
+        $this->assertSame(2, InterclubMatch::where('team1_registration_id', $reg->id)->count());
+    }
+
+    public function test_paste_fixture_reports_bad_lines(): void
+    {
+        $own = $this->service()->ownTeam($this->t);
+        $sol = $this->service()->addTeam($this->t, 'Sol');
+        $this->expectException(BusinessRuleException::class);
+        $this->service()->importFixture($this->t, 'sin hora | 1 | 5ª | A / B | C / D', $own->id, $sol->id);
+    }
+
     public function test_validations(): void
     {
         $own = $this->service()->ownTeam($this->t);

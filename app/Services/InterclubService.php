@@ -13,6 +13,8 @@ use App\Models\TournamentCategory;
 use App\Models\TournamentRegistration;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Interclub: equipos (clubes), partidos cargados a mano entre parejas de dos equipos (los cruces los define
@@ -156,6 +158,158 @@ class InterclubService
         return $pair;
     }
 
+    /**
+     * Vincula una pareja del club cargada sólo con nombres (p. ej. desde el fixture) con su inscripción en la nómina.
+     * Si la inscripción ya tenía su pareja automática sin partidos, ésta se quita para no duplicarla.
+     */
+    public function linkPair(InterclubPair $pair, int $registrationId): InterclubPair
+    {
+        if (! $pair->team?->is_own) {
+            throw new BusinessRuleException('Sólo las parejas del club se vinculan con la nómina.');
+        }
+        $reg = TournamentRegistration::withoutGlobalScopes()->where('tournament_category_id', $pair->tournament_category_id)->find($registrationId)
+            ?? throw new BusinessRuleException('Esa inscripción no es de esta categoría.');
+        DB::transaction(function () use ($pair, $reg) {
+            $other = InterclubPair::withoutGlobalScopes()->where('tournament_registration_id', $reg->id)->where('id', '!=', $pair->id)->first();
+            if ($other) {
+                $used = InterclubMatch::withoutGlobalScopes()->where(fn ($q) => $q->where('pair1_id', $other->id)->orWhere('pair2_id', $other->id))->exists();
+                if ($used) {
+                    throw new BusinessRuleException('Esa inscripción ya tiene su propia pareja con partidos.');
+                }
+                $other->delete();
+            }
+            $pair->update(['tournament_registration_id' => $reg->id]);
+            InterclubMatch::withoutGlobalScopes()->where('pair1_id', $pair->id)->update(['team1_registration_id' => $reg->id]);
+            InterclubMatch::withoutGlobalScopes()->where('pair2_id', $pair->id)->update(['team2_registration_id' => $reg->id]);
+        });
+
+        return $pair;
+    }
+
+    /**
+     * Lee un fixture pegado: una línea por partido con «hora | cancha | categoría | pareja del equipo 1 | pareja del equipo 2»
+     * (separado por tabulaciones, «|» o «;»; las parejas también pueden ir juntas con « vs »). Las líneas de «cancha libre»
+     * y los encabezados se ignoran.
+     *
+     * @return array{rows: list<array{line: int, time: ?string, court: ?string, category: string, pair1: string, pair2: string}>, errors: list<string>}
+     */
+    public function parseFixture(string $text): array
+    {
+        $rows = [];
+        $errors = [];
+        foreach (preg_split('/\r\n|\r|\n/', $text) as $i => $raw) {
+            $line = trim($raw);
+            if ($line === '' || preg_match('/cancha\s+libre|^horario\b/iu', $line)) {
+                continue;
+            }
+            $parts = array_values(array_filter(array_map('trim', preg_split('/\t|\||;/', $line)), fn ($p) => $p !== ''));
+            if (count($parts) === 4 && preg_match('/\s+vs\.?\s+/iu', $parts[3])) {
+                [$a, $b] = preg_split('/\s+vs\.?\s+/iu', $parts[3], 2);
+                $parts = [$parts[0], $parts[1], $parts[2], trim($a), trim($b)];
+            }
+            if (count($parts) !== 5) {
+                $errors[] = 'Línea '.($i + 1).': se esperan 5 datos (hora | cancha | categoría | pareja | pareja rival).';
+
+                continue;
+            }
+            [$time, $court, $category, $pair1, $pair2] = $parts;
+            $hhmm = preg_match('/(\d{1,2})[:.h](\d{2})/u', $time, $t) ? sprintf('%02d:%02d', $t[1], $t[2]) : null;
+            if (! $hhmm && trim($time) !== '-') {
+                $errors[] = 'Línea '.($i + 1).": no entiendo la hora «{$time}» (usa 08:00).";
+
+                continue;
+            }
+            $rows[] = ['line' => $i + 1, 'time' => $hhmm, 'court' => trim(preg_replace('/^cancha\s*/iu', '', $court)) ?: null,
+                'category' => $category, 'pair1' => $pair1, 'pair2' => $pair2];
+        }
+
+        return ['rows' => $rows, 'errors' => $errors];
+    }
+
+    /**
+     * Crea los partidos de un fixture pegado (ver parseFixture). Las categorías que no existen se crean; las parejas se
+     * buscan por nombre en su equipo y categoría (las del club, también en la nómina) y si no están se crean con nombres.
+     *
+     * @return array{matches: int, pairs: int, categories: int}
+     */
+    public function importFixture(Tournament $tournament, string $text, int $team1Id, int $team2Id, ?string $date = null): array
+    {
+        $this->ensureInterclub($tournament);
+        $teams = $this->teams($tournament)->keyBy('id');
+        $team1 = $teams[$team1Id] ?? throw new BusinessRuleException('Elige el equipo de la primera pareja de cada línea.');
+        $team2 = $teams[$team2Id] ?? throw new BusinessRuleException('Elige el equipo de la segunda pareja de cada línea.');
+        if ($team1->id === $team2->id) {
+            throw new BusinessRuleException('Las dos parejas de cada línea deben ser de equipos distintos.');
+        }
+        ['rows' => $rows, 'errors' => $errors] = $this->parseFixture($text);
+        if ($errors) {
+            throw new BusinessRuleException(implode(' ', array_slice($errors, 0, 5)).(count($errors) > 5 ? ' (y '.(count($errors) - 5).' más)' : ''));
+        }
+        if (! $rows) {
+            throw new BusinessRuleException('No encontré partidos en el texto pegado.');
+        }
+        $day = $date ? Carbon::parse($date)->toDateString() : $tournament->starts_on->toDateString();
+        $stats = ['matches' => 0, 'pairs' => 0, 'categories' => 0];
+
+        DB::transaction(function () use ($tournament, $rows, $team1, $team2, $day, &$stats) {
+            $this->pairs($tournament); // sincroniza las parejas de la nómina antes de buscar por nombre
+            $categories = $tournament->categories()->withoutGlobalScopes()->where('tournament_id', $tournament->id)->get();
+            $catFor = function (string $name) use ($tournament, &$categories, &$stats) {
+                $found = $categories->first(fn ($c) => $this->norm($c->name) === $this->norm($name));
+                if ($found) {
+                    return $found;
+                }
+                $low = mb_strtolower($name);
+                $gender = str_contains($low, 'dama') ? 'female' : (str_contains($low, 'mixt') ? 'mixed' : 'male');
+                $cat = TournamentCategory::create(['club_id' => $tournament->club_id, 'tournament_id' => $tournament->id, 'name' => $name,
+                    'level' => null, 'gender' => $gender, 'format' => 'round_robin', 'capacity' => null, 'price' => 0, 'sort' => $categories->count()]);
+                $categories->push($cat);
+                $stats['categories']++;
+
+                return $cat;
+            };
+            $pairFor = function (TournamentCategory $cat, InterclubTeam $team, string $names) use ($tournament, &$stats) {
+                $pairs = InterclubPair::withoutGlobalScopes()->with('registration.player1', 'registration.player2')
+                    ->where('tournament_category_id', $cat->id)->where('team_id', $team->id)->get();
+                $found = $pairs->first(fn ($p) => $this->norm($p->registration?->name() ?? $p->names ?? '') === $this->norm($names)
+                    || ($p->registration && $this->samePlayers($p->registration, $names)));
+                if ($found) {
+                    return $found;
+                }
+                $stats['pairs']++;
+
+                return $this->createPair($tournament, $cat->id, $team->id, ['names' => $names]);
+            };
+            foreach ($rows as $row) {
+                $cat = $catFor($row['category']);
+                $p1 = $pairFor($cat, $team1, $row['pair1']);
+                $p2 = $pairFor($cat, $team2, $row['pair2']);
+                InterclubMatch::create(['club_id' => $tournament->club_id, 'tournament_id' => $tournament->id, 'tournament_category_id' => $cat->id,
+                    'team1_id' => $team1->id, 'team2_id' => $team2->id, 'pair1_id' => $p1->id, 'pair2_id' => $p2->id,
+                    'team1_registration_id' => $p1->tournament_registration_id, 'team2_registration_id' => $p2->tournament_registration_id,
+                    'scheduled_at' => $row['time'] ? Carbon::parse("{$day} {$row['time']}") : null, 'court' => $row['court']]);
+                $stats['matches']++;
+            }
+        });
+        AuditLog::record('interclub.fixture_imported', $tournament, "Fixture pegado: {$stats['matches']} partidos, {$stats['pairs']} parejas nuevas, {$stats['categories']} categorías nuevas");
+
+        return $stats;
+    }
+
+    protected function norm(string $text): string
+    {
+        return trim(preg_replace('/\s+/', ' ', Str::lower(Str::ascii($text))));
+    }
+
+    /** La inscripción tiene a los mismos jugadores que el texto «Nombre Apellido / Nombre Apellido». */
+    protected function samePlayers(TournamentRegistration $reg, string $names): bool
+    {
+        $wanted = collect(explode('/', $names))->map(fn ($n) => $this->norm($n))->filter()->sort()->values()->all();
+        $have = collect([$reg->player1?->name, $reg->player2?->name])->filter()->map(fn ($n) => $this->norm($n))->sort()->values()->all();
+
+        return $wanted && $wanted === $have;
+    }
+
     public function removePair(InterclubPair $pair): void
     {
         if ($pair->tournament_registration_id) {
@@ -180,7 +334,7 @@ class InterclubService
     {
         return $this->pairs($tournament)->map(fn (InterclubPair $p) => [
             'id' => $p->id, 'category_id' => $p->tournament_category_id, 'team_id' => $p->team_id, 'number' => $p->number,
-            'names' => $p->registration?->name() ?? $p->names, 'from_roster' => (bool) $p->tournament_registration_id,
+            'names' => $p->registration?->name() ?? $p->names, 'from_roster' => (bool) $p->tournament_registration_id, 'registration_id' => $p->tournament_registration_id,
             'label' => $p->label(), 'matches' => (int) $p->matches_count,
         ])->all();
     }
