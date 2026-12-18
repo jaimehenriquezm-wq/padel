@@ -54,11 +54,13 @@ export function RegistrationsPanel({ category, methods }: { category: CategoryDa
                         </div>
                     ) : null}
                     <div className="text-muted-foreground mt-1.5 text-xs">
-                        {category.spots_left === null
-                            ? 'Sin cupo: el sorteo arma los grupos con las que se inscriban.'
-                            : category.spots_left > 0
-                              ? `Quedan ${category.spots_left} cupos`
-                              : 'Categoría llena: las nuevas van a lista de espera'}
+                        {tournament.type.value === 'interclub'
+                            ? 'Las parejas del club las inscribes tú aquí; no hay inscripción en línea.'
+                            : category.spots_left === null
+                              ? 'Sin cupo: el sorteo arma los grupos con las que se inscriban.'
+                              : category.spots_left > 0
+                                ? `Quedan ${category.spots_left} cupos`
+                                : 'Categoría llena: las nuevas van a lista de espera'}
                     </div>
                     {category.champion_points && (
                         <div
@@ -77,6 +79,7 @@ export function RegistrationsPanel({ category, methods }: { category: CategoryDa
                     <div className="tabular font-display mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">{clp(paid)}</div>
                     <div className="text-muted-foreground mt-1.5 text-xs">
                         Valor {clp(category.price)} por {category.is_individual ? 'jugador' : 'pareja'}
+                        {!category.is_individual && category.price > 0 && ` (${clp(Math.round(category.price / 2))} por persona)`}
                     </div>
                 </div>
                 <div className="bg-card rounded-2xl border p-4">

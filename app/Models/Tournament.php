@@ -114,6 +114,10 @@ class Tournament extends Model
      */
     public function registrationOpen(): bool
     {
+        if ($this->type === TournamentType::Interclub) {
+            return false; // en el interclub el club designa sus parejas: sólo se inscriben a mano
+        }
+
         return in_array($this->status, [TournamentStatus::Registration, TournamentStatus::InProgress], true)
             && ($this->registration_closes_at === null || $this->registration_closes_at->isFuture())
             && TournamentCategory::withoutGlobalScopes()->where('tournament_id', $this->id)

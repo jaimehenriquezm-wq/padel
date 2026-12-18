@@ -518,6 +518,7 @@ function PairsBoard({
                                                 title={p.from_roster ? undefined : 'Escribir nombres'}
                                             >
                                                 {p.names ?? <span className="text-muted-foreground italic">sin nombres</span>}
+                                                {!p.from_roster && <Pencil className="text-muted-foreground ml-1 inline size-3" />}
                                             </button>
                                         )}
                                         <span

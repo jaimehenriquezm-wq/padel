@@ -187,9 +187,23 @@ export function CategoryFormDialog({
                                 onChange={(e) => setData('capacity', intOrEmpty(e.target.value))}
                             />
                         </Field>
-                        <Field label={individual ? 'Valor por jugador' : 'Valor por pareja'} error={errors.price}>
-                            <MoneyInput value={data.price} onChange={(v) => setData('price', v)} />
-                        </Field>
+                        {individual ? (
+                            <Field label="Valor por jugador" error={errors.price}>
+                                <MoneyInput value={data.price} onChange={(v) => setData('price', v)} />
+                            </Field>
+                        ) : (
+                            <>
+                                <Field label="Valor por persona" hint="Se cobra el doble por pareja.">
+                                    <MoneyInput
+                                        value={data.price === '' ? '' : Math.round(Number(data.price) / 2)}
+                                        onChange={(v) => setData('price', v === '' ? '' : Number(v) * 2)}
+                                    />
+                                </Field>
+                                <Field label="Valor por pareja" error={errors.price}>
+                                    <MoneyInput value={data.price} onChange={(v) => setData('price', v)} />
+                                </Field>
+                            </>
+                        )}
                     </div>
 
                     <div>

@@ -178,6 +178,13 @@ class InterclubTest extends TestCase
         $this->service()->importFixture($this->t, 'sin hora | 1 | 5ª | A / B | C / D', $own->id, $sol->id);
     }
 
+    public function test_interclub_has_no_online_registration(): void
+    {
+        $this->assertFalse($this->t->fresh()->registrationOpen());
+        $this->expectException(BusinessRuleException::class);
+        app(RegistrationService::class)->register($this->cat->fresh(), $this->player('A'), $this->player('B'), staff: false);
+    }
+
     public function test_validations(): void
     {
         $own = $this->service()->ownTeam($this->t);
