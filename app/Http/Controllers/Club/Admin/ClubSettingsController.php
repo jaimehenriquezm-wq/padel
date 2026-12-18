@@ -8,6 +8,7 @@ use App\Models\Club;
 use App\Models\RankingPointRule;
 use App\Services\Tournament\EligibilityService;
 use App\Support\CurrentClub;
+use App\Support\PlayerCategory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -63,6 +64,7 @@ class ClubSettingsController extends Controller
             'settings.category_eligibility' => ['nullable', Rule::in(EligibilityService::MODES)],
             'settings.ask_player_category' => ['nullable', 'boolean'],
             'settings.ranking_size_scale' => ['nullable'],
+            'settings.category_scales' => ['nullable'],
             'ranking_rules' => ['array'],
             'logo' => ['nullable', 'image', 'max:2048'],
             'cover' => ['nullable', 'image', 'max:4096'],
@@ -100,6 +102,7 @@ class ClubSettingsController extends Controller
             $value = $input[$key];
             $out[$key] = match (true) {
                 $key === 'ranking_size_scale' => $this->scale($value),
+                $key === 'category_scales' => $this->categoryScales($value),
                 is_bool($default) => filter_var($value, FILTER_VALIDATE_BOOLEAN),
                 is_int($default) => (int) $value,
                 default => (string) $value,
@@ -125,6 +128,49 @@ class ClubSettingsController extends Controller
 
         return collect($rows)->map(fn ($r) => ['min_teams' => (int) $r['min_teams'], 'percent' => (int) $r['percent']])
             ->unique('min_teams')->sortBy('min_teams')->values()->all();
+    }
+
+    /**
+     * Escalas de categorías: [{name, gender, levels: [...]}], de la mejor a la más baja.
+     *
+     * @return list<array{name: string, gender: string, levels: list<string>}>
+     */
+    protected function categoryScales(mixed $value): array
+    {
+        $rows = is_string($value) ? json_decode($value, true) : $value;
+        $v = Validator::make(['rows' => is_array($rows) ? array_values($rows) : null], [
+            'rows' => ['present', 'array', 'max:6'],
+            'rows.*.name' => ['required', 'string', 'max:40'],
+            'rows.*.gender' => ['required', Rule::in(PlayerCategory::GENDERS)],
+            'rows.*.levels' => ['required', 'array', 'min:1', 'max:20'],
+            'rows.*.levels.*' => ['required', 'string', 'max:20'],
+        ], [], ['rows.*.name' => 'nombre de la escala', 'rows.*.levels' => 'categorías', 'rows.*.levels.*' => 'categoría']);
+        if ($v->fails() || ! is_array($rows)) {
+            throw ValidationException::withMessages(['settings.category_scales' => $v->errors()->first() ?: 'Las categorías no son válidas.']);
+        }
+        $out = [];
+        $seen = [];
+        foreach ($v->validated()['rows'] as $r) {
+            $levels = [];
+            foreach ($r['levels'] as $l) {
+                $l = trim($l);
+                $k = mb_strtolower($l);
+                if ($l === '' || isset($seen[$k])) {
+                    if ($l !== '') {
+                        throw ValidationException::withMessages(['settings.category_scales' => "La categoría «{$l}» está repetida: cada nombre debe ser único."]);
+                    }
+
+                    continue;
+                }
+                $seen[$k] = true;
+                $levels[] = $l;
+            }
+            if ($levels) {
+                $out[] = ['name' => trim($r['name']), 'gender' => $r['gender'], 'levels' => $levels];
+            }
+        }
+
+        return $out;
     }
 
     public function audit(Request $request)

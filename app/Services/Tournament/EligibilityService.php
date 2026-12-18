@@ -14,7 +14,7 @@ use App\Support\PlayerCategory;
 /**
  * Quién puede jugar cada categoría de torneo según la categoría de los jugadores.
  *
- * - Cada jugador vale el número de su categoría (1ª = 1, la mejor). Sin categoría vale lo mismo que la categoría del torneo.
+ * - Cada jugador vale la posición de su categoría en la escala del club (1ª = 1, «Damas A» = 101: la mejor de su escala). Sin categoría vale lo mismo que la categoría del torneo.
  * - Quien ganó `titles_to_promote` torneos de un nivel queda «bloqueado» en ese nivel: ahí vale un número menos.
  * - Pareja: modo «average» (el promedio debe ser ≥ nivel), «each» (cada uno ≥ nivel) u «off» (sin restricción).
  * - Individual (americano rotativo, mexicano): el número del jugador ≥ nivel.
@@ -41,7 +41,7 @@ class EligibilityService
             }
         }
         $club = $category->club;
-        $level = PlayerCategory::number($category->level);
+        $level = PlayerCategory::number($category->level, $club);
         $mode = $this->mode($club);
         if ($level === null || $mode === 'off') {
             return null;
@@ -49,13 +49,13 @@ class EligibilityService
         $a = $this->rating($club, $player1, $level);
 
         if ($category->isIndividual()) {
-            return $a['value'] >= $level ? null : $this->tooGood($a, $level, null);
+            return $a['value'] >= $level ? null : $this->tooGood($club, $a, $level, null);
         }
 
         if ($mode === 'each') {
             foreach (array_filter([$a, $player2 ? $this->rating($club, $player2, $level) : null]) as $r) {
                 if ($r['value'] < $level) {
-                    return $this->tooGood($r, $level, null, true);
+                    return $this->tooGood($club, $r, $level, null, true);
                 }
             }
 
@@ -64,7 +64,7 @@ class EligibilityService
 
         // Promedio: con pareja se exige v1 + v2 ≥ 2·nivel; solo (busca pareja) basta con que exista una pareja posible.
         if (! $player2) {
-            return 2 * $level <= $a['value'] + PlayerCategory::MAX ? null : $this->tooGood($a, $level, 2 * $level - $a['value']);
+            return 2 * $level <= $a['value'] + PlayerCategory::lowest($level, $club) ? null : $this->tooGood($club, $a, $level, 2 * $level - $a['value']);
         }
         $b = $this->rating($club, $player2, $level);
         if (2 * $level <= $a['value'] + $b['value']) {
@@ -72,7 +72,7 @@ class EligibilityService
         }
         $better = $b['value'] < $a['value'] ? $b : $a;
 
-        return $this->tooGood($better, $level, 2 * $level - $better['value']);
+        return $this->tooGood($club, $better, $level, 2 * $level - $better['value']);
     }
 
     public function assertEligible(TournamentCategory $category, User $player1, ?User $player2 = null): void
@@ -97,7 +97,11 @@ class EligibilityService
     public function rating(Club $club, User $user, int $level): array
     {
         $category = $this->categoryOf($club, $user);
-        $number = PlayerCategory::number($category);
+        $number = PlayerCategory::number($category, $club);
+        // Una categoría de otra escala (p. ej. «Damas B» frente a «4ª») no se compara: vale como sin categoría.
+        if ($number !== null && ! PlayerCategory::sameScale($number, $level)) {
+            $number = null;
+        }
         $titles = $this->titles($club, $user->id, $level);
         $locked = $this->lockedBy($club, $user, $level, $titles);
         $value = $number ?? $level;
@@ -135,7 +139,7 @@ class EligibilityService
                 ->where('stage_reached', 'champion')->get(['id', 'tournament_category_id', 'level']);
             $out = [];
             foreach ($rows->unique(fn ($r) => $r->tournament_category_id ?? 'manual-'.$r->id) as $r) {
-                if ($n = PlayerCategory::number($r->level)) {
+                if ($n = PlayerCategory::number($r->level, $club)) {
                     $out[$n] = ($out[$n] ?? 0) + 1;
                 }
             }
@@ -156,8 +160,8 @@ class EligibilityService
         $out = [];
         foreach ($this->titlesByLevel($club, $user->id) as $level => $titles) {
             if ($this->lockedBy($club, $user, $level, $titles)) {
-                $out[] = ['level' => $level, 'label' => PlayerCategory::label($level), 'titles' => $titles,
-                    'promote_to' => $level > 1 ? PlayerCategory::label($level - 1) : null];
+                $out[] = ['level' => $level, 'label' => PlayerCategory::label($level, $club), 'titles' => $titles,
+                    'promote_to' => PlayerCategory::isTop($level) ? null : PlayerCategory::label($level - 1, $club)];
             }
         }
 
@@ -198,14 +202,14 @@ class EligibilityService
     }
 
     /** Mensaje para quien es «demasiado bueno» para la categoría. */
-    protected function tooGood(array $r, int $level, ?int $partnerNeeded, bool $each = false): string
+    protected function tooGood(Club $club, array $r, int $level, ?int $partnerNeeded, bool $each = false): string
     {
-        $cat = PlayerCategory::label($level);
-        $partner = $partnerNeeded !== null && $partnerNeeded <= PlayerCategory::MAX
-            ? ' o jugar con una pareja de '.PlayerCategory::label($partnerNeeded).' o menor' : '';
+        $cat = PlayerCategory::label($level, $club);
+        $partner = $partnerNeeded !== null && $partnerNeeded <= PlayerCategory::lowest($level, $club)
+            ? ' o jugar con una pareja de '.PlayerCategory::label($partnerNeeded, $club).' o menor' : '';
 
         if ($r['locked']) {
-            $promote = $level > 1 ? 'debe subir a '.PlayerCategory::label($level - 1) : 'no puede volver a jugarla';
+            $promote = ! PlayerCategory::isTop($level) ? 'debe subir a '.PlayerCategory::label($level - 1, $club) : 'no puede volver a jugarla';
             $titles = $r['titles'] === 1 ? '1 torneo' : "{$r['titles']} torneos";
 
             return "{$r['name']} ganó {$titles} de {$cat}: {$promote}{$partner}.";
@@ -215,7 +219,7 @@ class EligibilityService
             return "{$is}: no puede jugar {$cat} (cada integrante debe ser de {$cat} o menor).";
         }
         if ($partner !== '') {
-            return "{$is}: para jugar {$cat} necesita una pareja de ".PlayerCategory::label($partnerNeeded).' o menor.';
+            return "{$is}: para jugar {$cat} necesita una pareja de ".PlayerCategory::label($partnerNeeded, $club).' o menor.';
         }
 
         return "{$is}: no puede jugar {$cat}.";

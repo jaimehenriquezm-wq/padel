@@ -1,3 +1,4 @@
+import { CategorySelect } from '@/components/padel/category-select';
 import { ConfirmAction } from '@/components/padel/confirm-action';
 import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge } from '@/components/padel/enum-badge';
@@ -662,14 +663,11 @@ function NewPlayerForm({
                     <Input inputMode="tel" value={d.phone} onChange={set('phone')} placeholder="+56 9 1234 5678" />
                 </Field>
                 <Field label="Categoría">
-                    <NativeSelect value={d.category} onChange={set('category')}>
-                        <option value="">No sé</option>
-                        {['1ª', '2ª', '3ª', '4ª', '5ª', '6ª'].map((c) => (
-                            <option key={c} value={c}>
-                                {c}
-                            </option>
-                        ))}
-                    </NativeSelect>
+                    <CategorySelect
+                        value={d.category}
+                        onChange={(v) => setD({ ...d, category: v })}
+                        gender={d.gender === 'male' || d.gender === 'female' ? d.gender : null}
+                    />
                 </Field>
                 <Field label="Género">
                     <NativeSelect value={d.gender} onChange={set('gender')}>

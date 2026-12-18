@@ -50,14 +50,28 @@ type ClubForm = {
 
 type TextKey = Exclude<keyof ClubForm, 'online_booking_enabled'>;
 type ScaleRow = { min_teams: number; percent: number };
-type Settings = Record<string, number | string | boolean | ScaleRow[] | undefined> & {
+type CategoryScale = { name: string; gender: 'any' | 'male' | 'female'; levels: string[] };
+type Settings = Record<string, number | string | boolean | ScaleRow[] | CategoryScale[] | undefined> & {
+    category_scales?: CategoryScale[];
     titles_to_promote?: number;
     category_eligibility?: 'average' | 'each' | 'off';
     ask_player_category?: boolean;
     ranking_size_scale?: ScaleRow[];
 };
 /** Ajustes de «Torneos y ranking»: se editan en su propia tarjeta (visible también en clubes «Solo torneos»). */
-const TOURNAMENT_KEYS = ['titles_to_promote', 'category_eligibility', 'ask_player_category', 'ranking_size_scale', 'ranking_validity_months'];
+const TOURNAMENT_KEYS = [
+    'titles_to_promote',
+    'category_eligibility',
+    'ask_player_category',
+    'ranking_size_scale',
+    'ranking_validity_months',
+    'category_scales',
+];
+const DEFAULT_SCALES: CategoryScale[] = [{ name: 'Categorías', gender: 'any', levels: ['1ª', '2ª', '3ª', '4ª', '5ª', '6ª'] }];
+const SPLIT_SCALES: CategoryScale[] = [
+    { name: 'Varones', gender: 'male', levels: ['1ª', '2ª', '3ª', '4ª', '5ª', '6ª'] },
+    { name: 'Damas', gender: 'female', levels: ['Damas A', 'Damas B', 'Damas C', 'Damas D'] },
+];
 const ELIGIBILITY: [string, string, string][] = [
     [
         'average',
@@ -197,7 +211,14 @@ export default function ClubEdit({ form: initial, logo, cover, settings, ranking
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         // La escala va como JSON: así una lista vacía («siempre 100 %») también se guarda.
-        form.transform((d) => ({ ...d, settings: { ...d.settings, ranking_size_scale: JSON.stringify(d.settings.ranking_size_scale ?? []) } }));
+        form.transform((d) => ({
+            ...d,
+            settings: {
+                ...d.settings,
+                ranking_size_scale: JSON.stringify(d.settings.ranking_size_scale ?? []),
+                category_scales: JSON.stringify((d.settings.category_scales ?? []).filter((c) => c.levels.length)),
+            },
+        }));
         form.post(route('admin.club.update'), {
             forceFormData: true,
             preserveScroll: true,
@@ -627,7 +648,7 @@ function TournamentSettings({
                     </Field>
                     <SwitchRow
                         label="Pedir la categoría al registrarse"
-                        hint="El jugador declara su categoría (1ª a 6ª o «No sé») al crear su cuenta o en su primera inscripción. El club la puede corregir en su ficha."
+                        hint="El jugador elige su categoría (de las de abajo, o «No sé») al crear su cuenta o en su primera inscripción. El club la puede corregir en su ficha."
                         checked={settings.ask_player_category !== false}
                         onChange={(v) => onChange({ ask_player_category: v })}
                     />
@@ -705,6 +726,103 @@ function TournamentSettings({
                     </div>
                 </Field>
             </div>
+            <CategoryScalesField
+                scales={settings.category_scales?.length ? settings.category_scales : DEFAULT_SCALES}
+                error={errors['settings.category_scales']}
+                onChange={(rows) => onChange({ category_scales: rows })}
+            />
         </Card>
+    );
+}
+
+/**
+ * Categorías de jugador del club, por escala y de la mejor a la más baja (p. ej. «Varones: 1ª…6ª» y «Damas: Damas A…D»).
+ * Las reglas de quién puede jugar y los ascensos se aplican dentro de cada escala.
+ */
+function CategoryScalesField({ scales, error, onChange }: { scales: CategoryScale[]; error?: string; onChange: (rows: CategoryScale[]) => void }) {
+    // Texto de cada escala mientras se escribe (así se pueden tipear comas y espacios).
+    const [texts, setTexts] = useState(() => scales.map((s) => s.levels.join(', ')));
+    const parse = (t: string) =>
+        t
+            .split(',')
+            .map((x) => x.trim())
+            .filter(Boolean);
+    const update = (i: number, patch: Partial<CategoryScale>) => onChange(scales.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+    const replaceAll = (rows: CategoryScale[]) => {
+        setTexts(rows.map((s) => s.levels.join(', ')));
+        onChange(rows);
+    };
+
+    return (
+        <div className="mt-6 border-t pt-5">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                    <div className="text-sm font-semibold">Categorías de jugadores</div>
+                    <p className="text-muted-foreground max-w-2xl text-xs">
+                        Escribe las categorías de la mejor a la más baja, separadas por coma. Puedes tener una escala por rama: por ejemplo Varones
+                        «1ª, 2ª … 6ª» y Damas «Damas A, Damas B, Damas C, Damas D». Son las que eligen los jugadores al registrarse y las que usas en
+                        los torneos.
+                    </p>
+                </div>
+                <Button type="button" variant="outline" size="sm" onClick={() => replaceAll(SPLIT_SCALES)}>
+                    Usar Varones 1ª–6ª y Damas A–D
+                </Button>
+            </div>
+            {error && <p className="text-destructive mt-2 text-sm">{error}</p>}
+            <div className="mt-3 space-y-2">
+                {scales.map((sc, i) => (
+                    <div key={i} className="grid items-center gap-2 rounded-xl border p-3 sm:grid-cols-[10rem_10rem_1fr_auto]">
+                        <Input
+                            value={sc.name}
+                            onChange={(e) => update(i, { name: e.target.value })}
+                            placeholder="Nombre (Varones)"
+                            aria-label="Nombre de la escala"
+                        />
+                        <NativeSelect
+                            value={sc.gender}
+                            onChange={(e) => update(i, { gender: e.target.value as CategoryScale['gender'] })}
+                            aria-label="Rama"
+                        >
+                            <option value="any">Ambas ramas</option>
+                            <option value="male">Varones</option>
+                            <option value="female">Damas</option>
+                        </NativeSelect>
+                        <Input
+                            value={texts[i] ?? sc.levels.join(', ')}
+                            onChange={(e) => {
+                                setTexts(texts.map((t, j) => (j === i ? e.target.value : t)));
+                                update(i, { levels: parse(e.target.value) });
+                            }}
+                            placeholder="1ª, 2ª, 3ª, 4ª, 5ª, 6ª"
+                            aria-label="Categorías, de la mejor a la más baja"
+                        />
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            disabled={scales.length === 1}
+                            onClick={() => {
+                                setTexts(texts.filter((_, j) => j !== i));
+                                onChange(scales.filter((_, j) => j !== i));
+                            }}
+                            aria-label="Quitar escala"
+                        >
+                            <Trash2 className="size-4" />
+                        </Button>
+                    </div>
+                ))}
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                        setTexts([...texts, '']);
+                        onChange([...scales, { name: '', gender: 'any', levels: [] }]);
+                    }}
+                >
+                    <Plus /> Agregar escala
+                </Button>
+            </div>
+        </div>
     );
 }

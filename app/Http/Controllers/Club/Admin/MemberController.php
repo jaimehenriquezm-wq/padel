@@ -163,8 +163,8 @@ class MemberController extends Controller
                 'photo' => $user->photoUrl(),
                 'locks' => ($eligibility = app(EligibilityService::class))->locks($club, $user),
                 'titles' => collect($eligibility->titlesByLevel($club, $user->id))
-                    ->map(fn ($n, $level) => ['level' => PlayerCategory::label($level), 'titles' => $n])->values(),
-                'unlocked_levels' => array_map(fn ($l) => PlayerCategory::label((int) $l), $membership->unlocked_levels ?? []),
+                    ->map(fn ($n, $level) => ['level' => PlayerCategory::label($level, $club), 'titles' => $n])->values(),
+                'unlocked_levels' => array_map(fn ($l) => PlayerCategory::label((int) $l, $club), $membership->unlocked_levels ?? []),
                 'profile_url' => route('club.players.show', $user),
             ],
             'stats' => [
@@ -270,7 +270,7 @@ class MemberController extends Controller
     {
         $membership = $user->membershipIn($this->current->get());
         abort_unless($membership, 404);
-        $data = $request->validate(['level' => ['required', 'integer', 'min:2', 'max:'.PlayerCategory::MAX]]);
+        $data = $request->validate(['level' => ['required', 'integer', 'min:1']]);
         $target = $categories->promote($membership, (int) $data['level']);
 
         return back()->with('success', "{$user->name} ahora es de {$target}. Le avisamos por correo.");
@@ -281,10 +281,11 @@ class MemberController extends Controller
     {
         $membership = $user->membershipIn($this->current->get());
         abort_unless($membership, 404);
-        $data = $request->validate(['level' => ['required', 'integer', 'min:1', 'max:'.PlayerCategory::MAX]]);
+        $data = $request->validate(['level' => ['required', 'integer', 'min:1']]);
+        abort_unless(PlayerCategory::exists((int) $data['level'], $membership->club), 422);
         $categories->unlock($membership, (int) $data['level']);
 
-        return back()->with('success', "{$user->name} puede seguir jugando ".PlayerCategory::label((int) $data['level']).'.');
+        return back()->with('success', "{$user->name} puede seguir jugando ".PlayerCategory::label((int) $data['level'], $membership->club).'.');
     }
 
     /** Valida el cambio de perfiles de personal (permiso para asignar, sin escalar privilegios, siempre un dueño). */

@@ -186,3 +186,4 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Reserva solo por WhatsApp: con «Reservas en línea» apagado, el sitio no muestra horarios ni ocupación y «Reservar cancha» abre el WhatsApp del club.
 - [x] «Eliminar reserva» en la ficha de la reserva (con confirmación; si tiene pagos, pide reembolsarlos antes).
 - [x] Registro desde la portada de Padelea: pregunta el club (preelegido si hay uno) y la categoría, para que el jugador quede en la lista del club.
+- [x] Categorías configurables por club (escalas por rama, p. ej. Varones 1ª–6ª y Damas A–D) en registro, inscripción, fichas y torneos; reglas de elegibilidad y ascensos dentro de cada escala.

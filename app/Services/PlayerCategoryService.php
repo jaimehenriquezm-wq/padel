@@ -36,7 +36,7 @@ class PlayerCategoryService
     /** El jugador declara su categoría (al registrarse o en su primera inscripción): sólo si aún no tiene. */
     public function declare(Club $club, User $user, ?string $category): void
     {
-        if (! filled($category) || ! in_array($category, PlayerCategory::options(), true)) {
+        if (! filled($category) || ! in_array($category, PlayerCategory::options($club), true)) {
             return;
         }
         $membership = $user->membershipIn($club);
@@ -51,11 +51,12 @@ class PlayerCategoryService
     /** Sube al jugador a la categoría anterior a un nivel en que está bloqueado (p. ej. de 4ª a 3ª). */
     public function promote(ClubMembership $membership, int $level): string
     {
-        if ($level <= 1) {
-            throw new BusinessRuleException('No hay una categoría superior a 1ª.');
+        $club = $membership->club;
+        if (! PlayerCategory::exists($level, $club) || PlayerCategory::isTop($level)) {
+            throw new BusinessRuleException('No hay una categoría superior a '.PlayerCategory::label($level, $club).'.');
         }
-        $target = PlayerCategory::label($level - 1);
-        $this->change($membership, $target, 'ascenso por títulos en '.PlayerCategory::label($level));
+        $target = PlayerCategory::label($level - 1, $club);
+        $this->change($membership, $target, 'ascenso por títulos en '.PlayerCategory::label($level, $club));
 
         return $target;
     }
@@ -70,7 +71,7 @@ class PlayerCategoryService
         $levels[] = $level;
         sort($levels);
         $membership->update(['unlocked_levels' => $levels]);
-        AuditLog::record('member.unlocked', $membership, "{$membership->user->name} desbloqueado para seguir jugando ".PlayerCategory::label($level));
+        AuditLog::record('member.unlocked', $membership, "{$membership->user->name} desbloqueado para seguir jugando ".PlayerCategory::label($level, $membership->club));
         $membership->user->forgetMembershipCache();
     }
 }

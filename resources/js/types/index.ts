@@ -62,6 +62,7 @@ export interface ClubInfo {
     commune: string | null;
     maps_url: string | null;
     online_booking: boolean;
+    category_groups?: CategoryGroup[];
     /** Arrienda canchas, pero la reserva se hace por WhatsApp. */
     booking_by_whatsapp?: boolean;
     /** Modalidad: «full» (todo Padelea) o «tournaments» (solo campeonatos). */
@@ -92,6 +93,13 @@ export interface EnumValue<T extends string = string> {
 export interface Option {
     value: string;
     label: string;
+}
+
+/** Escala de categorías del club, de la mejor a la más baja. */
+export interface CategoryGroup {
+    name: string;
+    gender: 'any' | 'male' | 'female';
+    levels: string[];
 }
 
 export interface UserBrief {

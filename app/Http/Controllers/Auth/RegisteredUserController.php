@@ -18,7 +18,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -42,10 +41,12 @@ class RegisteredUserController extends Controller
             'volver' => ReturnTo::safePath($request->query('volver')),
             // El club puede pedir la categoría de juego al crear la cuenta (ajuste «ask_player_category»).
             'ask_category' => (bool) $club?->setting('ask_player_category'),
-            'category_options' => PlayerCategory::options(),
+            'category_options' => PlayerCategory::options($club),
+            'category_groups' => PlayerCategory::groups($club),
             // Desde la portada de Padelea (sin club): el jugador elige su club, para quedar en su lista de jugadores.
             'clubs' => $club ? [] : Club::query()->where('status', '!=', ClubStatus::Suspended->value)->orderBy('name')->get()
-                ->map(fn (Club $c) => ['slug' => $c->slug, 'name' => $c->name, 'ask_category' => (bool) $c->setting('ask_player_category')])->all(),
+                ->map(fn (Club $c) => ['slug' => $c->slug, 'name' => $c->name, 'ask_category' => (bool) $c->setting('ask_player_category'),
+                    'category_groups' => PlayerCategory::groups($c)])->all(),
         ]);
     }
 
@@ -62,7 +63,8 @@ class RegisteredUserController extends Controller
             'phone' => 'nullable|string|max:30',
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
             'club' => ['nullable', 'string'],
-            'category' => ['nullable', Rule::in(PlayerCategory::options())],
+            // Se valida contra las categorías del club elegido al declararla (PlayerCategoryService::declare).
+            'category' => ['nullable', 'string', 'max:20'],
         ]);
 
         $user = User::create([

@@ -114,7 +114,7 @@ class TournamentController extends Controller
             'unavailability.*.from' => ['nullable', 'date_format:H:i'],
             'unavailability.*.to' => ['nullable', 'date_format:H:i'],
             // Primera inscripción en el club sin categoría: el jugador la declara («No sé» = vacío).
-            'player_category' => ['nullable', Rule::in(PlayerCategory::options())],
+            'player_category' => ['nullable', Rule::in(PlayerCategory::options($current->get()))],
         ]);
         abort_unless($tournament->visibleTo($request->user()), 404);
         if ($request->user()->isBlockedIn($current->get())) {
@@ -262,7 +262,8 @@ class TournamentController extends Controller
             // «Mis partidos» de quien mira: próximo partido, rivales, resultados, grupo y llave.
             'my_matches' => $viewer ? app(MyMatchesService::class)->forTournament($tournament, $viewer) : [],
             'ask_category' => $viewer && $tournament->club->setting('ask_player_category') && ! filled($viewer->membershipIn($tournament->club_id)?->category),
-            'category_options' => PlayerCategory::options(),
+            'category_options' => PlayerCategory::options($tournament->club),
+            'category_groups' => PlayerCategory::groups($tournament->club),
             // Hora del servidor: los cronómetros de los americanos por tiempo se calculan con ella.
             'server_now' => now()->toIso8601String(),
             'progress' => [

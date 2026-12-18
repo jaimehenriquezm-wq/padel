@@ -1,3 +1,4 @@
+import { CategorySelect } from '@/components/padel/category-select';
 import { Field, NativeSelect } from '@/components/padel/field';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -135,8 +136,13 @@ export function MemberFields({
                 </fieldset>
 
                 <div className="bg-muted/30 grid gap-4 rounded-xl border p-4 sm:grid-cols-2">
-                    <Field label="Categoría" error={errors.category} hint="Ej.: 3ª, 4ª, 5ª, D">
-                        <Input value={data.category} onChange={(e) => setData('category', e.target.value)} placeholder="4ª" />
+                    <Field label="Categoría" error={errors.category} hint="Las categorías se configuran en Datos del club → Torneos y ranking.">
+                        <CategorySelect
+                            value={data.category}
+                            onChange={(v) => setData('category', v)}
+                            emptyLabel="Sin categoría"
+                            gender={data.gender === 'male' || data.gender === 'female' ? data.gender : null}
+                        />
                     </Field>
                     <Field label="Lado de juego" error={errors.side}>
                         <div className="bg-background grid grid-cols-3 gap-1 rounded-md border p-1">

@@ -298,7 +298,7 @@ class RankingService
         $champions = RankingPoint::withoutGlobalScopes()->where('club_id', $club->id)->where('stage_reached', StageReached::Champion->value)
             ->distinct()->pluck('user_id')->all();
         foreach ($members->whereIn('user_id', $champions) as $m) {
-            $number = PlayerCategory::number($m->category);
+            $number = PlayerCategory::number($m->category, $club);
             foreach ($eligibility->locks($club, $m->user) as $lock) {
                 if ($lock['level'] === $number) {
                     $out[$m->user_id] = ['user_id' => $m->user_id, 'name' => $m->user->name, 'category' => $m->category, 'level' => $lock['label'],
@@ -314,9 +314,9 @@ class RankingService
                 }
                 $m = $members->firstWhere('user_id', $row['user_id']);
                 if ($m && $m->category === $level && ! isset($out[$m->user_id])) {
-                    $n = PlayerCategory::number($level);
+                    $n = PlayerCategory::number($level, $club);
                     $out[$m->user_id] = ['user_id' => $m->user_id, 'name' => $row['name'], 'category' => $m->category, 'level' => $level,
-                        'level_number' => $n, 'promote_to' => $n && $n > 1 ? PlayerCategory::label($n - 1) : null,
+                        'level_number' => $n, 'promote_to' => $n && ! PlayerCategory::isTop($n) ? PlayerCategory::label($n - 1, $club) : null,
                         'reason' => "Suma {$row['points']} puntos en {$level}"];
                 }
             }

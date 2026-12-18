@@ -1,3 +1,4 @@
+import { CategorySelect } from '@/components/padel/category-select';
 import { Field, MoneyInput, NativeSelect } from '@/components/padel/field';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -161,7 +162,7 @@ export function CategoryFormDialog({
                             />
                         </Field>
                         <Field label="Nivel" error={errors.level} hint="Opcional">
-                            <Input value={data.level} onChange={(e) => setData('level', e.target.value)} placeholder="Ej.: 4ta" />
+                            <CategorySelect value={data.level} onChange={(v) => setData('level', v)} emptyLabel="Sin restricción" />
                         </Field>
                         <Field label="Rama" error={errors.gender}>
                             <NativeSelect value={data.gender} onChange={(e) => setData('gender', e.target.value)}>

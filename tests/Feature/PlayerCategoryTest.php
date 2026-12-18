@@ -11,11 +11,13 @@ use App\Models\Tournament;
 use App\Models\TournamentCategory;
 use App\Models\User;
 use App\Notifications\CategoryChangedNotification;
+use App\Services\PlayerCategoryService;
 use App\Services\RankingService;
 use App\Services\Tournament\DrawService;
 use App\Services\Tournament\EligibilityService;
 use App\Services\Tournament\MatchResultService;
 use App\Services\Tournament\RegistrationService;
+use App\Support\PlayerCategory;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -358,5 +360,95 @@ class PlayerCategoryTest extends TestCase
             'category_id' => $cat->id, 'looking_for_partner' => true, 'player_category' => '3ª',
         ])->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame('3ª', $me->fresh()->membershipIn($this->club)->category);
+    }
+
+    // ── Escalas por club (p. ej. Damas A–D) ─────────────────────────────
+
+    protected function splitScales(): void
+    {
+        $this->setting('category_scales', [
+            ['name' => 'Varones', 'gender' => 'male', 'levels' => ['1ª', '2ª', '3ª', '4ª', '5ª', '6ª']],
+            ['name' => 'Damas', 'gender' => 'female', 'levels' => ['Damas A', 'Damas B', 'Damas C', 'Damas D']],
+        ]);
+    }
+
+    public function test_club_scales_translate_names_to_positions(): void
+    {
+        $this->splitScales();
+        $this->assertSame(['1ª', '2ª', '3ª', '4ª', '5ª', '6ª', 'Damas A', 'Damas B', 'Damas C', 'Damas D'], PlayerCategory::options($this->club));
+        $this->assertSame(102, PlayerCategory::number('Damas B', $this->club));
+        $this->assertSame(102, PlayerCategory::number('damas b', $this->club));
+        $this->assertSame(4, PlayerCategory::number('4ª', $this->club));
+        $this->assertSame('Damas A', PlayerCategory::label(101, $this->club));
+        $this->assertSame(104, PlayerCategory::lowest(102, $this->club));
+        $this->assertNull(PlayerCategory::number('Libre', $this->club));
+    }
+
+    public function test_damas_scale_applies_average_rule_and_titles(): void
+    {
+        $this->splitScales();
+        $cat = TournamentCategory::create([
+            'club_id' => $this->club->id, 'tournament_id' => $this->tournament->id, 'name' => 'Damas C', 'level' => 'Damas C',
+            'gender' => 'female', 'format' => CategoryFormat::Knockout, 'capacity' => 32, 'price' => 0,
+        ]);
+        $female = function (string $cat, string $name) {
+            $u = $this->ofCategory($cat, $name);
+            $u->forceFill(['gender' => 'female'])->save();
+
+            return $u->fresh();
+        };
+        // Damas B + Damas D = promedio C: puede
+        $this->assertNotNull($this->register($cat, $female('Damas B', 'B'), $female('Damas D', 'D')));
+        // Damas B + Damas C: no, y el mensaje habla en Damas
+        $this->assertRejected(fn () => $this->register($cat, $female('Damas B', 'B2'), $female('Damas C', 'C2')),
+            'es de Damas B: para jugar Damas C necesita una pareja de Damas D o menor');
+
+        // Ascenso dentro de la escala: dos títulos de Damas C → debe subir a Damas B
+        $champ = $female('Damas C', 'Campeona');
+        $this->titles($champ, 'Damas C', 2);
+        $locks = app(EligibilityService::class)->locks($this->club, $champ);
+        $this->assertSame('Damas C', $locks[0]['label']);
+        $this->assertSame('Damas B', $locks[0]['promote_to']);
+        $target = app(PlayerCategoryService::class)->promote($champ->membershipIn($this->club), $locks[0]['level']);
+        $this->assertSame('Damas B', $target);
+    }
+
+    public function test_category_from_another_scale_does_not_restrict(): void
+    {
+        $this->splitScales();
+        $cat = $this->category('4ª');
+        // Una «Damas A» en una categoría numérica abierta a ambas ramas no se compara con 4ª.
+        $this->assertNotNull($this->register($cat, $this->ofCategory('Damas A', 'DA'), $this->ofCategory('4ª', 'C4')));
+    }
+
+    public function test_club_settings_save_category_scales(): void
+    {
+        $this->actingAs($this->owner)->post("/c/{$this->club->slug}/admin/club", [
+            'name' => $this->club->name,
+            'settings' => ['category_scales' => json_encode([
+                ['name' => 'Varones', 'gender' => 'male', 'levels' => ['1ª', '2ª']],
+                ['name' => 'Damas', 'gender' => 'female', 'levels' => ['Damas A', ' Damas B ']],
+            ])],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(['1ª', '2ª', 'Damas A', 'Damas B'], PlayerCategory::options($this->club->fresh()));
+
+        $this->actingAs($this->owner)->post("/c/{$this->club->slug}/admin/club", [
+            'name' => $this->club->name,
+            'settings' => ['category_scales' => json_encode([['name' => 'X', 'gender' => 'any', 'levels' => ['A', 'a']]])],
+        ])->assertSessionHasErrors('settings.category_scales');
+    }
+
+    public function test_registration_offers_club_category_groups(): void
+    {
+        $this->splitScales();
+        $this->get(route('register', ['club' => $this->club->slug]))->assertInertia(fn ($p) => $p
+            ->where('category_groups.1.name', 'Damas')
+            ->where('category_groups.1.levels.0', 'Damas A'));
+
+        $this->post(route('register'), [
+            'name' => 'Rafaela', 'email' => 'rafa@example.com', 'password' => 'clave-segura-1', 'password_confirmation' => 'clave-segura-1',
+            'club' => $this->club->slug, 'category' => 'Damas B',
+        ])->assertRedirect();
+        $this->assertSame('Damas B', User::where('email', 'rafa@example.com')->first()->membershipIn($this->club)->category);
     }
 }

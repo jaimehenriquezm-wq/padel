@@ -1,8 +1,10 @@
+import { CategorySelect } from '@/components/padel/category-select';
 import { Field } from '@/components/padel/field';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import AuthLayout from '@/layouts/auth-layout';
+import type { CategoryGroup } from '@/types';
 import { useForm } from '@inertiajs/react';
 import { LoaderCircle } from 'lucide-react';
 import { FormEventHandler } from 'react';
@@ -21,15 +23,15 @@ export default function Register({
     volver,
     club,
     ask_category = false,
-    category_options = [],
+    category_groups = [],
     clubs = [],
 }: {
     volver?: string | null;
     club?: { slug: string; name: string; edition?: 'full' | 'tournaments' } | null;
     ask_category?: boolean;
-    category_options?: string[];
+    category_groups?: CategoryGroup[];
     /** Solo desde la portada de Padelea: clubes para elegir. */
-    clubs?: { slug: string; name: string; ask_category: boolean }[];
+    clubs?: { slug: string; name: string; ask_category: boolean; category_groups: CategoryGroup[] }[];
 }) {
     const { data, setData, post, processing, errors, reset } = useForm<RegisterForm>({
         // Si hay un solo club, viene elegido.
@@ -150,20 +152,14 @@ export default function Register({
                         error={errors.category}
                         hint="Sirve para inscribirte en las categorías de torneo que te corresponden. Si no sabes, el club te la asigna."
                     >
-                        <select
+                        <CategorySelect
                             id="category"
                             value={data.category}
-                            onChange={(e) => setData('category', e.target.value)}
+                            onChange={(v) => setData('category', v)}
                             disabled={processing}
-                            className="border-input bg-background h-11 w-full rounded-md border px-3 text-sm"
-                        >
-                            <option value="">No sé</option>
-                            {category_options.map((c) => (
-                                <option key={c} value={c}>
-                                    {c}
-                                </option>
-                            ))}
-                        </select>
+                            groups={club ? category_groups : chosen?.category_groups}
+                            className="h-11"
+                        />
                     </Field>
                 )}
 

@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Services\PartnerClubService;
 use App\Services\ProfileService;
 use App\Support\CurrentClub;
+use App\Support\PlayerCategory;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 use Tighten\Ziggy\Ziggy;
@@ -60,6 +61,8 @@ class HandleInertiaRequests extends Middleware
                 'commune' => $club->commune,
                 'maps_url' => $club->maps_url,
                 'online_booking' => $club->bookingOpen(),
+                // Escalas de categorías del club (selectores agrupados: «Varones: 1ª…6ª», «Damas: Damas A…D»).
+                'category_groups' => PlayerCategory::groups($club),
                 // Club que arrienda canchas pero recibe las reservas por WhatsApp (no muestra su ocupación en línea).
                 'booking_by_whatsapp' => $club->edition->hasBookings() && ! $club->online_booking_enabled && (bool) $club->whatsapp,
                 'edition' => $club->edition->value,

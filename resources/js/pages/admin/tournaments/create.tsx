@@ -1,3 +1,4 @@
+import { CategorySelect, useCategoryGroups } from '@/components/padel/category-select';
 import { Field, MoneyInput, NativeSelect } from '@/components/padel/field';
 import { PageHeader } from '@/components/padel/page-header';
 import { FormatPreview } from '@/components/tournament-admin/format-preview';
@@ -712,15 +713,25 @@ function StepCategories({
     onAdd: (over?: Partial<CategoryDraft>) => void;
     onRemove: (i: number) => void;
 }) {
-    const presets = useMemo(
-        () => [
-            ...['3ª', '4ª', '5ª', '6ª'].filter((l) => levels.includes(l)).map((l) => ({ label: `${l} Varones`, name: l, level: l, gender: 'male' })),
-            ...['4ª', '5ª', '6ª'].filter((l) => levels.includes(l)).map((l) => ({ label: `${l} Damas`, name: l, level: l, gender: 'female' })),
+    const groups = useCategoryGroups();
+    // Atajos según las escalas del club: con escalas por rama («Varones: 1ª…6ª», «Damas: Damas A…D») una por categoría;
+    // con la escala única por defecto, las más comunes de cada rama.
+    const presets = useMemo(() => {
+        const byGender = groups.filter((g) => g.gender !== 'any');
+        const fromScales = byGender.length
+            ? byGender.flatMap((g) => g.levels.map((l) => ({ label: /^\d/.test(l) ? `${l} ${g.name}` : l, name: l, level: l, gender: g.gender })))
+            : [
+                  ...['3ª', '4ª', '5ª', '6ª']
+                      .filter((l) => levels.includes(l))
+                      .map((l) => ({ label: `${l} Varones`, name: l, level: l, gender: 'male' })),
+                  ...['4ª', '5ª', '6ª'].filter((l) => levels.includes(l)).map((l) => ({ label: `${l} Damas`, name: l, level: l, gender: 'female' })),
+              ];
+        return [
+            ...fromScales,
             { label: 'Mixto', name: 'Mixto', level: '', gender: 'mixed' },
             { label: 'Libre', name: 'Libre', level: '', gender: 'open' },
-        ],
-        [levels],
-    );
+        ];
+    }, [groups, levels]);
     const has = (p: { name: string; gender: string }) => categories.some((c) => c.name === p.name && c.gender === p.gender);
 
     return (
@@ -775,14 +786,12 @@ function StepCategories({
                                 />
                             </Field>
                             <Field label="Nivel" error={e('level')} hint="Quién puede jugarla.">
-                                <NativeSelect value={c.level} onChange={(ev) => onChange(i, { level: ev.target.value })}>
-                                    <option value="">Sin restricción</option>
-                                    {levels.map((l) => (
-                                        <option key={l} value={l}>
-                                            {l}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
+                                <CategorySelect
+                                    value={c.level}
+                                    onChange={(v) => onChange(i, { level: v })}
+                                    emptyLabel="Sin restricción"
+                                    gender={c.gender === 'male' || c.gender === 'female' ? c.gender : null}
+                                />
                             </Field>
                             <Field label="Rama" error={e('gender')}>
                                 <NativeSelect value={c.gender} onChange={(ev) => onChange(i, { gender: ev.target.value })}>

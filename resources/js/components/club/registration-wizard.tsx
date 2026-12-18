@@ -1,4 +1,5 @@
-import { Field, NativeSelect } from '@/components/padel/field';
+import { CategorySelect } from '@/components/padel/category-select';
+import { Field } from '@/components/padel/field';
 import { PlayerAvatar } from '@/components/padel/player-avatar';
 import { describeUnavailability, UnavailabilityEditor } from '@/components/padel/unavailability-editor';
 import { Button } from '@/components/ui/button';
@@ -20,6 +21,7 @@ export interface RegistrableCategory {
     capacity: number;
     spots_left: number;
     is_individual: boolean;
+    gender?: { value: string };
     registration_open: boolean;
     how_to_play?: string;
     /** null = puede inscribirse; texto = por qué no (reglas de categoría del club). */
@@ -68,7 +70,6 @@ export function RegistrationWizard({
     categories,
     initialCategoryId,
     askCategory = false,
-    categoryOptions = [],
 }: {
     open: boolean;
     onOpenChange: (v: boolean) => void;
@@ -76,6 +77,7 @@ export function RegistrationWizard({
     categories: RegistrableCategory[];
     initialCategoryId?: number;
     askCategory?: boolean;
+    /** @deprecated Las categorías salen de las escalas del club (prop compartida). */
     categoryOptions?: string[];
 }) {
     const choices = categories.filter((c) => c.registration_open && !c.my_registration);
@@ -200,14 +202,11 @@ export function RegistrationWizard({
                                 error={err.player_category}
                                 hint="La usamos para armar partidos parejos. Si no la sabes, elige «No sé»: el club te la asignará."
                             >
-                                <NativeSelect value={data.player_category} onChange={(e) => setData('player_category', e.target.value)}>
-                                    <option value="">No sé</option>
-                                    {categoryOptions.map((o) => (
-                                        <option key={o} value={o}>
-                                            {o}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
+                                <CategorySelect
+                                    value={data.player_category}
+                                    onChange={(v) => setData('player_category', v)}
+                                    gender={category?.gender?.value === 'male' || category?.gender?.value === 'female' ? category.gender.value : null}
+                                />
                             </Field>
                         )}
                         <div className="grid gap-2">

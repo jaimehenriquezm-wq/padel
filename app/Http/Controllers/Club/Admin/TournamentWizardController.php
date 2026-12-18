@@ -32,6 +32,7 @@ class TournamentWizardController extends TournamentController
             'genders' => CategoryGender::options(),
             'types' => TournamentType::options(),
             'levels' => PlayerCategory::options(),
+            'level_groups' => PlayerCategory::groups(),
             'defaults' => [
                 'match_format' => TournamentCategory::DEFAULT_MATCH_FORMAT,
                 'group_size' => TournamentCategory::DEFAULT_GROUP_SIZE,
