@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\CategoryFormat;
 use App\Exceptions\BusinessRuleException;
 use App\Models\InterclubMatch;
+use App\Models\InterclubTeam;
 use App\Models\Tournament;
 use App\Models\TournamentCategory;
 use App\Services\InterclubService;
@@ -29,7 +30,7 @@ class InterclubTest extends TestCase
         $this->buildClub();
         $this->travelTo(CarbonImmutable::parse('2026-12-14 09:00'));
         $this->t = Tournament::create(['club_id' => $this->club->id, 'name' => 'Interclub El Sol', 'type' => 'interclub', 'starts_on' => '2026-12-20',
-            'status' => 'registration', 'awards_ranking' => false, 'rival_club' => 'Pádel del Sol', 'is_home' => true]);
+            'status' => 'registration', 'awards_ranking' => false, 'is_home' => true]);
         $this->cat = TournamentCategory::create(['club_id' => $this->club->id, 'tournament_id' => $this->t->id, 'name' => '4ª', 'level' => '4ª',
             'format' => CategoryFormat::RoundRobin, 'capacity' => null, 'price' => 0]);
     }
@@ -39,44 +40,95 @@ class InterclubTest extends TestCase
         return '/c/'.$this->club->slug.$path;
     }
 
-    public function test_scoreboard_counts_wins_and_what_is_needed(): void
+    protected function service(): InterclubService
     {
+        return app(InterclubService::class);
+    }
+
+    public function test_two_team_series_scoreboard(): void
+    {
+        $own = $this->service()->ownTeam($this->t);
+        $this->assertSame($this->club->name, $own->name);
+        $this->actingAs($this->owner)->post($this->url("/admin/torneos/{$this->t->slug}/interclub/equipos"), ['name' => 'Pádel del Sol'])->assertSessionHas('success');
+        $sol = InterclubTeam::where('name', 'Pádel del Sol')->firstOrFail();
+
         $reg = app(RegistrationService::class)->register($this->cat->fresh(), $this->player('A'), $this->player('B'));
         $this->actingAs($this->owner)->post($this->url("/admin/torneos/{$this->t->slug}/interclub/partidos"), [
-            'registration_id' => $reg->id, 'rival_names' => 'Pérez / Soto', 'scheduled_at' => '2026-12-20T10:00', 'court' => '2',
+            'category_id' => $this->cat->id, 'label' => 'Partido 1', 'team1_id' => $own->id, 'team2_id' => $sol->id,
+            'team1_registration_id' => $reg->id, 'team2_names' => 'Pérez / Soto', 'scheduled_at' => '2026-12-20T10:00', 'court' => '2',
         ])->assertSessionHas('success');
         foreach (['Rojas / Díaz', 'Mora / Vega'] as $rival) {
-            app(InterclubService::class)->add($this->t, ['category_id' => $this->cat->id, 'rival_names' => $rival]);
+            $this->service()->add($this->t, ['category_id' => $this->cat->id, 'team1_id' => $own->id, 'team2_id' => $sol->id, 'team2_names' => $rival]);
         }
-        $first = InterclubMatch::where('tournament_registration_id', $reg->id)->firstOrFail();
-        $this->assertSame($this->cat->id, $first->tournament_category_id);
+        $first = InterclubMatch::where('team1_registration_id', $reg->id)->firstOrFail();
 
         $this->actingAs($this->owner)->post($this->url("/admin/interclub/partidos/{$first->id}/resultado"), ['score' => '6-3 4-6 10-8'])->assertSessionHas('success');
-        $this->assertSame('us', $first->fresh()->winner);
-        $this->assertSame('6-3 4-6 10-8', $first->fresh()->score);
+        $this->assertSame(1, $first->fresh()->winner);
 
-        $board = app(InterclubService::class)->scoreboard($this->t);
-        $this->assertSame(['us' => 1, 'them' => 0, 'pending' => 2, 'total' => 3, 'to_win' => 2, 'need' => 1, 'decided' => null], $board);
+        $s = $this->service()->standings($this->t);
+        $this->assertSame([1, 0], array_column($s['teams'], 'won'));
+        $this->assertSame([2, 1, null], [$s['to_win'], $s['need'], $s['decided']]);
 
-        $second = InterclubMatch::where('rival_names', 'Rojas / Díaz')->first();
-        app(InterclubService::class)->record($second, null, 'us');
-        $this->assertSame('us', app(InterclubService::class)->scoreboard($this->t)['decided']);
+        $this->service()->record(InterclubMatch::where('team2_names', 'Rojas / Díaz')->first(), null, 1);
+        $this->assertSame($own->id, $this->service()->standings($this->t)['decided']);
 
         $this->get($this->url("/torneos/{$this->t->slug}"))
-            ->assertInertia(fn ($p) => $p->where('scoreboard.us', 2)->has('interclub_matches', 3)->where('tournament.rival_club', 'Pádel del Sol'));
+            ->assertInertia(fn ($p) => $p->where('standings.teams.0.won', 2)->has('interclub_matches', 3)->has('interclub_teams', 2));
     }
 
-    public function test_result_needs_a_clear_winner(): void
+    public function test_four_teams_table(): void
     {
-        $m = app(InterclubService::class)->add($this->t, ['category_id' => $this->cat->id, 'rival_names' => 'X / Y']);
+        $own = $this->service()->ownTeam($this->t);
+        $this->service()->addTeams($this->t, 'Sol, Norte; Sur, sol');
+        $teams = $this->service()->teams($this->t)->keyBy('name');
+        $this->assertCount(4, $teams);
+
+        $m1 = $this->service()->add($this->t, ['category_id' => $this->cat->id, 'team1_id' => $teams['Sol']->id, 'team2_id' => $teams['Norte']->id,
+            'team1_names' => 'A / B', 'team2_names' => 'C / D']);
+        $this->service()->record($m1, '3-6 2-6');
+        $m2 = $this->service()->add($this->t, ['category_id' => $this->cat->id, 'team1_id' => $own->id, 'team2_id' => $teams['Norte']->id, 'team2_names' => 'E / F']);
+        $this->service()->record($m2, '7-5 6-4');
+
+        $s = $this->service()->standings($this->t);
+        $this->assertNull($s['to_win']);
+        $won = collect($s['teams'])->pluck('won', 'name');
+        $this->assertSame(1, $won['Norte']);
+        $this->assertSame(1, $won[$own->name]);
+        $this->assertSame(0, $won['Sol']);
+
         $this->expectException(BusinessRuleException::class);
-        app(InterclubService::class)->record($m, '6-4 4-6');
+        $this->service()->removeTeam($teams['Norte']);
     }
 
-    public function test_manual_matches_only_for_interclub(): void
+    public function test_validations(): void
     {
+        $own = $this->service()->ownTeam($this->t);
+        try {
+            $this->service()->add($this->t, ['team1_id' => $own->id, 'team2_id' => $own->id]);
+            $this->fail('Mismo equipo');
+        } catch (BusinessRuleException) {
+        }
+        $sol = $this->service()->addTeam($this->t, 'Sol');
+        $m = $this->service()->add($this->t, ['team1_id' => $own->id, 'team2_id' => $sol->id]);
+        try {
+            $this->service()->record($m, '6-4 4-6');
+            $this->fail('Sin ganador claro');
+        } catch (BusinessRuleException) {
+        }
         $this->t->update(['type' => 'tournament']);
         $this->expectException(BusinessRuleException::class);
-        app(InterclubService::class)->add($this->t->fresh(), ['rival_names' => 'X / Y']);
+        $this->service()->add($this->t->fresh(), ['team1_id' => $own->id, 'team2_id' => $sol->id]);
+    }
+
+    public function test_wizard_creates_rival_teams(): void
+    {
+        $this->actingAs($this->owner)->post($this->url('/admin/torneos/asistente'), [
+            'step' => 5, 'publish' => true, 'format' => 'round_robin', 'name' => 'Interclub Verano', 'type' => 'interclub',
+            'starts_on' => '2026-12-20', 'awards_ranking' => false, 'is_public' => true, 'is_home' => true, 'rival_teams' => 'Sol, Norte',
+            'categories' => [['name' => '4ª', 'level' => '4ª', 'gender' => 'male', 'format' => 'round_robin', 'price' => 5000]],
+        ])->assertRedirect();
+        $t = Tournament::where('name', 'Interclub Verano')->firstOrFail();
+        $this->assertTrue($t->is_home);
+        $this->assertSame([$this->club->name, 'Sol', 'Norte'], $this->service()->teams($t)->pluck('name')->all());
     }
 }

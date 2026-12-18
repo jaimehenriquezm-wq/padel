@@ -82,7 +82,7 @@ type WizardData = {
     is_public: boolean;
     awards_ranking: boolean;
     ranking_multiplier: number;
-    rival_club: string;
+    rival_teams: string;
     is_home: boolean | null;
     allow_unavailability: boolean;
     cover: File | null;
@@ -160,8 +160,8 @@ const EVENT_TYPES: { format: string; title: string; icon: LucideIcon; text: stri
         format: 'interclub',
         title: 'Interclub',
         icon: Handshake,
-        text: 'Anotas a tus jugadores por categoría para un interclub. El cuadro lo arma el club organizador; aquí llevas la nómina, los pagos y los consumos.',
-        example: 'Ej.: Interclub con El Sol, 30 parejas en 5 categorías.',
+        text: 'Dos o más clubes por categoría. Anotas tu nómina, cobras inscripciones y consumos, y cargas a mano los partidos y resultados por equipo.',
+        example: 'Ej.: Padelíssimo, Pádel del Sol y Club Norte; 7 parejas por categoría.',
         ideal: 'Saber quién fue, quién pagó y quién participa más en el año.',
     },
 ];
@@ -204,7 +204,7 @@ const TOURNAMENT_FIELDS = [
     'is_public',
     'awards_ranking',
     'ranking_multiplier',
-    'rival_club',
+    'rival_teams',
     'is_home',
     'allow_unavailability',
     'cover',
@@ -274,7 +274,7 @@ export default function TournamentWizard(props: Props) {
         is_public: true,
         awards_ranking: true,
         ranking_multiplier: 100,
-        rival_club: '',
+        rival_teams: '',
         is_home: null,
         allow_unavailability: true,
         cover: null,
@@ -634,9 +634,9 @@ function StepData({
                 </Field>
                 {data.type === INTERCLUB && (
                     <InterclubFields
-                        rival={data.rival_club}
+                        rival={data.rival_teams}
                         isHome={data.is_home}
-                        onRival={(v) => setData('rival_club', v)}
+                        onRival={(v) => setData('rival_teams', v)}
                         onHome={(v) => setData('is_home', v)}
                         errors={errors}
                     />

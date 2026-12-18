@@ -6,20 +6,16 @@ use App\Models\Concerns\BelongsToClub;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** Partido de un interclub: pareja del club contra pareja rival (sólo nombres). */
+/** Partido de un interclub entre una pareja del equipo 1 y una del equipo 2. */
 class InterclubMatch extends Model
 {
     use BelongsToClub;
-
-    public const US = 'us';
-
-    public const THEM = 'them';
 
     protected $guarded = ['id'];
 
     protected function casts(): array
     {
-        return ['scheduled_at' => 'datetime'];
+        return ['scheduled_at' => 'datetime', 'winner' => 'integer'];
     }
 
     public function tournament(): BelongsTo
@@ -27,19 +23,36 @@ class InterclubMatch extends Model
         return $this->belongsTo(Tournament::class);
     }
 
-    public function category(): BelongsTo
+    public function team1(): BelongsTo
     {
-        return $this->belongsTo(TournamentCategory::class, 'tournament_category_id');
+        return $this->belongsTo(InterclubTeam::class, 'team1_id');
     }
 
-    public function registration(): BelongsTo
+    public function team2(): BelongsTo
     {
-        return $this->belongsTo(TournamentRegistration::class, 'tournament_registration_id');
+        return $this->belongsTo(InterclubTeam::class, 'team2_id');
     }
 
-    /** Nombre de la pareja del club: la inscrita o el texto libre. */
-    public function ourName(): string
+    public function registration1(): BelongsTo
     {
-        return $this->registration?->name() ?? ($this->our_names ?: 'Pareja por definir');
+        return $this->belongsTo(TournamentRegistration::class, 'team1_registration_id');
+    }
+
+    public function registration2(): BelongsTo
+    {
+        return $this->belongsTo(TournamentRegistration::class, 'team2_registration_id');
+    }
+
+    /** Nombre de la pareja de un lado: la inscrita en la nómina o el texto libre. */
+    public function pairName(int $side): string
+    {
+        $reg = $side === 1 ? $this->registration1 : $this->registration2;
+
+        return $reg?->name() ?? (($side === 1 ? $this->team1_names : $this->team2_names) ?: 'Pareja por definir');
+    }
+
+    public function summary(): string
+    {
+        return "{$this->pairName(1)} ({$this->team1?->name}) vs {$this->pairName(2)} ({$this->team2?->name})";
     }
 }

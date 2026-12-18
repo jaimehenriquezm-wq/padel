@@ -1,11 +1,11 @@
 import { ConfirmAction } from '@/components/padel/confirm-action';
 import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge, LiveBadge } from '@/components/padel/enum-badge';
-import { InterclubScoreboard } from '@/components/padel/interclub';
+import { InterclubStandings } from '@/components/padel/interclub';
 import { MatchCard } from '@/components/padel/match-card';
 import { CategoryFormDialog } from '@/components/tournament-admin/category-form-dialog';
 import { DrawPanel } from '@/components/tournament-admin/draw-panel';
-import { InterclubPanel } from '@/components/tournament-admin/interclub-panel';
+import { InterclubPanel, InterclubTeams } from '@/components/tournament-admin/interclub-panel';
 import { PaymentsDialog } from '@/components/tournament-admin/payments-dialog';
 import { RegistrationsPanel } from '@/components/tournament-admin/registrations-panel';
 import { ResultDialog } from '@/components/tournament-admin/result-dialog';
@@ -20,8 +20,8 @@ import { Button } from '@/components/ui/button';
 import AdminLayout from '@/layouts/admin-layout';
 import { clp, num } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { Match, SharedData } from '@/types';
-import { Link, usePage } from '@inertiajs/react';
+import type { Match } from '@/types';
+import { Link } from '@inertiajs/react';
 import {
     ArrowLeft,
     CalendarClock,
@@ -78,7 +78,6 @@ export default function TournamentShow(props: ShowProps) {
     const finished = ['finished', 'cancelled'].includes(t.status.value);
     // Interclub: el cuadro lo arma el club organizador; aquí sólo nómina, pagos y consumos.
     const interclub = t.type.value === 'interclub';
-    const clubName = usePage<SharedData>().props.club?.name ?? 'Club';
 
     // El partido abierto se toma siempre de las props vigentes, para ver el marcador actualizado.
     const selMatch = selected ? (allMatches.find((m) => m.id === selected) ?? null) : null;
@@ -230,15 +229,7 @@ export default function TournamentShow(props: ShowProps) {
                             interclub ? 'sm:grid-cols-3' : 'sm:grid-cols-[1.4fr_1fr_1fr_1fr]',
                         )}
                     >
-                        {interclub && props.scoreboard && (
-                            <InterclubScoreboard
-                                board={props.scoreboard}
-                                club={clubName}
-                                rival={t.rival_club ?? null}
-                                dark
-                                className="sm:col-span-3"
-                            />
-                        )}
+                        {interclub && props.standings && <InterclubStandings standings={props.standings} dark className="sm:col-span-3" />}
                         <div className={cn(interclub && 'hidden')}>
                             <div className="flex items-baseline justify-between text-xs font-semibold tracking-wide text-white/60 uppercase">
                                 <span>Partidos jugados</span>
@@ -265,6 +256,8 @@ export default function TournamentShow(props: ShowProps) {
                         </button>
                     </div>
                 </div>
+
+                {interclub && <InterclubTeams tournament={t} teams={props.interclub_teams ?? []} />}
 
                 {!finished && !interclub && <UnscheduledPanel categories={categories} report={props.schedule_report ?? null} onMatch={openMatch} />}
 
@@ -330,7 +323,7 @@ export default function TournamentShow(props: ShowProps) {
                                 methods={methods}
                                 interclub={
                                     interclub
-                                        ? { tournament: t, matches: props.interclub_matches ?? [], board: props.scoreboard!, clubName }
+                                        ? { tournament: t, matches: props.interclub_matches ?? [], teams: props.interclub_teams ?? [] }
                                         : undefined
                                 }
                             />
@@ -441,8 +434,7 @@ function CategorySection({
     interclub?: {
         tournament: ShowProps['tournament'];
         matches: NonNullable<ShowProps['interclub_matches']>;
-        board: NonNullable<ShowProps['scoreboard']>;
-        clubName: string;
+        teams: NonNullable<ShowProps['interclub_teams']>;
     };
     category: CategoryData;
     sub: SubTab;
@@ -479,9 +471,13 @@ function CategorySection({
                         {c.level && <EnumBadge tone="ball">{c.level}</EnumBadge>}
                     </div>
                     <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                        <EnumBadge value={c.format} />
-                        <span>{rules}</span>
-                        <span>·</span>
+                        {!interclub && (
+                            <>
+                                <EnumBadge value={c.format} />
+                                <span>{rules}</span>
+                                <span>·</span>
+                            </>
+                        )}
                         <span>{c.price > 0 ? `${clp(c.price)} por ${c.is_individual ? 'jugador' : 'pareja'}` : 'Sin costo'}</span>
                         {c.format.value === 'groups_knockout' && (
                             <>
@@ -546,13 +542,7 @@ function CategorySection({
                 {sub === 'cuadro' && !interclub && <DrawPanel category={c} onMatch={onMatch} />}
                 {sub === 'partidos' && !interclub && <MatchesPanel category={c} onMatch={onMatch} />}
                 {sub === 'partidos' && interclub && (
-                    <InterclubPanel
-                        tournament={interclub.tournament}
-                        category={c}
-                        matches={interclub.matches}
-                        board={interclub.board}
-                        clubName={interclub.clubName}
-                    />
+                    <InterclubPanel tournament={interclub.tournament} category={c} matches={interclub.matches} teams={interclub.teams} />
                 )}
             </div>
         </div>

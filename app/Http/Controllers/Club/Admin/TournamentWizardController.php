@@ -6,6 +6,7 @@ use App\Enums\CategoryFormat;
 use App\Enums\CategoryGender;
 use App\Enums\TournamentType;
 use App\Models\TournamentCategory;
+use App\Services\InterclubService;
 use App\Services\Tournament\FormatPreviewService;
 use App\Services\Tournament\TournamentWizardService;
 use App\Support\CurrentClub;
@@ -59,13 +60,14 @@ class TournamentWizardController extends TournamentController
         if ($step >= 2) {
             $extra = $request->validate([
                 'venue' => ['nullable', 'string', 'max:255'],
+                'rival_teams' => ['nullable', 'string', 'max:600'],
                 'payment_info' => ['nullable', 'string', 'max:1000'],
                 'allow_unavailability' => ['boolean'],
                 'cover' => ['nullable', 'image', 'max:4096'],
             ], ['cover.image' => 'El flyer debe ser una imagen (JPG o PNG).', 'cover.max' => 'El flyer no puede pesar más de 4 MB.']);
             // Sin archivos: el flyer lo guarda el servicio sólo al crear (no en cada paso validado).
             $tournament = collect($this->validated($request->duplicate(null, null, null, null, [])))->except(['cover', 'cover_path', 'status'])->all()
-                + collect($extra)->except('cover')->all();
+                + collect($extra)->except(['cover', 'rival_teams'])->all();
         }
 
         $categories = [];
@@ -85,6 +87,10 @@ class TournamentWizardController extends TournamentController
         }
 
         $t = $wizard->create($current->get(), $request->user(), $tournament, $categories, $request->boolean('publish'), $request->file('cover'));
+        // Interclub: los equipos rivales escritos en el asistente (el del club se crea solo).
+        if ($t->type === TournamentType::Interclub) {
+            app(InterclubService::class)->addTeams($t, (string) $request->input('rival_teams'));
+        }
 
         return redirect()->route('admin.tournaments.show', $t)->with('success', $request->boolean('publish')
             ? '¡Torneo creado con inscripciones abiertas! Comparte el enlace con los jugadores.'

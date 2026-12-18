@@ -5,7 +5,14 @@ import { RegistrationWizard } from '@/components/club/registration-wizard';
 import { Bracket } from '@/components/padel/bracket';
 import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge, LiveBadge } from '@/components/padel/enum-badge';
-import { InterclubMatchRow, InterclubScoreboard, type InterclubMatch, type Scoreboard } from '@/components/padel/interclub';
+import {
+    computeStandings,
+    InterclubMatchRow,
+    InterclubStandings,
+    type InterclubMatch,
+    type InterclubTeam,
+    type Standings,
+} from '@/components/padel/interclub';
 import { MatchCard } from '@/components/padel/match-card';
 import { PlayerNames } from '@/components/padel/player-avatar';
 import { LiveRoundClock } from '@/components/padel/round-clock';
@@ -97,9 +104,10 @@ interface Props {
     progress: { played: number; total: number };
     /** «Mis partidos» de quien mira (vacío si no juega o no ingresó). */
     my_matches?: MyMatchesBlock[];
-    /** Interclub: partidos cargados a mano y marcador por club. */
+    /** Interclub: equipos, partidos cargados a mano y tabla por equipo. */
+    interclub_teams?: InterclubTeam[];
     interclub_matches?: InterclubMatch[];
-    scoreboard?: Scoreboard;
+    standings?: Standings;
 }
 
 const SCHEDULE = 'programacion';
@@ -111,16 +119,16 @@ export default function TournamentShow({
     live_count,
     progress,
     my_matches = [],
+    interclub_teams = [],
     interclub_matches = [],
-    scoreboard,
+    standings,
 }: Props) {
     const inProgress = tournament.status.value === 'in_progress';
     useAutoRefresh(
-        ['categories', 'schedule', 'live_count', 'progress', 'my_matches', 'interclub_matches', 'scoreboard'],
+        ['categories', 'schedule', 'live_count', 'progress', 'my_matches', 'interclub_teams', 'interclub_matches', 'standings'],
         20000,
         live_count > 0 || inProgress,
     );
-    const clubName = usePage<SharedData>().props.club?.name ?? 'Club';
 
     const [tab, setTab] = useState<string>(() => {
         if (typeof window !== 'undefined') {
@@ -304,17 +312,20 @@ export default function TournamentShow({
 
             <MyMatches blocks={my_matches} className="mb-8" />
 
-            {scoreboard && (
+            {standings && (
                 <section className="mb-8 grid gap-4">
-                    <InterclubScoreboard board={scoreboard} club={clubName} rival={tournament.rival_club ?? null} />
+                    <InterclubStandings standings={standings} />
                     {categories
                         .map((c) => ({ c, ms: interclub_matches.filter((m) => m.category_id === c.id) }))
                         .filter(({ ms }) => ms.length > 0)
                         .map(({ c, ms }) => (
                             <div key={c.id} className="bg-card rounded-2xl border px-4 pt-3 shadow-xs">
                                 <h3 className="font-display font-bold">{c.name}</h3>
+                                {interclub_teams.length > 2 && new Set(interclub_matches.map((x) => x.category_id)).size > 1 && (
+                                    <InterclubStandings standings={computeStandings(interclub_teams, ms)} className="mt-2 border-0 p-0 shadow-none" />
+                                )}
                                 {ms.map((m) => (
-                                    <InterclubMatchRow key={m.id} m={m} rival={null} />
+                                    <InterclubMatchRow key={m.id} m={m} teams={interclub_teams} />
                                 ))}
                             </div>
                         ))}

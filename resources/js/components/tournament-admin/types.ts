@@ -1,4 +1,4 @@
-import type { InterclubMatch, Scoreboard } from '@/components/padel/interclub';
+import type { InterclubMatch, InterclubTeam, Standings } from '@/components/padel/interclub';
 import type { Category, Match, Option, Registration, StandingRow, Tournament } from '@/types';
 
 /** Fila de la tabla individual (americano / mexicano). */
@@ -52,9 +52,10 @@ export type CatalogProduct = { id: number; name: string; price: number; stock: n
 
 export interface ShowProps {
     tournament: Tournament;
-    /** Interclub: partidos cargados a mano y marcador por club. */
+    /** Interclub: equipos, partidos cargados a mano y tabla por equipo. */
+    interclub_teams?: InterclubTeam[];
     interclub_matches?: InterclubMatch[];
-    scoreboard?: Scoreboard;
+    standings?: Standings;
     products?: CatalogProduct[];
     categories: CategoryData[];
     /** Canchas del club y canchas temporales de otros clubes («Cancha 1 · Club Norte»). */

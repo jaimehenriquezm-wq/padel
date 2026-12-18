@@ -37,7 +37,6 @@ export function TournamentFormDialog({
         is_public: t?.is_public ?? true,
         awards_ranking: t?.awards_ranking ?? true,
         ranking_multiplier: t?.ranking_multiplier ?? 100,
-        rival_club: t?.rival_club ?? '',
         is_home: (t?.is_home ?? null) as boolean | null,
         allow_unavailability: t?.allow_unavailability ?? true,
         prizes: t?.prizes ?? '',
@@ -172,15 +171,7 @@ export function TournamentFormDialog({
                             placeholder="Ej.: En el club antes del primer partido, o transferencia a…"
                         />
                     </Field>
-                    {data.type === 'interclub' && (
-                        <InterclubFields
-                            rival={data.rival_club}
-                            isHome={data.is_home}
-                            onRival={(v) => setData('rival_club', v)}
-                            onHome={(v) => setData('is_home', v)}
-                            errors={errors}
-                        />
-                    )}
+                    {data.type === 'interclub' && <InterclubFields isHome={data.is_home} onHome={(v) => setData('is_home', v)} errors={errors} />}
                     <div className="grid gap-3 sm:grid-cols-2">
                         <ToggleRow
                             label="Visible en el sitio del club"
@@ -311,7 +302,7 @@ export function MultiplierField({ value, onChange, error }: { value: number; onC
     );
 }
 
-/** Interclub: club rival y si el club juega de local (arma los cruces) o de visita. */
+/** Interclub: local o visita y, al crearlo, los equipos rivales (luego se manejan en la ficha, en «Equipos»). */
 export function InterclubFields({
     rival,
     isHome,
@@ -319,18 +310,20 @@ export function InterclubFields({
     onHome,
     errors,
 }: {
-    rival: string;
+    rival?: string;
     isHome: boolean | null;
-    onRival: (v: string) => void;
+    onRival?: (v: string) => void;
     onHome: (v: boolean | null) => void;
     errors: Partial<Record<string, string>>;
 }) {
     return (
         <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Club rival" error={errors.rival_club}>
-                <Input value={rival} onChange={(e) => onRival(e.target.value)} placeholder="Ej.: Pádel del Sol" />
-            </Field>
-            <Field label="¿Dónde se juega?" error={errors.is_home} hint="De local, tu club define los cruces y los cargas en «Partidos».">
+            {onRival && (
+                <Field label="Equipos rivales" error={errors.rival_teams} hint="Sepáralos con comas. Tu club ya está incluido.">
+                    <Input value={rival ?? ''} onChange={(e) => onRival(e.target.value)} placeholder="Ej.: Pádel del Sol, Club Norte" />
+                </Field>
+            )}
+            <Field label="¿Dónde se juega?" error={errors.is_home} hint="De local, tu club arma los cruces y los cargas en «Partidos».">
                 <div className="grid grid-cols-2 gap-2">
                     {(
                         [

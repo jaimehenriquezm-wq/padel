@@ -201,4 +201,4 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Participación del año por jugador (torneos, americanos, interclubes) con descarga CSV, para premiar a los que más juegan.
 - [x] Compartir evento por WhatsApp con mensajes de inscripción, «se está jugando» y resultados (editable).
 - [x] Ranking: puntos dobles/triples por torneo, texto del club en la página del ranking y el jugador ve por defecto su categoría.
-- [x] Interclub: club rival, local/visita, partidos cargados a mano (rivales sólo con nombre), resultados y marcador por club en la ficha y en la página pública.
+- [x] Interclub por equipos: 2 o más clubes, local/visita, partidos y llaves cargados a mano por categoría (otros clubes sólo con nombres), resultados y tabla por equipo en la ficha y en la página pública.

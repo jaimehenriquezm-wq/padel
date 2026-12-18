@@ -171,6 +171,9 @@ $clubRoutes = function () {
             Route::post('torneos/{tournament}/visibilidad', [Admin\TournamentController::class, 'visibility'])->name('tournaments.visibility');
             Route::post('torneos/{tournament}/cerrar', [Admin\TournamentController::class, 'close'])->name('tournaments.close');
             // Interclub: partidos cargados a mano y resultados.
+            Route::post('torneos/{tournament}/interclub/equipos', [Admin\InterclubController::class, 'storeTeam'])->name('interclub.teams.store');
+            Route::put('interclub/equipos/{team}', [Admin\InterclubController::class, 'updateTeam'])->name('interclub.teams.update');
+            Route::delete('interclub/equipos/{team}', [Admin\InterclubController::class, 'destroyTeam'])->name('interclub.teams.destroy');
             Route::post('torneos/{tournament}/interclub/partidos', [Admin\InterclubController::class, 'store'])->name('interclub.matches.store');
             Route::put('interclub/partidos/{match}', [Admin\InterclubController::class, 'update'])->name('interclub.matches.update');
             Route::post('interclub/partidos/{match}/resultado', [Admin\InterclubController::class, 'result'])->name('interclub.matches.result');

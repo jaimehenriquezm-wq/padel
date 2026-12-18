@@ -2,90 +2,166 @@ import { dateLabel } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { Clock, MapPin } from 'lucide-react';
 
+export type InterclubTeam = { id: number; name: string; is_own: boolean };
+
 export type InterclubMatch = {
     id: number;
     category_id: number | null;
-    registration_id: number | null;
-    our_name: string;
-    our_names: string | null;
-    rival_names: string;
+    label: string | null;
+    team1_id: number;
+    team2_id: number;
+    team1_registration_id: number | null;
+    team2_registration_id: number | null;
+    team1_names: string | null;
+    team2_names: string | null;
+    pair1: string;
+    pair2: string;
     scheduled_at: string | null;
     court: string | null;
     score: string | null;
-    winner: 'us' | 'them' | null;
+    winner: 1 | 2 | null;
 };
 
-export type Scoreboard = {
-    us: number;
-    them: number;
-    pending: number;
+export type StandingRow = { id: number; name: string; is_own: boolean; played: number; won: number; lost: number };
+
+export type Standings = {
+    teams: StandingRow[];
     total: number;
-    to_win: number;
-    need: number;
-    decided: 'us' | 'them' | null;
+    pending: number;
+    to_win: number | null;
+    need: number | null;
+    decided: number | null;
 };
 
-/** Marcador por club del interclub: «Padelíssimo 5 – 2 Del Sol» y cuánto falta para ganar. */
-export function InterclubScoreboard({
-    board,
-    club,
-    rival,
-    className,
-    dark = false,
+/** Misma tabla que InterclubService::standings, calculada en el navegador (p. ej. por categoría). */
+export function computeStandings(teams: InterclubTeam[], matches: InterclubMatch[]): Standings {
+    const rows = teams
+        .map((t) => {
+            const played = matches.filter((m) => m.winner && (m.team1_id === t.id || m.team2_id === t.id));
+            const won = played.filter((m) => (m.winner === 1 ? m.team1_id : m.team2_id) === t.id).length;
+            return { id: t.id, name: t.name, is_own: t.is_own, played: played.length, won, lost: played.length - won };
+        })
+        .sort((a, b) => b.won - a.won);
+    const total = matches.length;
+    const out: Standings = { teams: rows, total, pending: matches.filter((m) => !m.winner).length, to_win: null, need: null, decided: null };
+    if (teams.length === 2 && total > 0) {
+        const toWin = Math.floor(total / 2) + 1;
+        const own = rows.find((r) => r.is_own) ?? rows[0];
+        out.to_win = toWin;
+        out.need = Math.max(0, toWin - own.won);
+        out.decided = rows.find((r) => r.won >= toWin)?.id ?? null;
+    }
+    return out;
+}
+
+/**
+ * Marcador del interclub: con dos equipos, «Padelíssimo 5 – 2 Del Sol» y cuánto falta para ganar;
+ * con más equipos, la tabla de partidos ganados.
+ */
+export function InterclubStandings({
+    standings,
+    title,
     what = 'el interclub',
+    dark = false,
+    className,
 }: {
+    standings: Standings;
+    title?: string;
     /** Lo que se gana: «el interclub» o «la categoría». */
     what?: string;
-    board: Scoreboard;
-    club: string;
-    rival: string | null;
-    className?: string;
     dark?: boolean;
+    className?: string;
 }) {
-    const rivalName = rival || 'Rival';
-    const note =
-        board.total === 0
-            ? 'Aún no hay partidos cargados.'
-            : board.decided === 'us'
-              ? `¡${club} gana ${what}!`
-              : board.decided === 'them'
-                ? `${rivalName} gana ${what}.`
-                : `${club} necesita ${board.need} ${board.need === 1 ? 'triunfo' : 'triunfos'} más para ganar (de ${board.total} partidos, gana quien llegue a ${board.to_win}).`;
-    return (
-        <div className={cn('rounded-2xl border p-4 sm:p-5', dark ? 'border-white/15 bg-white/10 text-white' : 'bg-card shadow-xs', className)}>
-            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-                <div className="min-w-0 text-right">
-                    <div className="truncate text-sm font-bold sm:text-base">{club}</div>
+    const { teams } = standings;
+    const box = cn('rounded-2xl border p-4 sm:p-5', dark ? 'border-white/15 bg-white/10 text-white' : 'bg-card shadow-xs', className);
+    const muted = dark ? 'text-white/70' : 'text-muted-foreground';
+
+    if (teams.length === 2) {
+        const [a, b] = [teams.find((t) => t.is_own) ?? teams[0], teams.find((t) => !t.is_own) ?? teams[1]];
+        const winner = teams.find((t) => t.id === standings.decided);
+        const note =
+            standings.total === 0
+                ? 'Aún no hay partidos cargados.'
+                : winner
+                  ? `¡${winner.name} gana ${what}!`
+                  : `${a.name} necesita ${standings.need} ${standings.need === 1 ? 'triunfo' : 'triunfos'} más (de ${standings.total} partidos, gana quien llegue a ${standings.to_win}).`;
+        return (
+            <div className={box}>
+                {title && <div className={cn('mb-2 text-center text-xs font-semibold tracking-wide uppercase', muted)}>{title}</div>}
+                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+                    <div className="min-w-0 truncate text-right text-sm font-bold sm:text-base">{a.name}</div>
+                    <div className="font-display tabular flex items-center gap-2 text-4xl font-extrabold sm:text-5xl">
+                        <span className={cn(a.won > b.won && 'text-emerald-500')}>{a.won}</span>
+                        <span className="opacity-40">–</span>
+                        <span className={cn(b.won > a.won && 'text-rose-500')}>{b.won}</span>
+                    </div>
+                    <div className="min-w-0 truncate text-sm font-bold sm:text-base">{b.name}</div>
                 </div>
-                <div className="font-display tabular flex items-center gap-2 text-4xl font-extrabold sm:text-5xl">
-                    <span className={cn(board.us > board.them && 'text-emerald-500')}>{board.us}</span>
-                    <span className="opacity-40">–</span>
-                    <span className={cn(board.them > board.us && 'text-rose-500')}>{board.them}</span>
-                </div>
-                <div className="min-w-0">
-                    <div className="truncate text-sm font-bold sm:text-base">{rivalName}</div>
-                </div>
+                <p className={cn('mt-2 text-center text-xs sm:text-sm', muted)}>
+                    {note}
+                    {standings.pending > 0 &&
+                        standings.total > 0 &&
+                        (standings.pending === 1 ? ' Queda 1 por jugar.' : ` Quedan ${standings.pending} por jugar.`)}
+                </p>
             </div>
-            <p className={cn('mt-2 text-center text-xs sm:text-sm', dark ? 'text-white/70' : 'text-muted-foreground')}>
-                {note}
-                {board.pending > 0 && board.total > 0 && ` Quedan ${board.pending} por jugar.`}
-            </p>
+        );
+    }
+
+    return (
+        <div className={box}>
+            <div className={cn('mb-2 text-xs font-semibold tracking-wide uppercase', muted)}>{title ?? 'Tabla por equipo'}</div>
+            {teams.length < 2 ? (
+                <p className={cn('text-sm', muted)}>Agrega los equipos que participan.</p>
+            ) : (
+                <table className="tabular w-full text-sm">
+                    <thead>
+                        <tr className={cn('text-[11px] uppercase', muted)}>
+                            <th className="w-8 py-1 text-left">#</th>
+                            <th className="py-1 text-left">Equipo</th>
+                            <th className="w-12 py-1 text-center">PJ</th>
+                            <th className="w-12 py-1 text-center">G</th>
+                            <th className="w-12 py-1 text-center">P</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {teams.map((t, i) => (
+                            <tr key={t.id} className={cn('border-t', dark ? 'border-white/10' : '', t.is_own && 'font-bold')}>
+                                <td className="py-1.5">{i + 1}</td>
+                                <td className="py-1.5">{t.name}</td>
+                                <td className="py-1.5 text-center">{t.played}</td>
+                                <td className="font-display py-1.5 text-center text-base font-extrabold">{t.won}</td>
+                                <td className="py-1.5 text-center">{t.lost}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            )}
+            {standings.pending > 0 && (
+                <p className={cn('mt-2 text-xs', muted)}>
+                    {standings.pending === 1 ? 'Queda 1 partido por jugar.' : `Quedan ${standings.pending} partidos por jugar.`}
+                </p>
+            )}
         </div>
     );
 }
 
-/** Fila de un partido del interclub (lectura). */
-export function InterclubMatchRow({ m, rival, children }: { m: InterclubMatch; rival: string | null; children?: React.ReactNode }) {
+/** Fila de un partido del interclub (lectura): pareja y equipo de cada lado, hora, cancha y resultado. */
+export function InterclubMatchRow({ m, teams, children }: { m: InterclubMatch; teams: InterclubTeam[]; children?: React.ReactNode }) {
+    const name = (id: number) => teams.find((t) => t.id === id)?.name ?? '';
+    const side = (n: 1 | 2) => (
+        <span className={cn('min-w-0', m.winner === n && 'text-emerald-600 dark:text-emerald-400')}>
+            <span className="font-semibold">{n === 1 ? m.pair1 : m.pair2}</span>{' '}
+            <span className="text-muted-foreground text-xs">({name(n === 1 ? m.team1_id : m.team2_id)})</span>
+        </span>
+    );
     return (
         <div className="flex flex-col gap-2 border-b py-3 last:border-0 sm:flex-row sm:items-center">
             <div className="min-w-0 flex-1">
+                {m.label && <div className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">{m.label}</div>}
                 <div className="flex flex-wrap items-center gap-x-2 text-sm">
-                    <span className={cn('font-semibold', m.winner === 'us' && 'text-emerald-600 dark:text-emerald-400')}>{m.our_name}</span>
+                    {side(1)}
                     <span className="text-muted-foreground text-xs">vs</span>
-                    <span className={cn('font-semibold', m.winner === 'them' && 'text-rose-600 dark:text-rose-400')}>
-                        {m.rival_names}
-                        {rival && <span className="text-muted-foreground font-normal"> ({rival})</span>}
-                    </span>
+                    {side(2)}
                 </div>
                 {(m.scheduled_at || m.court) && (
                     <div className="text-muted-foreground mt-0.5 flex flex-wrap gap-x-3 text-xs">
@@ -97,7 +173,7 @@ export function InterclubMatchRow({ m, rival, children }: { m: InterclubMatch; r
                         )}
                         {m.court && (
                             <span className="flex items-center gap-1">
-                                <MapPin className="size-3" /> {m.court}
+                                <MapPin className="size-3" /> Cancha {m.court}
                             </span>
                         )}
                     </div>
@@ -105,15 +181,8 @@ export function InterclubMatchRow({ m, rival, children }: { m: InterclubMatch; r
             </div>
             <div className="flex shrink-0 items-center gap-2">
                 {m.winner ? (
-                    <span
-                        className={cn(
-                            'tabular rounded-full px-2.5 py-1 text-xs font-bold',
-                            m.winner === 'us'
-                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
-                                : 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300',
-                        )}
-                    >
-                        {m.score ? m.score : m.winner === 'us' ? 'Ganado' : 'Perdido'}
+                    <span className="tabular rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
+                        {m.score ? m.score : `Gana ${name(m.winner === 1 ? m.team1_id : m.team2_id)}`}
                     </span>
                 ) : (
                     <span className="text-muted-foreground text-xs">Por jugar</span>
