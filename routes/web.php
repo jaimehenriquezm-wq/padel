@@ -101,6 +101,7 @@ $clubRoutes = function () {
 
         // Caja, ventas y rendiciones
         Route::get('caja', [Admin\CashController::class, 'index'])->name('cash.index')->middleware($can('cash.view'));
+        Route::get('deudores', [Admin\DebtController::class, 'index'])->name('debts.index')->middleware($can('cash.view'));
         Route::post('caja/abrir', [Admin\CashController::class, 'open'])->name('cash.open')->middleware($can('cash.register'));
         Route::post('caja/{register}/cerrar', [Admin\CashController::class, 'close'])->name('cash.close')->middleware($can('cash.register'));
         Route::post('ventas', [Admin\CashController::class, 'sale'])->name('sales.store')->middleware($can('sales.create'));

@@ -529,6 +529,9 @@ export default function CashIndex(props: Props) {
                 </TabsContent>
 
                 <TabsContent value="debtors">
+                    <Link href={route('admin.debts.index')} className="text-primary mb-3 inline-block text-sm font-semibold hover:underline">
+                        Ver todos los deudores con el detalle de cada cobro →
+                    </Link>
                     {debtors.length === 0 ? (
                         <EmptyState icon={CheckCircle2} title="Nadie debe" description="No hay jugadores con saldo pendiente." />
                     ) : (

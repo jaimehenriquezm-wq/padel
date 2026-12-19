@@ -7,7 +7,7 @@ import AdminLayout, { useCan } from '@/layouts/admin-layout';
 import { addDaysIso, clp, fromMinutes, todayIso, toMinutes } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Court, CourtBlockData, Option, Reservation } from '@/types';
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { CalendarOff, CalendarPlus, ChevronLeft, ChevronRight, Clock, GraduationCap, List, Lock, Plus, Repeat, Users, UserX } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -80,7 +80,13 @@ export default function ReservationsGrid(props: Props) {
     const activeCourts = useMemo(() => courts.filter((c) => !c.off), [courts]);
     const scroller = useRef<HTMLDivElement>(null);
     const [pick, setPick] = useState<SlotPick>(null);
-    const [selected, setSelected] = useState<number | null>(null);
+    // ?reserva=ID abre esa reserva (p. ej. desde «Deudores»).
+    const { url } = usePage();
+    const firstDay = useRef(true);
+    const [selected, setSelected] = useState<number | null>(() => {
+        const id = Number(new URLSearchParams(url.split('?')[1] ?? '').get('reserva'));
+        return id > 0 ? id : null;
+    });
     const [blockOpen, setBlockOpen] = useState(false);
     const [seriesOpen, setSeriesOpen] = useState(false);
 
@@ -115,7 +121,9 @@ export default function ReservationsGrid(props: Props) {
         const el = scroller.current;
         if (!el) return;
         el.scrollTop = nowTop !== null ? Math.max(nowTop - 120, 0) : 0;
-        setSelected(null);
+        // Al entrar con ?reserva=ID no se cierra la reserva pedida.
+        if (firstDay.current) firstDay.current = false;
+        else setSelected(null);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [date]);
 

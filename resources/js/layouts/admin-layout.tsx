@@ -34,11 +34,11 @@ import {
     ChevronsUpDown,
     ExternalLink,
     GraduationCap,
+    HandCoins,
     Handshake,
     History,
     KeyRound,
     LayoutDashboard,
-    type LucideIcon,
     Package,
     PiggyBank,
     ShieldAlert,
@@ -46,6 +46,7 @@ import {
     Trophy,
     Users,
     Wallet,
+    type LucideIcon,
 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -59,6 +60,7 @@ const groups: { title: string; items: Item[] }[] = [
             { title: 'Inicio', route: 'admin.dashboard', icon: LayoutDashboard, can: [] },
             { title: 'Reservas', route: 'admin.reservations.grid', icon: CalendarDays, can: ['reservations.view'] },
             { title: 'Caja y rendiciones', route: 'admin.cash.index', icon: Wallet, can: ['cash.view'] },
+            { title: 'Deudores', route: 'admin.debts.index', icon: HandCoins, can: ['cash.view'] },
             { title: 'Productos', route: 'admin.products.index', icon: Package, can: ['products.manage', 'products.restock'] },
             { title: 'Jugadores', route: 'admin.members.index', icon: Users, can: ['members.view'] },
             { title: 'Turnos del personal', route: 'admin.shifts.index', icon: CalendarClock, can: ['shifts.view'] },
