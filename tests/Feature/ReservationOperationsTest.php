@@ -14,10 +14,12 @@ use App\Models\Reservation;
 use App\Models\ReservationSeries;
 use App\Models\User;
 use App\Services\ClubSetupService;
+use App\Services\DebtService;
 use App\Services\PaymentService;
 use App\Services\ReservationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Tests\Concerns\BuildsClub;
 use Tests\TestCase;
 
@@ -160,10 +162,11 @@ class ReservationOperationsTest extends TestCase
         $this->assertSame(0, Reservation::count());
     }
 
-    public function test_played_reservations_cannot_be_cancelled_and_cancelled_ones_are_not_reactivated(): void
+    public function test_paid_played_reservations_cannot_be_cancelled_and_cancelled_ones_are_not_reactivated(): void
     {
         $r = $this->reserve();
         $r->update(['status' => ReservationStatus::Played]);
+        app(PaymentService::class)->register($r, 5000, PaymentMethod::Cash->value, $this->owner);
         $this->actingAs($this->owner)->post($this->url("/reservas/{$r->id}/cancelar"))->assertSessionHas('error');
         $this->assertSame(ReservationStatus::Played, $r->fresh()->status);
 
@@ -171,6 +174,21 @@ class ReservationOperationsTest extends TestCase
         app(ReservationService::class)->cancel($c);
         $this->actingAs($this->owner)->post($this->url("/reservas/{$c->id}/estado"), ['status' => 'confirmed'])->assertSessionHas('error');
         $this->assertSame(ReservationStatus::Cancelled, $c->fresh()->status);
+    }
+
+    public function test_unpaid_reservation_marked_played_after_its_time_can_be_cancelled_without_debt(): void
+    {
+        Notification::fake();
+        $r = $this->reserve(['starts_at' => '2026-12-14 17:00']);
+        $this->travelTo(CarbonImmutable::parse('2026-12-14 19:00')); // pasó la hora y nadie llegó
+        app(ReservationService::class)->closeFinished();
+        $this->assertSame(ReservationStatus::Played, $r->fresh()->status);
+        $this->assertNotEmpty(app(DebtService::class)->people($this->club));
+
+        $this->actingAs($this->owner)->post($this->url("/reservas/{$r->id}/cancelar"), ['waive' => true])->assertSessionHas('success');
+        $this->assertSame([ReservationStatus::Cancelled, 0], [$r->fresh()->status, (int) $r->fresh()->cancellation_charge]);
+        $this->assertEmpty(app(DebtService::class)->people($this->club));
+        Notification::assertNothingSent();
     }
 
     public function test_waiving_the_late_charge_requires_discount_permission(): void

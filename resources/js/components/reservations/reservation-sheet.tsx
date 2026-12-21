@@ -350,7 +350,7 @@ export function ReservationSheet({
                                 </ConfirmAction>
                             )}
 
-                            {!cancelled && !finished && can.cancel && (
+                            {!cancelled && (!finished || r.paid === 0) && can.cancel && (
                                 <CancelDialog
                                     r={r}
                                     canWaive={can.discount}
@@ -867,7 +867,9 @@ function CancelDialog({
 }) {
     const [open, setOpen] = useState(false);
     const [reason, setReason] = useState('');
-    const [waive, setWaive] = useState(false);
+    // Si ya pasó la hora (no llegaron), por defecto se baja sin multa.
+    const started = new Date(`${r.date}T${r.start}`) < new Date();
+    const [waive, setWaive] = useState(started && canWaive);
     return (
         <>
             <Button
@@ -882,7 +884,10 @@ function CancelDialog({
                     <DialogHeader>
                         <DialogTitle>¿Cancelar la reserva de {r.holder}?</DialogTitle>
                         <DialogDescription>
-                            {r.court} · {dateLabel(r.date)} · {r.start}. Si se cancela fuera de plazo, queda un cargo según las reglas del club.
+                            {r.court} · {dateLabel(r.date)} · {r.start}.{' '}
+                            {started
+                                ? 'Ya pasó la hora: úsalo si no llegaron. Deja de figurar como deuda y no se le envía correo.'
+                                : 'Si se cancela fuera de plazo, queda un cargo según las reglas del club.'}
                         </DialogDescription>
                     </DialogHeader>
                     {r.paid > 0 && (
@@ -915,7 +920,7 @@ function CancelDialog({
                                 onCancel({ reason: reason || null, waive }, () => {
                                     setOpen(false);
                                     setReason('');
-                                    setWaive(false);
+                                    setWaive(started && canWaive);
                                 })
                             }
                         >

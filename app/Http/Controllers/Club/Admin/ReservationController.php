@@ -241,7 +241,8 @@ class ReservationController extends Controller
             throw new BusinessRuleException('Tu perfil no permite perdonar el cargo por cancelación tardía.');
         }
         $this->service->cancel($reservation, $data['reason'] ?? null, (bool) ($data['waive'] ?? false), $request->user());
-        if ($reservation->user?->email) {
+        // Si ya pasó la hora no se avisa: lo normal es que no llegó y el club la está bajando.
+        if ($reservation->user?->email && $reservation->starts_at->isFuture()) {
             rescue(fn () => $reservation->user->notify(new ReservationNotification($reservation, 'cancelled')), report: true);
         }
 

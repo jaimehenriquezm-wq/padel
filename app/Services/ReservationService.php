@@ -336,8 +336,10 @@ class ReservationService
         if ($reservation->isCancelled()) {
             return $reservation;
         }
-        if (in_array($reservation->status, [ReservationStatus::Played, ReservationStatus::NoShow], true)) {
-            throw new BusinessRuleException('Una reserva jugada o marcada como «no se presentó» no se puede cancelar.');
+        // Pasada la hora, el sistema la marca «jugada» sola; si no llegó nadie y no se pagó nada, el club igual la puede cancelar.
+        if (in_array($reservation->status, [ReservationStatus::Played, ReservationStatus::NoShow], true)
+            && $reservation->payments()->withoutGlobalScopes()->where('status', 'paid')->exists()) {
+            throw new BusinessRuleException('Esta reserva ya tiene pagos: no se puede cancelar. Si hay que devolverlos, reembolsa primero.');
         }
         $club = $reservation->club;
         $hoursBefore = now()->diffInMinutes($reservation->starts_at, false) / 60;
