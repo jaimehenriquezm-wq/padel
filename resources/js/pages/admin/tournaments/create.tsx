@@ -329,6 +329,7 @@ export default function TournamentWizard(props: Props) {
         cover: d.cover ?? undefined,
         categories: d.categories.map((c) => ({
             ...omitKey(c),
+            level: c.gender === 'mixed' ? '' : c.level,
             rounds: c.rounds === '' ? null : c.rounds,
             // Con el orden por defecto no se guarda nada: así la categoría sigue los valores por defecto del formato.
             tiebreakers:
@@ -873,14 +874,16 @@ function StepCategories({
                                     placeholder="Ej.: 4ª, Damas C, Open"
                                 />
                             </Field>
-                            <Field label="Nivel" error={e('level')} hint="Quién puede jugarla.">
-                                <CategorySelect
-                                    value={c.level}
-                                    onChange={(v) => onChange(i, { level: v })}
-                                    emptyLabel="Sin restricción"
-                                    gender={c.gender === 'male' || c.gender === 'female' ? c.gender : null}
-                                />
-                            </Field>
+                            {c.gender !== 'mixed' && (
+                                <Field label="Nivel" error={e('level')} hint="Quién puede jugarla.">
+                                    <CategorySelect
+                                        value={c.level}
+                                        onChange={(v) => onChange(i, { level: v })}
+                                        emptyLabel="Sin restricción"
+                                        gender={c.gender === 'male' || c.gender === 'female' ? c.gender : null}
+                                    />
+                                </Field>
+                            )}
                             <Field label="Rama" error={e('gender')}>
                                 <NativeSelect value={c.gender} onChange={(ev) => onChange(i, { gender: ev.target.value })}>
                                     {Object.entries(genders).map(([v, l]) => (

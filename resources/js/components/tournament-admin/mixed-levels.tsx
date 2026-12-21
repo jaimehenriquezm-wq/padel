@@ -1,8 +1,16 @@
 import { useCategoryGroups } from '@/components/padel/category-select';
 import { cn } from '@/lib/utils';
-import type { MixedLevels } from '@/types';
+import type { CategoryGroup, MixedLevels } from '@/types';
 
 export const NO_MIXED_LEVELS: MixedLevels = { men: [], women: [] };
+
+/** Lo marcado en un mixto; si venía con un solo «Nivel» (forma antigua), ese nivel queda marcado en su lado. */
+export function initialMixedLevels(c: { mixed_levels?: MixedLevels | null; level: string | null } | undefined, groups: CategoryGroup[]): MixedLevels {
+    if (c?.mixed_levels) return c.mixed_levels;
+    const level = c?.level;
+    const has = (gender: string) => !!level && groups.some((g) => (g.gender === gender || g.gender === 'any') && g.levels.includes(level));
+    return { men: level && has('male') ? [level] : [], women: level && has('female') ? [level] : [] };
+}
 
 /** «Hombres: 4ª, 5ª · Mujeres: Damas B»; vacío si no hay límites. */
 export function describeMixedLevels(m?: MixedLevels | null): string {

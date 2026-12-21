@@ -1,4 +1,4 @@
-import { CategorySelect } from '@/components/padel/category-select';
+import { CategorySelect, useCategoryGroups } from '@/components/padel/category-select';
 import { Field, MoneyInput, NativeSelect } from '@/components/padel/field';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -8,7 +8,7 @@ import type { MixedLevels, Tournament } from '@/types';
 import { useForm } from '@inertiajs/react';
 import { ArrowDown, ArrowUp, Loader2, Plus, X } from 'lucide-react';
 import { FormatPreview } from './format-preview';
-import { MixedLevelsField, NO_MIXED_LEVELS } from './mixed-levels';
+import { initialMixedLevels, MixedLevelsField, NO_MIXED_LEVELS } from './mixed-levels';
 import { ToggleRow } from './tournament-form-dialog';
 import { ACTIVE_REG, type CategoryData, type Options } from './types';
 
@@ -64,6 +64,7 @@ export function CategoryFormDialog({
 }) {
     const c = category;
     const mf = c?.match_format;
+    const groups = useCategoryGroups();
     const form = useForm<{
         name: string;
         level: string;
@@ -90,7 +91,7 @@ export function CategoryFormDialog({
         name: c?.name ?? '',
         level: c?.level ?? '',
         gender: c?.gender.value ?? 'male',
-        mixed_levels: c?.mixed_levels ?? NO_MIXED_LEVELS,
+        mixed_levels: c?.gender.value === 'mixed' ? initialMixedLevels(c, groups) : NO_MIXED_LEVELS,
         format: c?.format.value ?? 'groups_knockout',
         capacity: c ? (c.capacity ?? '') : '',
         price: c?.price ?? 0,
@@ -137,7 +138,11 @@ export function CategoryFormDialog({
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         // El orden por defecto se guarda vacío: así sigue al formato si este cambia.
-        form.transform((d) => ({ ...d, tiebreakers: sameList(chosen, defaultTiebreakers(d.format)) ? [] : chosen }));
+        form.transform((d) => ({
+            ...d,
+            level: d.gender === 'mixed' ? '' : d.level,
+            tiebreakers: sameList(chosen, defaultTiebreakers(d.format)) ? [] : chosen,
+        }));
         const opts = { preserveScroll: true, preserveState: true, onSuccess: () => onOpenChange(false) };
         if (c) form.put(route('admin.categories.update', { category: c.id }), opts);
         else
@@ -164,9 +169,11 @@ export function CategoryFormDialog({
                                 autoFocus
                             />
                         </Field>
-                        <Field label="Nivel" error={errors.level} hint="Opcional">
-                            <CategorySelect value={data.level} onChange={(v) => setData('level', v)} emptyLabel="Sin restricción" />
-                        </Field>
+                        {data.gender !== 'mixed' && (
+                            <Field label="Nivel" error={errors.level} hint="Opcional">
+                                <CategorySelect value={data.level} onChange={(v) => setData('level', v)} emptyLabel="Sin restricción" />
+                            </Field>
+                        )}
                         <Field label="Rama" error={errors.gender}>
                             <NativeSelect value={data.gender} onChange={(e) => setData('gender', e.target.value)}>
                                 {Object.entries(genders).map(([v, l]) => (
