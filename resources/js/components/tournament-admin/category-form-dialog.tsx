@@ -4,10 +4,11 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import type { Tournament } from '@/types';
+import type { MixedLevels, Tournament } from '@/types';
 import { useForm } from '@inertiajs/react';
 import { ArrowDown, ArrowUp, Loader2, Plus, X } from 'lucide-react';
 import { FormatPreview } from './format-preview';
+import { MixedLevelsField, NO_MIXED_LEVELS } from './mixed-levels';
 import { ToggleRow } from './tournament-form-dialog';
 import { ACTIVE_REG, type CategoryData, type Options } from './types';
 
@@ -67,6 +68,7 @@ export function CategoryFormDialog({
         name: string;
         level: string;
         gender: string;
+        mixed_levels: MixedLevels;
         format: string;
         capacity: NumOrEmpty;
         price: NumOrEmpty;
@@ -88,6 +90,7 @@ export function CategoryFormDialog({
         name: c?.name ?? '',
         level: c?.level ?? '',
         gender: c?.gender.value ?? 'male',
+        mixed_levels: c?.mixed_levels ?? NO_MIXED_LEVELS,
         format: c?.format.value ?? 'groups_knockout',
         capacity: c ? (c.capacity ?? '') : '',
         price: c?.price ?? 0,
@@ -173,6 +176,20 @@ export function CategoryFormDialog({
                                 ))}
                             </NativeSelect>
                         </Field>
+                        {data.gender === 'mixed' ? (
+                            <MixedLevelsField
+                                className="sm:col-span-3"
+                                value={data.mixed_levels}
+                                onChange={(v) => setData('mixed_levels', v)}
+                                error={Object.entries(err).find(([k]) => k.startsWith('mixed_levels'))?.[1]}
+                            />
+                        ) : (
+                            /mixt/i.test(data.name) && (
+                                <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800 sm:col-span-3 dark:text-amber-300">
+                                    ¿Es un mixto? Elige la rama «Mixto» para marcar qué categorías de hombres y de mujeres pueden jugar.
+                                </p>
+                            )
+                        )}
                         <Field
                             label={individual ? 'Cupo máximo (opcional)' : 'Cupo de parejas (opcional)'}
                             error={errors.capacity}

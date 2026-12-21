@@ -19,6 +19,7 @@ use App\Support\PlayerCategory;
  * - Damas en categorías de varones: valen su equivalencia (ajuste «women_top_equals»: Damas A = 4ª, Damas B = 5ª…).
  *   Un varón nunca juega una categoría de damas.
  * - Pareja: modo «average» (el promedio debe ser ≥ nivel), «each» (cada uno ≥ nivel) u «off» (sin restricción).
+ * - Mixtos: las categorías de hombres y de mujeres que el club marcó (mixed_levels), sin importar el modo.
  * - Individual (americano rotativo, mexicano): el número del jugador ≥ nivel.
  */
 class EligibilityService
@@ -36,6 +37,9 @@ class EligibilityService
             if (! $this->fitsGender($category, $p)) {
                 return "{$p->name} no cumple la rama de la categoría ({$category->gender->getLabel()}).";
             }
+        }
+        if ($message = $this->checkMixed($category, $player1, $player2)) {
+            return $message;
         }
         $club = $category->club;
         $level = PlayerCategory::number($category->level, $club);
@@ -70,6 +74,50 @@ class EligibilityService
         $better = $b['value'] < $a['value'] ? $b : $a;
 
         return $this->tooGood($club, $better, $level, 2 * $level - $better['value']);
+    }
+
+    /** Mixto con categorías elegidas: cada uno debe ser de una permitida y la pareja, un hombre y una mujer. */
+    protected function checkMixed(TournamentCategory $category, User $player1, ?User $player2): ?string
+    {
+        $allowed = $category->mixed_levels;
+        if ($category->gender !== CategoryGender::Mixed || (empty($allowed['men']) && empty($allowed['women']))) {
+            return null;
+        }
+        $club = $category->club;
+        $sides = [];
+        foreach (array_filter([$player1, $player2]) as $p) {
+            $own = $this->categoryOf($club, $p);
+            $number = PlayerCategory::number($own, $club);
+            $scale = $number === null ? 'any' : PlayerCategory::genderOf($number, $club);
+            $side = in_array($p->gender, ['male', 'female'], true) ? $p->gender : $scale;
+            $sides[] = $side;
+            if ($number === null) {
+                continue; // «No sé»: el club la revisa, igual que en las demás categorías.
+            }
+            $lists = match ($side) {
+                'male' => [$allowed['men'] ?? []],
+                'female' => [$allowed['women'] ?? []],
+                default => [$allowed['men'] ?? [], $allowed['women'] ?? []],
+            };
+            if (in_array([], $lists, true)) {
+                continue; // de ese lado pueden todas
+            }
+            $levels = array_merge(...$lists);
+            if (! in_array($number, array_map(fn ($l) => PlayerCategory::number($l, $club), $levels), true)) {
+                $who = match ($side) {
+                    'male' => 'los hombres deben ser de ',
+                    'female' => 'las mujeres deben ser de ',
+                    default => 'deben ser de ',
+                };
+
+                return "{$p->name} es de {$own}: en {$category->name} {$who}".implode(', ', array_unique($levels)).'.';
+            }
+        }
+        if (count($sides) === 2 && $sides[0] === $sides[1] && $sides[0] !== 'any') {
+            return "{$category->name} es mixto: la pareja debe ser un hombre y una mujer.";
+        }
+
+        return null;
     }
 
     /**

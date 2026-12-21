@@ -2,6 +2,7 @@ import { CategorySelect, useCategoryGroups } from '@/components/padel/category-s
 import { Field, MoneyInput, NativeSelect } from '@/components/padel/field';
 import { PageHeader } from '@/components/padel/page-header';
 import { FormatPreview } from '@/components/tournament-admin/format-preview';
+import { describeMixedLevels, MixedLevelsField, NO_MIXED_LEVELS } from '@/components/tournament-admin/mixed-levels';
 import { InterclubFields, MultiplierField, ToggleRow, UnavailabilityLimits } from '@/components/tournament-admin/tournament-form-dialog';
 import type { Options } from '@/components/tournament-admin/types';
 import { Button } from '@/components/ui/button';
@@ -11,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import AdminLayout from '@/layouts/admin-layout';
 import { clp, dateLabel, todayIso } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import type { MixedLevels } from '@/types';
 import { Link, useForm } from '@inertiajs/react';
 import {
     ArrowDown,
@@ -56,6 +58,7 @@ type CategoryDraft = {
     name: string;
     level: string;
     gender: string;
+    mixed_levels: MixedLevels;
     format: string;
     capacity: NumOrEmpty;
     price: NumOrEmpty;
@@ -217,7 +220,7 @@ const TOURNAMENT_FIELDS = [
     'unavailability_until',
     'cover',
 ];
-const BASIC_CATEGORY_FIELDS = ['name', 'level', 'gender', 'capacity', 'price'];
+const BASIC_CATEGORY_FIELDS = ['name', 'level', 'gender', 'mixed_levels', 'capacity', 'price'];
 
 /** Paso al que pertenece un error de validación del servidor. */
 function stepOf(key: string): number {
@@ -246,6 +249,7 @@ export default function TournamentWizard(props: Props) {
             name: '',
             level: '',
             gender: 'male',
+            mixed_levels: NO_MIXED_LEVELS,
             format,
             capacity: '',
             price: 0,
@@ -313,6 +317,7 @@ export default function TournamentWizard(props: Props) {
                 name: c.name,
                 level: c.level,
                 gender: c.gender,
+                mixed_levels: c.mixed_levels,
                 capacity: c.capacity,
                 price: c.price,
             })),
@@ -885,6 +890,14 @@ function StepCategories({
                                     ))}
                                 </NativeSelect>
                             </Field>
+                            {c.gender === 'mixed' && (
+                                <MixedLevelsField
+                                    className="sm:col-span-2 lg:col-span-5"
+                                    value={c.mixed_levels}
+                                    onChange={(v) => onChange(i, { mixed_levels: v })}
+                                    error={e('mixed_levels')}
+                                />
+                            )}
                             <Field
                                 label={individual ? 'Cupo máximo (opcional)' : 'Cupo de parejas (opcional)'}
                                 error={e('capacity')}
@@ -1300,6 +1313,9 @@ function StepReview({
                                     {c.price ? `${clp(Number(c.price))} ${individual ? 'por jugador' : 'por pareja'}` : 'Gratis'}
                                 </div>
                             </div>
+                            {c.gender === 'mixed' && describeMixedLevels(c.mixed_levels) && (
+                                <div className="text-muted-foreground mt-1 text-sm">{describeMixedLevels(c.mixed_levels)}</div>
+                            )}
                             {data.type !== INTERCLUB && <FormatPreview category={c} className="mt-3" />}
                         </div>
                     );

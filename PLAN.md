@@ -214,3 +214,4 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] «Inscritos» del torneo se puede tocar: tabla por categoría con contacto, estado y pago, y planilla descargable.
 - [x] Teléfono y correo obligatorios para crear la cuenta, reservar en línea e inscribirse (ajuste del club «Teléfono obligatorio»).
 - [x] Correos de reserva sin el valor (ajuste del club) y aviso de cancelación al eliminar una reserva.
+- [x] Mixtos: el club marca qué categorías de hombres y de mujeres pueden jugar cada uno.

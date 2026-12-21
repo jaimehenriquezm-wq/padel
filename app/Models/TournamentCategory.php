@@ -45,6 +45,7 @@ class TournamentCategory extends Model
             'format' => CategoryFormat::class,
             'gender' => CategoryGender::class,
             'match_format' => 'array',
+            'mixed_levels' => 'array',
             'tiebreakers' => 'array',
             'has_consolation' => 'boolean',
         ];

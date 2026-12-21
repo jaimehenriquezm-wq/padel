@@ -271,7 +271,14 @@ export interface MatchFormat {
     court_ids?: number[];
 }
 
+/** Mixtos: categorías permitidas de cada lado (lista vacía = todas). */
+export type MixedLevels = {
+    men: string[];
+    women: string[];
+};
+
 export interface Category {
+    mixed_levels?: MixedLevels | null;
     id: number;
     name: string;
     full_name: string;

@@ -507,6 +507,29 @@ class PlayerCategoryTest extends TestCase
             ->assertInertia(fn ($p) => $p->where("player_categories.{$b->id}", 'DAMAS B'));
     }
 
+    public function test_mixed_category_limits_men_and_women_levels(): void
+    {
+        $this->splitScales();
+        $url = "/c/{$this->club->slug}/admin/torneos/{$this->tournament->slug}/categorias";
+        $data = ['name' => 'Mixto C', 'gender' => 'mixed', 'format' => 'knockout', 'price' => 0];
+        $this->actingAs($this->owner)->post($url, $data + ['mixed_levels' => ['men' => ['Inventada'], 'women' => []]])->assertSessionHasErrors();
+        $this->post($url, $data + ['mixed_levels' => ['men' => ['4ª', '5ª'], 'women' => ['Damas C']]])->assertSessionHasNoErrors();
+        $cat = TournamentCategory::where('name', 'Mixto C')->firstOrFail();
+        $this->assertSame(['men' => ['4ª', '5ª'], 'women' => ['Damas C']], $cat->mixed_levels);
+
+        $this->assertNotNull($this->register($cat, $this->ofCategory('4TA'), $this->ofCategory('DAMAS C')));
+        $this->assertRejected(fn () => $this->register($cat, $this->ofCategory('3ª'), $this->ofCategory('Damas C')), 'los hombres deben ser de 4ª, 5ª');
+        $this->assertRejected(fn () => $this->register($cat, $this->ofCategory('5ª'), $this->ofCategory('Damas A')), 'las mujeres deben ser de Damas C');
+        $this->assertRejected(fn () => $this->register($cat, $this->ofCategory('5ª'), $this->ofCategory('4ª')), 'un hombre y una mujer');
+
+        // Un lado sin marcar = todas; y si deja de ser mixto, se borran.
+        $put = "/c/{$this->club->slug}/admin/categorias/{$cat->id}";
+        $this->put($put, $data + ['mixed_levels' => ['men' => ['4ª'], 'women' => []]])->assertSessionHasNoErrors();
+        $this->assertNull(app(EligibilityService::class)->check($cat->fresh(), $this->ofCategory('4ª'), $this->ofCategory('Damas A')));
+        $this->put($put, array_merge($data, ['gender' => 'open', 'mixed_levels' => ['men' => ['4ª'], 'women' => []]]))->assertSessionHasNoErrors();
+        $this->assertNull($cat->fresh()->mixed_levels);
+    }
+
     public function test_club_settings_save_category_scales(): void
     {
         $this->actingAs($this->owner)->post("/c/{$this->club->slug}/admin/club", [

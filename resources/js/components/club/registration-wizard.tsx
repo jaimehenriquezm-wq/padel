@@ -3,13 +3,14 @@ import { CategorySelect } from '@/components/padel/category-select';
 import { Field } from '@/components/padel/field';
 import { PlayerAvatar } from '@/components/padel/player-avatar';
 import { describeUnavailability, UnavailabilityEditor } from '@/components/padel/unavailability-editor';
+import { describeMixedLevels } from '@/components/tournament-admin/mixed-levels';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useAuthLinks } from '@/lib/auth-links';
 import { clp, dateLabel } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { SharedData, Unavailability } from '@/types';
+import type { MixedLevels, SharedData, Unavailability } from '@/types';
 import { useForm } from '@inertiajs/react';
 import {
     AlertTriangle,
@@ -40,6 +41,7 @@ export interface RegistrableCategory {
     gender?: { value: string };
     registration_open: boolean;
     how_to_play?: string;
+    mixed_levels?: MixedLevels | null;
     /** null = puede inscribirse; texto = por qué no (reglas de categoría del club). */
     my_eligibility?: string | null;
     my_registration: unknown | null;
@@ -258,6 +260,9 @@ export function RegistrationWizard({
                                                 </span>
                                             </div>
                                             {c.how_to_play && <div className="text-muted-foreground mt-0.5 text-xs">{c.how_to_play}</div>}
+                                            {describeMixedLevels(c.mixed_levels) && (
+                                                <div className="text-muted-foreground mt-0.5 text-xs">{describeMixedLevels(c.mixed_levels)}</div>
+                                            )}
                                             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                                                 {mine ? (
                                                     <span className="text-club font-semibold">Ya estás inscrito</span>

@@ -165,6 +165,7 @@ class Present
     {
         return [
             'id' => $c->id, 'name' => $c->name, 'full_name' => $c->fullName(), 'level' => $c->level, 'gender' => self::enum($c->gender),
+            'mixed_levels' => $c->mixed_levels,
             'format' => self::enum($c->format), 'capacity' => $c->capacity, 'price' => $c->price, 'group_size' => $c->group_size,
             'qualifiers_per_group' => $c->qualifiers_per_group, 'has_consolation' => $c->has_consolation, 'rounds' => $c->rounds,
             'match_format' => array_merge(TournamentCategory::DEFAULT_MATCH_FORMAT, $c->match_format ?? []),

@@ -43,6 +43,7 @@ use App\Services\Tournament\TournamentAdminService;
 use App\Services\Tournament\TournamentNotifier;
 use App\Support\CurrentClub;
 use App\Support\Money;
+use App\Support\PlayerCategory;
 use App\Support\Present;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -729,6 +730,11 @@ class TournamentController extends Controller
             'name' => ['required', 'string', 'max:80'],
             'level' => ['nullable', 'string', 'max:20'],
             'gender' => ['required', Rule::enum(CategoryGender::class)],
+            // Mixtos: categorías de hombres y de mujeres que pueden jugar (vacío = todas).
+            'mixed_levels' => ['nullable', 'array'],
+            'mixed_levels.men' => ['nullable', 'array'],
+            'mixed_levels.women' => ['nullable', 'array'],
+            'mixed_levels.*.*' => ['string', Rule::in(PlayerCategory::options())],
             'format' => ['required', Rule::enum(CategoryFormat::class)],
             // Vacío = sin cupo: se inscriben todas y el sorteo arma los grupos con las que haya.
             'capacity' => ['nullable', 'integer', 'min:2', 'max:256'],
@@ -748,6 +754,11 @@ class TournamentController extends Controller
             'tiebreakers' => ['nullable', 'array'],
             'tiebreakers.*' => ['string', 'distinct', Rule::in(TournamentCategory::TIEBREAKER_RULES)],
         ]);
+        if (array_key_exists('mixed_levels', $data) || $data['gender'] !== CategoryGender::Mixed->value) {
+            $men = array_values($data['mixed_levels']['men'] ?? []);
+            $women = array_values($data['mixed_levels']['women'] ?? []);
+            $data['mixed_levels'] = $data['gender'] === CategoryGender::Mixed->value && ($men || $women) ? ['men' => $men, 'women' => $women] : null;
+        }
         $data['price'] = (int) ($data['price'] ?? 0);
         $data['group_size'] = (int) ($data['group_size'] ?? TournamentCategory::DEFAULT_GROUP_SIZE);
         // Sin criterios elegidos se usa el orden por defecto del formato.
