@@ -1,3 +1,4 @@
+import { isLocked, LockNote, SimpleUnavailability } from '@/components/club/simple-unavailability';
 import { CategorySelect } from '@/components/padel/category-select';
 import { Field } from '@/components/padel/field';
 import { PlayerAvatar } from '@/components/padel/player-avatar';
@@ -5,11 +6,25 @@ import { describeUnavailability, UnavailabilityEditor } from '@/components/padel
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { useAuthLinks } from '@/lib/auth-links';
 import { clp, dateLabel } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { SharedData, Unavailability } from '@/types';
 import { useForm } from '@inertiajs/react';
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, Loader2, Mail, Search, Users, UserSearch, Wallet } from 'lucide-react';
+import {
+    AlertTriangle,
+    ArrowLeft,
+    ArrowRight,
+    Check,
+    CheckCircle2,
+    Loader2,
+    Mail,
+    MessageCircle,
+    Search,
+    Users,
+    UserSearch,
+    Wallet,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 /** Lo que el asistente necesita de cada categoría (lo entrega Public\TournamentController@show). */
@@ -34,6 +49,9 @@ export interface RegistrableTournament {
     name: string;
     slug: string;
     allow_unavailability?: boolean;
+    require_accounts?: boolean;
+    unavailability_mode?: 'simple' | 'flexible';
+    unavailability_until?: string | null;
     days?: string[];
     payment_info?: string | null;
 }
@@ -102,6 +120,7 @@ export function RegistrationWizard({
     const { data, setData, errors, processing } = form;
     const err = errors as Record<string, string | undefined>;
     const [mode, setMode] = useState<PartnerMode>('search');
+    const needsAccount = tournament.require_accounts !== false;
     const [partner, setPartner] = useState<FoundPartner | null>(null);
     const [step, setStep] = useState(1);
     const [serverError, setServerError] = useState<string | null>(null);
@@ -128,7 +147,8 @@ export function RegistrationWizard({
     // No se avanza con una categoría o una pareja que el club no aceptaría: el aviso explica por qué.
     // (Si el jugador todavía está declarando su categoría, el aviso puede cambiar al guardarla: se deja seguir.)
     const partnerReady =
-        individual || (mode === 'looking' ? true : mode === 'search' ? !!partner && !partner.warning : data.partner_email.trim() !== '');
+        individual ||
+        (mode === 'looking' ? true : mode === 'search' ? !!partner && !partner.warning : needsAccount ? false : data.partner_email.trim() !== '');
     const categoryReady = !!category && (!category.my_eligibility || askCategory);
     const canNext = current === 'category' ? categoryReady : current === 'partner' ? partnerReady : true;
 
@@ -284,7 +304,14 @@ export function RegistrationWizard({
                 )}
 
                 {current === 'times' && (
-                    <TimesStep days={tournament.days ?? []} value={data.unavailability} onChange={(v) => setData('unavailability', v)} errors={err} />
+                    <TimesStep
+                        simple={tournament.unavailability_mode !== 'flexible'}
+                        until={tournament.unavailability_until}
+                        days={tournament.days ?? []}
+                        value={data.unavailability}
+                        onChange={(v) => setData('unavailability', v)}
+                        errors={err}
+                    />
                 )}
 
                 {current === 'confirm' && category && (
@@ -388,6 +415,8 @@ function PartnerStep({
     setName: (v: string) => void;
     errors: Record<string, string | undefined>;
 }) {
+    const needsAccount = tournament.require_accounts !== false;
+    const authLinks = useAuthLinks();
     const tabs: { key: PartnerMode; label: string; icon: typeof Search }[] = [
         { key: 'search', label: 'Buscar', icon: Search },
         { key: 'invite', label: 'Invitar', icon: Mail },
@@ -415,7 +444,26 @@ function PartnerStep({
             {mode === 'search' && (
                 <PartnerSearch tournament={tournament} categoryId={categoryId} value={partner} onChange={setPartner} error={errors.partner_id} />
             )}
-            {mode === 'invite' && (
+            {mode === 'invite' && needsAccount && (
+                <div className="grid gap-3 rounded-xl border p-4 text-sm">
+                    <p>
+                        <strong>Los dos deben tener su cuenta para inscribirse.</strong> Mándale el enlace a tu pareja para que se registre (es
+                        gratis). Cuando esté lista, vuelve aquí y búscala por su nombre en «Buscar».
+                    </p>
+                    <Button asChild className="bg-emerald-600 text-white hover:bg-emerald-700">
+                        <a
+                            href={`https://wa.me/?text=${encodeURIComponent(
+                                `¡Hola! Juguemos juntos «${tournament.name}». Para inscribirnos necesitas tu cuenta; créala aquí: ${authLinks.register}`,
+                            )}`}
+                            target="_blank"
+                            rel="noreferrer"
+                        >
+                            <MessageCircle /> Enviar enlace por WhatsApp
+                        </a>
+                    </Button>
+                </div>
+            )}
+            {mode === 'invite' && !needsAccount && (
                 <div className="grid gap-3">
                     <p className="text-muted-foreground text-sm">
                         ¿Tu pareja aún no está en el club? Escribe su correo: le avisamos y le creamos su cuenta.
@@ -556,11 +604,15 @@ function PartnerSearch({
 /* ───────────────────────── Restricciones horarias ───────────────────────── */
 
 function TimesStep({
+    simple,
+    until,
     days,
     value,
     onChange,
     errors,
 }: {
+    simple: boolean;
+    until?: string | null;
     days: string[];
     value: Unavailable[];
     onChange: (v: Unavailable[]) => void;
@@ -576,6 +628,21 @@ function TimesStep({
     };
     const [exact, setExact] = useState(false);
     const firstError = Object.entries(errors).find(([k]) => k.startsWith('unavailability'))?.[1];
+
+    if (simple) {
+        return (
+            <div className="grid gap-4">
+                <div>
+                    <h3 className="font-bold">¿Hay algún día en que NO puedan jugar?</h3>
+                    <p className="text-muted-foreground text-sm">
+                        Opcional. Puedes marcar AM o PM, una opción por día. Si pueden siempre, continúa sin marcar nada.
+                    </p>
+                </div>
+                <SimpleUnavailability days={days} until={until} value={value} onChange={onChange} />
+                {firstError && <p className="text-destructive text-sm">{firstError}</p>}
+            </div>
+        );
+    }
 
     return (
         <div className="grid gap-4">
@@ -608,9 +675,10 @@ function TimesStep({
                                         <button
                                             key={s.key}
                                             type="button"
+                                            disabled={!on && isLocked({ date: d, from: s.from, to: s.to }, until)}
                                             onClick={() => toggle(d, s)}
                                             className={cn(
-                                                'rounded-full border px-3 py-1 text-xs font-semibold transition',
+                                                'rounded-full border px-3 py-1 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40',
                                                 on ? 'border-rose-500 bg-rose-500/10 text-rose-700 dark:text-rose-300' : 'hover:border-rose-400/50',
                                             )}
                                             title={s.hint}
@@ -640,6 +708,7 @@ function TimesStep({
                     </div>
                 )}
             </div>
+            <LockNote until={until} />
             {firstError && <p className="text-destructive text-sm">{firstError}</p>}
         </div>
     );

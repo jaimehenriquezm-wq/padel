@@ -209,3 +209,4 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Deudores: página en el menú con todo lo pendiente por persona (parte de cada jugador en reservas, mitad de cada uno en inscripciones también preinscritas, consumos e invitados), botón Cobrar que abre la reserva o el torneo, y recordatorio por WhatsApp.
 - [x] Canchas: duraciones con selección clara (sí/no), aviso si no calzan con la duración de las tarifas y nota de precio en proporción al reservar.
 - [x] Página pública del torneo: premios completos en una ventana, botón «Inscríbete aquí» arriba y aviso de borrador (también en el panel, con las categorías sin costo).
+- [x] Reglas de inscripción por torneo, configurables: solo jugadores registrados (los dos con cuenta), restricciones horarias solo AM/PM (o cualquier horario) y bloqueo de restricciones desde un día y hora.

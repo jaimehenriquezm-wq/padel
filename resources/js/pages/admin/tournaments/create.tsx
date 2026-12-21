@@ -2,7 +2,7 @@ import { CategorySelect, useCategoryGroups } from '@/components/padel/category-s
 import { Field, MoneyInput, NativeSelect } from '@/components/padel/field';
 import { PageHeader } from '@/components/padel/page-header';
 import { FormatPreview } from '@/components/tournament-admin/format-preview';
-import { InterclubFields, MultiplierField, ToggleRow } from '@/components/tournament-admin/tournament-form-dialog';
+import { InterclubFields, MultiplierField, ToggleRow, UnavailabilityLimits } from '@/components/tournament-admin/tournament-form-dialog';
 import type { Options } from '@/components/tournament-admin/types';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -86,6 +86,9 @@ type WizardData = {
     is_home: boolean | null;
     matches_per_pair: number;
     allow_unavailability: boolean;
+    require_accounts: boolean;
+    unavailability_mode: 'simple' | 'flexible';
+    unavailability_until: string;
     cover: File | null;
     categories: CategoryDraft[];
 };
@@ -209,6 +212,9 @@ const TOURNAMENT_FIELDS = [
     'is_home',
     'matches_per_pair',
     'allow_unavailability',
+    'require_accounts',
+    'unavailability_mode',
+    'unavailability_until',
     'cover',
 ];
 const BASIC_CATEGORY_FIELDS = ['name', 'level', 'gender', 'capacity', 'price'];
@@ -280,6 +286,9 @@ export default function TournamentWizard(props: Props) {
         is_home: null,
         matches_per_pair: 2,
         allow_unavailability: true,
+        require_accounts: true,
+        unavailability_mode: 'simple',
+        unavailability_until: '',
         cover: null,
         categories: [],
     });
@@ -685,6 +694,25 @@ function StepData({
                         onChange={(v) => setData('allow_unavailability', v)}
                     />
                 </div>
+                {data.type !== INTERCLUB && (
+                    <ToggleRow
+                        label="Solo jugadores registrados"
+                        hint="Los dos integrantes deben tener su cuenta en la plataforma para inscribirse en línea."
+                        checked={data.require_accounts}
+                        onChange={(v) => setData('require_accounts', v)}
+                    />
+                )}
+                {data.allow_unavailability && data.type !== INTERCLUB && (
+                    <UnavailabilityLimits
+                        mode={data.unavailability_mode}
+                        until={data.unavailability_until}
+                        startsOn={data.starts_on}
+                        endsOn={data.ends_on}
+                        onMode={(v) => setData('unavailability_mode', v)}
+                        onUntil={(v) => setData('unavailability_until', v)}
+                        error={errors.unavailability_until}
+                    />
+                )}
 
                 <Collapsible defaultOpen={advancedHasError}>
                     <CollapsibleTrigger className="group text-muted-foreground hover:text-foreground flex items-center gap-1.5 text-sm font-semibold">
@@ -1226,7 +1254,16 @@ function StepReview({
                             : 'Hasta el sorteo de cada categoría'}
                     </Item>
                     <Item label="Ranking">{data.awards_ranking ? 'Suma puntos al ranking' : 'No suma puntos'}</Item>
-                    <Item label="Restricciones horarias">{data.allow_unavailability ? 'Las parejas pueden indicarlas' : 'No se piden'}</Item>
+                    <Item label="Restricciones horarias">
+                        {!data.allow_unavailability
+                            ? 'No se piden'
+                            : (data.unavailability_mode === 'simple'
+                                  ? 'Solo «no puedo AM» o «no puedo PM»'
+                                  : 'Las parejas pueden indicar cualquier horario') +
+                              (data.unavailability_until
+                                  ? `, hasta el ${dateLabel(data.unavailability_until, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}`
+                                  : '')}
+                    </Item>
                     <Item label="Visible">{data.is_public ? 'En el sitio del club' : 'Oculto (sólo con el enlace del personal)'}</Item>
                     {data.prizes && <Item label="Premios">{data.prizes}</Item>}
                     {data.payment_info && <Item label="Pago">{data.payment_info}</Item>}

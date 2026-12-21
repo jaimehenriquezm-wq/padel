@@ -19,6 +19,9 @@ class AvailabilityService
 {
     public const MAX_ITEMS = 20;
 
+    /** Modo «simple»: AM = antes de esta hora, PM = desde esta hora. */
+    public const NOON = '12:00';
+
     protected const DAYS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 
     /**
@@ -52,6 +55,35 @@ class AvailabilityService
         usort($out, fn ($a, $b) => [$a['date'], $a['from'] ?? ''] <=> [$b['date'], $b['from'] ?? '']);
 
         return $out;
+    }
+
+    /**
+     * Lo que puede marcar el propio jugador, con los límites del torneo: en modo «simple» sólo AM o PM (una por día), y nada
+     * que llegue más allá de `unavailability_until`. Lo que ya tenía la inscripción (p. ej. puesto por el club) se conserva.
+     *
+     * @return list<array{date:string, from:?string, to:?string}>
+     */
+    public function normalizeForPlayer(Tournament $tournament, ?array $items, ?array $current = null): array
+    {
+        $list = $this->normalize($tournament, $items);
+        $new = array_values(array_filter($list, fn ($i) => ! in_array($i, $current ?? [])));
+        $until = $tournament->unavailability_until ? CarbonImmutable::parse($tournament->unavailability_until) : null;
+        foreach ($new as $i) {
+            if ($tournament->unavailability_mode !== 'flexible') {
+                if (! (! $i['from'] && $i['to'] === self::NOON) && ! ($i['from'] === self::NOON && ! $i['to'])) {
+                    throw new BusinessRuleException('En este torneo sólo puedes indicar «no puedo AM» o «no puedo PM».');
+                }
+                if (count(array_filter($list, fn ($x) => $x['date'] === $i['date'])) > 1) {
+                    throw new BusinessRuleException('Elige sólo una restricción para el '.$this->dayLabel($i['date']).': AM o PM.');
+                }
+            }
+            $end = $i['to'] ? CarbonImmutable::parse($i['date'].' '.$i['to']) : CarbonImmutable::parse($i['date'])->addDay();
+            if ($until && $end->gt($until)) {
+                throw new BusinessRuleException('Desde el '.$this->dayLabel($until->toDateString()).' a las '.$until->format('H:i').' no se aceptan restricciones horarias.');
+            }
+        }
+
+        return $list;
     }
 
     /** «No puede: jue 18 (todo el día), sáb 20 antes de 12:00». Null si no tiene restricciones. */
@@ -146,7 +178,7 @@ class AvailabilityService
         if ($scheduled) {
             throw new BusinessRuleException('Tu categoría ya tiene partidos programados: para cambiar tus restricciones horarias habla con el club.');
         }
-        $registration->update(['unavailability' => $this->normalize($tournament, $items) ?: null]);
+        $registration->update(['unavailability' => $this->normalizeForPlayer($tournament, $items, $registration->unavailability) ?: null]);
 
         return $registration;
     }

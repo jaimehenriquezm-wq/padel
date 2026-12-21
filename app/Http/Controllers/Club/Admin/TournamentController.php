@@ -690,13 +690,17 @@ class TournamentController extends Controller
             'is_home' => ['nullable', 'boolean'],
             'matches_per_pair' => ['nullable', 'integer', 'min:1', 'max:10'],
             'allow_unavailability' => ['boolean'],
+            'require_accounts' => ['boolean'],
+            'unavailability_mode' => ['sometimes', Rule::in(['simple', 'flexible'])],
+            'unavailability_until' => ['nullable', 'date', 'after_or_equal:starts_on'],
             'prizes' => ['nullable', 'string', 'max:2000'],
             'rules' => ['nullable', 'string', 'max:5000'],
             'venue' => ['nullable', 'string', 'max:255'],
             'payment_info' => ['nullable', 'string', 'max:1000'],
             'cover' => ['nullable', 'image', 'max:4096'],
             'remove_cover' => ['boolean'],
-        ], ['cover.max' => 'El flyer no puede pesar más de 4 MB.', 'cover.image' => 'El flyer debe ser una imagen.']);
+        ], ['cover.max' => 'El flyer no puede pesar más de 4 MB.', 'cover.image' => 'El flyer debe ser una imagen.',
+            'unavailability_until.after_or_equal' => 'El bloqueo de restricciones debe ser desde el inicio del torneo en adelante.']);
         // Flyer del torneo: se guarda al validar; «remove_cover» lo quita.
         unset($data['cover'], $data['remove_cover']);
         if (array_key_exists('matches_per_pair', $data)) {

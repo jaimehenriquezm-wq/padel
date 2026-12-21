@@ -50,7 +50,9 @@ class TournamentPartnerController extends Controller
             'photo' => $u->photoUrl(),
             'category' => $categories->get($u->id)?->pluck('category')->filter()->first(),
             // null = pueden jugar juntos esta categoría; texto = por qué no.
-            'warning' => $category && ! $category->isIndividual() ? $eligibility->check($category, $me, $u) : null,
+            'warning' => $tournament->require_accounts && ! $u->managesOwnAccount()
+                ? 'Todavía no activa su cuenta: debe entrar a la plataforma al menos una vez (con el correo de invitación o «¿Olvidaste tu contraseña?»).'
+                : ($category && ! $category->isIndividual() ? $eligibility->check($category, $me, $u) : null),
         ])->values());
     }
 }

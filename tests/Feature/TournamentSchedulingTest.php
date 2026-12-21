@@ -251,12 +251,52 @@ class TournamentSchedulingTest extends TestCase
         $this->assertNull(Court::withoutGlobalScopes()->find($venue->id));
     }
 
+    public function test_simple_restrictions_only_am_or_pm_and_locked_from_a_moment(): void
+    {
+        // Viernes 18 a domingo 20; bloqueadas desde el sábado 19 a mediodía.
+        $this->tournament->update(['starts_on' => '2026-12-18', 'unavailability_until' => '2026-12-19 12:00']);
+        $cat = $this->category(CategoryFormat::Knockout);
+        $me = $this->player('Yo');
+        $me->forceFill(['email_verified_at' => now()])->save();
+        $slug = $this->tournament->slug;
+        $am = fn (string $d) => ['date' => $d, 'from' => null, 'to' => '12:00'];
+        $pm = fn (string $d) => ['date' => $d, 'from' => '12:00', 'to' => null];
+
+        // Una inscripción con una restricción bloqueada no queda a medias.
+        $this->actingAs($me)->post($this->url("/torneos/$slug/inscribirme"), [
+            'category_id' => $cat->id, 'looking_for_partner' => true, 'unavailability' => [$am('2026-12-20')],
+        ])->assertSessionHas('error');
+        $this->assertSame(0, $cat->registrations()->count());
+
+        $this->post($this->url("/torneos/$slug/inscribirme"), [
+            'category_id' => $cat->id, 'looking_for_partner' => true, 'unavailability' => [$pm('2026-12-18'), $am('2026-12-19')],
+        ])->assertSessionHas('success');
+        $reg = $cat->registrations()->first();
+        $this->assertSame([$pm('2026-12-18'), $am('2026-12-19')], $reg->unavailability);
+
+        $put = fn (array $items) => $this->put($this->url("/torneos/$slug/inscripciones/{$reg->id}/restricciones"), ['unavailability' => $items]);
+        $put([$pm('2026-12-19')])->assertSessionHas('error'); // después del bloqueo
+        $put([$am('2026-12-18'), $pm('2026-12-18')])->assertSessionHas('error'); // una por día
+        $put([['date' => '2026-12-18', 'from' => null, 'to' => null]])->assertSessionHas('error'); // ni todo el día
+        $put([['date' => '2026-12-18', 'from' => '15:00', 'to' => '17:00']])->assertSessionHas('error'); // ni rangos
+        $this->assertSame([$pm('2026-12-18'), $am('2026-12-19')], $reg->fresh()->unavailability);
+
+        // El club sí puede acordar otra cosa, y el jugador la conserva al cambiar el resto.
+        $agreed = ['date' => '2026-12-20', 'from' => null, 'to' => null];
+        $this->actingAs($this->owner)->put($this->url("/admin/inscripciones/{$reg->id}/restricciones"), ['unavailability' => [$agreed]])->assertSessionHas('success');
+        $this->actingAs($me);
+        $put([$am('2026-12-18'), $agreed])->assertSessionHas('success');
+        $this->assertSame([$am('2026-12-18'), $agreed], $reg->fresh()->unavailability);
+    }
+
     public function test_player_sets_restrictions_on_registration_and_edits_until_scheduled(): void
     {
+        $this->tournament->update(['unavailability_mode' => 'flexible']);
         $cat = $this->category(CategoryFormat::Knockout);
         $me = $this->player('Yo');
         $me->forceFill(['email_verified_at' => now()])->save();
         $partner = $this->player('Pareja');
+        $partner->forceFill(['email_verified_at' => now()])->save();
         $slug = $this->tournament->slug;
 
         $this->actingAs($me)->post($this->url("/torneos/$slug/inscribirme"), [

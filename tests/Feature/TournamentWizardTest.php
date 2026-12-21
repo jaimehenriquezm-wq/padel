@@ -222,6 +222,10 @@ class TournamentWizardTest extends TestCase
         $this->assertCount(1, $this->getJson($this->url("/torneos/{$t->slug}/buscar-pareja?q=BARBARA@example.com"))->json());
 
         $this->post($this->url("/torneos/{$t->slug}/inscribirme"), ['category_id' => $cat->id, 'partner_id' => $outsider->id])->assertSessionHas('error');
+        // Nunca entró a su cuenta: el buscador lo avisa y no se puede inscribir hasta que la active.
+        $this->assertStringContainsString('no activa su cuenta', $found[0]['warning']);
+        $this->post($this->url("/torneos/{$t->slug}/inscribirme"), ['category_id' => $cat->id, 'partner_id' => $partner->id])->assertSessionHas('error');
+        $partner->forceFill(['last_login_at' => now()])->save();
         $this->post($this->url("/torneos/{$t->slug}/inscribirme"), ['category_id' => $cat->id, 'partner_id' => $partner->id])->assertSessionHas('success');
         $reg = $cat->registrations()->first();
         $this->assertSame([$me->id, $partner->id], [$reg->player1_id, $reg->player2_id]);
@@ -229,6 +233,27 @@ class TournamentWizardTest extends TestCase
         $this->get($this->url("/torneos/{$t->slug}"))->assertOk()
             ->assertInertia(fn ($p) => $p->has('categories.0.how_to_play')->where('tournament.payment_info', null)
                 ->where('my_matches.0.registration.id', $reg->id)->where('my_matches.0.drawn', false)->where('my_matches.0.next', null));
+    }
+
+    public function test_registration_rules_are_configurable_per_tournament(): void
+    {
+        $t = $this->openTournament();
+        $this->assertTrue($t->require_accounts);
+        $this->assertSame('simple', $t->unavailability_mode);
+        $base = ['name' => 'Abierto', 'type' => 'tournament', 'status' => 'registration', 'starts_on' => '2026-12-20', 'ends_on' => '2026-12-21'];
+        $this->actingAs($this->owner)->put($this->url("/admin/torneos/{$t->slug}"), $base + ['unavailability_until' => '2026-12-01T12:00'])
+            ->assertSessionHasErrors('unavailability_until');
+        $this->put($this->url("/admin/torneos/{$t->slug}"), $base + ['require_accounts' => false, 'unavailability_mode' => 'flexible', 'unavailability_until' => '2026-12-21T12:00'])
+            ->assertSessionHasNoErrors();
+        $t->refresh();
+        $this->assertFalse($t->require_accounts);
+        $this->assertSame(['flexible', '2026-12-21 12:00'], [$t->unavailability_mode, $t->unavailability_until->format('Y-m-d H:i')]);
+
+        // Sin exigir cuenta, se puede inscribir a la pareja sólo con su correo.
+        $cat = TournamentCategory::create(['club_id' => $this->club->id, 'tournament_id' => $t->id, 'name' => '4ª', 'format' => 'knockout', 'capacity' => 8]);
+        $this->actingAs($this->player('Ana'))->post($this->url("/torneos/{$t->slug}/inscribirme"), [
+            'category_id' => $cat->id, 'partner_email' => 'nueva@example.com', 'partner_name' => 'Nueva',
+        ])->assertSessionHas('success');
     }
 
     // ── Mis partidos ──────────────────────────────────────────────────

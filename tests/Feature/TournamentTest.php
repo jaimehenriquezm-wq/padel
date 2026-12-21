@@ -478,6 +478,15 @@ class TournamentTest extends TestCase
         $partner = $this->player('Pareja');
         $partner->update(['email' => 'pareja@example.com']);
 
+        // Los dos deben tener cuenta propia: ni un correo sin registrar ni un jugador que nunca entró.
+        foreach (['partner_email' => 'nadie@example.com', 'partner_id' => $partner->id] as $k => $v) {
+            $this->actingAs($me)->post($this->url("/torneos/{$this->tournament->slug}/inscribirme"), ['category_id' => $cat->id, $k => $v])
+                ->assertSessionHas('error');
+        }
+        $this->assertSame(0, $cat->registrations()->count());
+        $this->assertDatabaseMissing('users', ['email' => 'nadie@example.com']);
+        $partner->forceFill(['email_verified_at' => now()])->save();
+
         $this->actingAs($me)->post($this->url("/torneos/{$this->tournament->slug}/inscribirme"), [
             'category_id' => $cat->id, 'partner_email' => '  PAREJA@Example.com ',
         ])->assertSessionHas('success');

@@ -239,6 +239,12 @@ export interface Tournament {
     venue?: string | null;
     /** Las parejas pueden indicar restricciones horarias al inscribirse. */
     allow_unavailability?: boolean;
+    /** Los dos jugadores deben tener cuenta propia para inscribirse en línea. */
+    require_accounts?: boolean;
+    /** simple = el jugador sólo marca «no puedo AM» o «no puedo PM»; flexible = franjas y rangos exactos. */
+    unavailability_mode?: 'simple' | 'flexible';
+    /** Desde este momento (YYYY-MM-DDTHH:mm) el jugador no puede poner restricciones. Null = sin límite. */
+    unavailability_until?: string | null;
     /** Días del torneo (YYYY-MM-DD). */
     days?: string[];
     /** Cómo se paga la inscripción (lo ve el jugador al inscribirse). */

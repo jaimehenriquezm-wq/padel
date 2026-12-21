@@ -19,7 +19,7 @@ class Tournament extends Model
 
     protected $guarded = ['id'];
 
-    protected $attributes = ['type' => 'tournament', 'status' => 'draft', 'is_public' => true, 'awards_ranking' => true, 'ranking_multiplier' => 100, 'allow_unavailability' => true];
+    protected $attributes = ['type' => 'tournament', 'status' => 'draft', 'is_public' => true, 'awards_ranking' => true, 'ranking_multiplier' => 100, 'allow_unavailability' => true, 'unavailability_mode' => 'simple', 'require_accounts' => true];
 
     protected static function booted(): void
     {
@@ -48,6 +48,8 @@ class Tournament extends Model
             'is_home' => 'boolean',
             'matches_per_pair' => 'integer',
             'allow_unavailability' => 'boolean',
+            'unavailability_until' => 'datetime',
+            'require_accounts' => 'boolean',
             'schedule_options' => 'array',
             'status' => TournamentStatus::class,
             'type' => TournamentType::class,

@@ -133,8 +133,11 @@ class TournamentController extends Controller
         $partner = null;
         if (! empty($data['partner_email'])) {
             $email = mb_strtolower(trim($data['partner_email']));
-            $partner = User::whereRaw('LOWER(email) = ?', [$email])->first()
-                ?? User::create(['email' => $email, 'name' => trim((string) $data['partner_name']) ?: $email]);
+            $partner = User::whereRaw('LOWER(email) = ?', [$email])->first();
+            if ($tournament->require_accounts && ! $partner?->managesOwnAccount()) {
+                throw new BusinessRuleException('Tu pareja todavía no tiene cuenta en la plataforma. Debe registrarse primero y después pueden inscribirse.');
+            }
+            $partner ??= User::create(['email' => $email, 'name' => trim((string) $data['partner_name']) ?: $email]);
             if (! $partner->membershipIn($current->get())) {
                 $setup->addMember($current->get(), $partner, ['jugador']);
             }
@@ -146,6 +149,9 @@ class TournamentController extends Controller
             if (! $partner) {
                 throw new BusinessRuleException('No encontramos a esa pareja entre los jugadores del club. Búscala de nuevo o invítala por correo.');
             }
+            if ($tournament->require_accounts && ! $partner->managesOwnAccount()) {
+                throw new BusinessRuleException("{$partner->name} todavía no activa su cuenta en la plataforma. Debe entrar al menos una vez para que puedan inscribirse.");
+            }
             if (! $partner->membershipIn($current->get())) {
                 $setup->addMember($current->get(), $partner, ['jugador']);
             }
@@ -154,7 +160,7 @@ class TournamentController extends Controller
             throw new BusinessRuleException('Indica el correo de tu pareja o marca «busco pareja».');
         }
         $availability = app(AvailabilityService::class);
-        $unavailability = $tournament->allow_unavailability ? $availability->normalize($tournament, $data['unavailability'] ?? []) : [];
+        $unavailability = $tournament->allow_unavailability ? $availability->normalizeForPlayer($tournament, $data['unavailability'] ?? []) : [];
         $reg = $service->register($category, $me, $partner, (bool) ($data['looking_for_partner'] ?? false), $me, staff: false);
         if ($unavailability) {
             $reg->update(['unavailability' => $unavailability]);

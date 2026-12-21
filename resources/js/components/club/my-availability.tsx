@@ -1,3 +1,4 @@
+import { LockNote, SimpleUnavailability } from '@/components/club/simple-unavailability';
 import { UnavailabilityEditor } from '@/components/padel/unavailability-editor';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -55,7 +56,7 @@ export function MyAvailability({
                     <button type="button" onClick={() => setOpen(true)} className="text-club mt-1 font-semibold underline">
                         {text ? 'Cambiar horarios' : 'Indicar horarios en que no podemos jugar'}
                     </button>
-                    <DialogContent className="sm:max-w-lg">
+                    <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
                         <DialogHeader>
                             <DialogTitle>Horarios en que no pueden jugar</DialogTitle>
                             <DialogDescription>
@@ -63,7 +64,19 @@ export function MyAvailability({
                                 categoría.
                             </DialogDescription>
                         </DialogHeader>
-                        <UnavailabilityEditor days={tournament.days ?? [tournament.starts_on]} value={value} onChange={setValue} />
+                        {tournament.unavailability_mode === 'flexible' ? (
+                            <>
+                                <UnavailabilityEditor days={tournament.days ?? [tournament.starts_on]} value={value} onChange={setValue} />
+                                <LockNote until={tournament.unavailability_until} />
+                            </>
+                        ) : (
+                            <SimpleUnavailability
+                                days={tournament.days ?? [tournament.starts_on]}
+                                until={tournament.unavailability_until}
+                                value={value}
+                                onChange={setValue}
+                            />
+                        )}
                         <DialogFooter className="gap-2">
                             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                                 Volver

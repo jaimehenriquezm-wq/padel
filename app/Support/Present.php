@@ -156,6 +156,8 @@ class Present
             'is_home' => $t->is_home === null ? null : (bool) $t->is_home, 'matches_per_pair' => (int) ($t->matches_per_pair ?? 2),
             'prizes' => $t->prizes, 'rules' => $t->rules, 'cover' => $t->coverUrl(), 'venue' => $t->venue,
             'allow_unavailability' => (bool) $t->allow_unavailability, 'days' => $t->days(), 'payment_info' => $t->payment_info,
+            'require_accounts' => (bool) ($t->require_accounts ?? true),
+            'unavailability_mode' => $t->unavailability_mode ?? 'simple', 'unavailability_until' => $t->unavailability_until?->format('Y-m-d\TH:i'),
         ];
     }
 

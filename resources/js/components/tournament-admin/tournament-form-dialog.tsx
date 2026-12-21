@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { todayIso } from '@/lib/format';
+import { addDaysIso, todayIso } from '@/lib/format';
 import type { Tournament } from '@/types';
 import { useForm } from '@inertiajs/react';
 import { ImagePlus, Loader2, Trash2 } from 'lucide-react';
@@ -40,6 +40,9 @@ export function TournamentFormDialog({
         is_home: (t?.is_home ?? null) as boolean | null,
         matches_per_pair: t?.matches_per_pair ?? 2,
         allow_unavailability: t?.allow_unavailability ?? true,
+        require_accounts: t?.require_accounts ?? true,
+        unavailability_mode: (t?.unavailability_mode ?? 'simple') as 'simple' | 'flexible',
+        unavailability_until: t?.unavailability_until ?? '',
         prizes: t?.prizes ?? '',
         payment_info: t?.payment_info ?? '',
         rules: t?.rules ?? '',
@@ -208,6 +211,25 @@ export function TournamentFormDialog({
                             onChange={(v) => setData('allow_unavailability', v)}
                         />
                     </div>
+                    {data.type !== 'interclub' && (
+                        <ToggleRow
+                            label="Solo jugadores registrados"
+                            hint="Los dos integrantes deben tener su cuenta en la plataforma para inscribirse en línea."
+                            checked={data.require_accounts}
+                            onChange={(v) => setData('require_accounts', v)}
+                        />
+                    )}
+                    {data.allow_unavailability && data.type !== 'interclub' && (
+                        <UnavailabilityLimits
+                            mode={data.unavailability_mode}
+                            until={data.unavailability_until}
+                            startsOn={data.starts_on}
+                            endsOn={data.ends_on}
+                            onMode={(v) => setData('unavailability_mode', v)}
+                            onUntil={(v) => setData('unavailability_until', v)}
+                            error={errors.unavailability_until}
+                        />
+                    )}
                     <DialogFooter className="gap-2 pt-2">
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                             Cancelar
@@ -285,6 +307,60 @@ export function ToggleRow({ label, hint, checked, onChange }: { label: string; h
             </span>
             <Switch checked={checked} onCheckedChange={(v) => onChange(v === true)} />
         </label>
+    );
+}
+
+/** Límites de las restricciones horarias que indican los jugadores: qué pueden marcar y desde cuándo se bloquean. */
+export function UnavailabilityLimits({
+    mode,
+    until,
+    startsOn,
+    endsOn,
+    onMode,
+    onUntil,
+    error,
+}: {
+    mode: 'simple' | 'flexible';
+    until: string;
+    startsOn: string;
+    endsOn: string;
+    onMode: (v: 'simple' | 'flexible') => void;
+    onUntil: (v: string) => void;
+    error?: string;
+}) {
+    // Atajo: el último sábado del torneo a mediodía (después vienen las instancias finales).
+    const saturday = (() => {
+        if (!startsOn) return null;
+        const last = endsOn && endsOn >= startsOn ? endsOn : startsOn;
+        for (let i = 0; i < 7; i++) {
+            const d = addDaysIso(last, -i);
+            if (d < startsOn) return null;
+            if (new Date(d + 'T12:00:00').getDay() === 6) return d;
+        }
+        return null;
+    })();
+
+    return (
+        <div className="bg-muted/30 grid gap-4 rounded-xl border p-3 sm:grid-cols-2">
+            <Field label="Qué pueden marcar los jugadores">
+                <NativeSelect value={mode} onChange={(e) => onMode(e.target.value as 'simple' | 'flexible')}>
+                    <option value="simple">Solo «no puedo AM» o «no puedo PM»</option>
+                    <option value="flexible">Cualquier horario (franjas y horas exactas)</option>
+                </NativeSelect>
+            </Field>
+            <Field label="Bloquear restricciones desde" error={error} hint="Desde ese momento nadie puede poner restricciones. Vacío: sin bloqueo.">
+                <Input type="datetime-local" value={until} onChange={(e) => onUntil(e.target.value)} />
+                {saturday && until !== `${saturday}T12:00` && (
+                    <button
+                        type="button"
+                        className="text-primary justify-self-start text-xs font-semibold hover:underline"
+                        onClick={() => onUntil(`${saturday}T12:00`)}
+                    >
+                        Usar sábado a mediodía
+                    </button>
+                )}
+            </Field>
+        </div>
     );
 }
 
