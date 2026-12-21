@@ -151,6 +151,15 @@ export default function TournamentShow({
         return map;
     }, [schedule]);
 
+    const [prizesOpen, setPrizesOpen] = useState(false);
+    // «Inscríbete aquí»: lleva a la inscripción de la categoría que se está viendo o de la primera abierta.
+    const firstOpen = current?.registration_open ? current : categories.find((c) => c.registration_open);
+    const goRegister = () => {
+        if (!firstOpen) return;
+        setTab(String(firstOpen.id));
+        setTimeout(() => document.getElementById('inscripcion')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    };
+
     const hero = (
         <section className="bg-court-pattern relative overflow-hidden text-white">
             {tournament.cover && <img src={tournament.cover} alt="" className="absolute inset-0 size-full object-cover opacity-20" />}
@@ -240,6 +249,25 @@ export default function TournamentShow({
                     </a>
                 )}
 
+                {tournament.status.value === 'draft' && (
+                    <div className="mt-5 flex max-w-xl items-start gap-2 rounded-xl bg-amber-400 p-3 text-sm font-medium text-amber-950">
+                        <Info className="mt-0.5 size-4 shrink-0" />
+                        <span>
+                            Este torneo está en <strong>borrador</strong>: solo lo ve el personal del club y nadie puede inscribirse. Para publicarlo,
+                            en el panel toca «Editar» y cambia el estado a «Inscripciones abiertas».
+                        </span>
+                    </div>
+                )}
+                {firstOpen && (
+                    <Button
+                        size="lg"
+                        className="bg-ball text-ball-foreground hover:bg-ball/90 mt-5 h-12 w-full rounded-full px-7 text-base font-extrabold sm:w-auto"
+                        onClick={goRegister}
+                    >
+                        <UserPlus className="size-5" /> Inscríbete aquí
+                    </Button>
+                )}
+
                 <div className="mt-6 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
                     {progress.total > 0 && (
                         <div className="max-w-xl">
@@ -258,15 +286,22 @@ export default function TournamentShow({
                         </div>
                     )}
                     {tournament.prizes && (
-                        <div className="flex max-w-sm items-start gap-3 rounded-2xl bg-white/[0.07] p-3 ring-1 ring-white/15 backdrop-blur">
+                        <button
+                            type="button"
+                            onClick={() => setPrizesOpen(true)}
+                            className="flex max-w-sm items-start gap-3 rounded-2xl bg-white/[0.07] p-3 text-left ring-1 ring-white/15 backdrop-blur transition hover:bg-white/[0.14]"
+                        >
                             <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-amber-400 text-amber-950">
                                 <Gift className="size-5" />
                             </div>
                             <div className="min-w-0 text-sm">
                                 <div className="text-[11px] font-bold tracking-wider text-amber-300 uppercase">Premios</div>
                                 <div className="line-clamp-3 whitespace-pre-line text-white/85">{tournament.prizes}</div>
+                                <div className="mt-1.5 inline-flex items-center gap-1 font-bold text-amber-300">
+                                    Ver todos los premios <ChevronDown className="size-4" />
+                                </div>
                             </div>
-                        </div>
+                        </button>
                     )}
                 </div>
             </div>
@@ -275,6 +310,17 @@ export default function TournamentShow({
 
     return (
         <ClubLayout title={tournament.name} hero={hero}>
+            <Dialog open={prizesOpen} onOpenChange={setPrizesOpen}>
+                <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <Gift className="size-5 text-amber-500" /> Premios
+                        </DialogTitle>
+                        <DialogDescription>{tournament.name}</DialogDescription>
+                    </DialogHeader>
+                    <div className="text-sm leading-relaxed break-words whitespace-pre-line">{tournament.prizes}</div>
+                </DialogContent>
+            </Dialog>
             {/* Selector de categoría / programación */}
             <div className="bg-background/90 sticky top-16 z-20 -mx-4 -mt-8 mb-6 border-b px-4 py-3 backdrop-blur-md">
                 <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4">
@@ -658,7 +704,10 @@ function RegistrationPanel({ cat, tournament, loggedIn }: { cat: CategoryData; t
     const fill = limited && cat.capacity ? Math.min(100, Math.round((used / cat.capacity) * 100)) : 0;
 
     return (
-        <div className="border-club/25 from-club/[0.07] overflow-hidden rounded-2xl border-2 bg-gradient-to-br to-transparent">
+        <div
+            id="inscripcion"
+            className="border-club/25 from-club/[0.07] scroll-mt-36 overflow-hidden rounded-2xl border-2 bg-gradient-to-br to-transparent"
+        >
             <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 font-bold">

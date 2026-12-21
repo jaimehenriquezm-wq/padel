@@ -258,6 +258,23 @@ export default function TournamentShow(props: ShowProps) {
                     </div>
                 </div>
 
+                {t.status.value === 'draft' && (
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                        <span className="min-w-0 flex-1">
+                            <strong>Este torneo está en borrador.</strong> Los jugadores no lo ven ni pueden inscribirse
+                            {!interclub &&
+                                categories.some((c) => c.price === 0) &&
+                                `. Antes de publicar, revisa el valor: ${categories
+                                    .filter((c) => c.price === 0)
+                                    .map((c) => c.name)
+                                    .join(', ')} ${categories.filter((c) => c.price === 0).length === 1 ? 'está' : 'están'} sin costo`}
+                            . Para publicarlo, cambia el estado a «Inscripciones abiertas».
+                        </span>
+                        <Button size="sm" onClick={() => setEditing(true)}>
+                            Cambiar estado
+                        </Button>
+                    </div>
+                )}
                 {interclub && <InterclubTeams tournament={t} teams={props.interclub_teams ?? []} />}
                 {interclub && (props.interclub_matches ?? []).length > 0 && (
                     <details className="bg-card mt-4 rounded-2xl border p-4 shadow-xs" open>
