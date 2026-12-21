@@ -137,6 +137,23 @@ class User extends Authenticatable implements MustVerifyEmail
         return ! in_array(config('mail.default'), ['log', 'array'], true) && ! $this->hasVerifiedEmail();
     }
 
+    /** Tiene un teléfono utilizable (8 dígitos o más). */
+    public function hasPhone(): bool
+    {
+        return self::validPhone($this->phone);
+    }
+
+    public static function validPhone(?string $phone): bool
+    {
+        return strlen(preg_replace('/\D+/', '', (string) $phone)) >= 8;
+    }
+
+    /** El club exige teléfono (ajuste «require_phone») y a esta persona le falta. */
+    public function missingPhoneFor(Club $club): bool
+    {
+        return $club->setting('require_phone') && ! $this->hasPhone();
+    }
+
     public function isStaff(Club|int|null $club = null): bool
     {
         return $this->permissionsIn($club) !== [];

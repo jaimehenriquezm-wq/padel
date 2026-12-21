@@ -45,8 +45,11 @@ class ReservationNotification extends Notification implements ShouldQueue
             return $mail;
         }
 
-        $mail->line(($this->event === 'reminder' ? 'Te recordamos tu reserva: ' : 'Tu reserva quedó registrada: ')."{$r->court->name}, {$when} ({$r->minutes()} min).")
-            ->line('Valor: '.Money::clp($r->total).($r->balance() > 0 ? ' · se paga en el club.' : ' · pagado.'));
+        $mail->line(($this->event === 'reminder' ? 'Te recordamos que hay una reserva a tu nombre: ' : 'Hay una reserva a tu nombre: ')."{$r->court->name}, {$when} ({$r->minutes()} min).");
+        // El valor sólo si el club lo pide: quien recibe el correo puede no ser quien paga la cancha.
+        if ($club->setting('reservation_email_price')) {
+            $mail->line('Valor: '.Money::clp($r->total).($r->balance() > 0 ? ' · se paga en el club.' : ' · pagado.'));
+        }
         if ($club->address) {
             $mail->line('Dirección: '.$club->address.($club->city ? ', '.$club->city : ''));
         }

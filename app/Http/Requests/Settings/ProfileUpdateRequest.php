@@ -28,7 +28,8 @@ class ProfileUpdateRequest extends FormRequest
                 Rule::unique(User::class)->ignore($this->user()->id),
             ],
 
-            'phone' => ['nullable', 'string', 'max:30'],
+            // Se puede corregir, pero no borrar.
+            'phone' => [Rule::requiredIf(filled($this->user()->phone)), 'nullable', 'string', 'max:30'],
         ];
     }
 }

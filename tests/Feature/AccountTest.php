@@ -30,7 +30,7 @@ class AccountTest extends TestCase
         $this->get(route('register', ['volver' => $volver, 'club' => $this->club->slug]))->assertOk();
 
         $this->post(route('register'), [
-            'name' => 'Paula Nueva', 'email' => 'paula@example.com', 'password' => 'clave-segura-1', 'password_confirmation' => 'clave-segura-1',
+            'name' => 'Paula Nueva', 'email' => 'paula@example.com', 'phone' => '+56 9 1234 5678', 'password' => 'clave-segura-1', 'password_confirmation' => 'clave-segura-1',
             'club' => $this->club->slug,
         ])->assertRedirect(url($volver));
 
@@ -47,7 +47,7 @@ class AccountTest extends TestCase
             ->where('clubs.0.ask_category', true));
 
         $this->post(route('register'), [
-            'name' => 'Rafaela Nueva', 'email' => 'rafa@example.com', 'password' => 'clave-segura-1', 'password_confirmation' => 'clave-segura-1',
+            'name' => 'Rafaela Nueva', 'email' => 'rafa@example.com', 'phone' => '+56 9 1234 5678', 'password' => 'clave-segura-1', 'password_confirmation' => 'clave-segura-1',
             'club' => $this->club->slug, 'category' => '5ª',
         ])->assertRedirect();
 
@@ -145,5 +145,23 @@ class AccountTest extends TestCase
         $this->assertNull(ReturnTo::safePath('//malicioso.com/x'));
         $this->assertNull(ReturnTo::safePath('/\\malicioso.com'));
         $this->assertSame('/c/club/reservar?fecha=2026-12-15', ReturnTo::safePath('/c/club/reservar?fecha=2026-12-15'));
+    }
+
+    public function test_phone_is_required_to_register_and_book_unless_club_turns_it_off(): void
+    {
+        $data = ['name' => 'Sin Fono', 'email' => 'sinfono@example.com', 'password' => 'clave-segura-1', 'password_confirmation' => 'clave-segura-1', 'club' => $this->club->slug];
+        $this->post(route('register'), $data)->assertSessionHasErrors('phone');
+        $this->post(route('register'), $data + ['phone' => '123'])->assertSessionHasErrors('phone');
+        $this->assertDatabaseMissing('users', ['email' => 'sinfono@example.com']);
+
+        // Una cuenta antigua sin teléfono no puede reservar en línea.
+        $old = $this->player('Antigua');
+        $old->forceFill(['phone' => null, 'email_verified_at' => now()])->save();
+        $this->actingAs($old)->post("/c/{$this->club->slug}/reservar", [])->assertSessionHas('error', fn ($m) => str_contains($m, 'Falta tu teléfono'));
+        auth()->logout();
+
+        $this->club->update(['settings' => ['require_phone' => false]]);
+        $this->post(route('register'), $data)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('users', ['email' => 'sinfono@example.com']);
     }
 }

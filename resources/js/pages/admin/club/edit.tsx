@@ -68,6 +68,7 @@ const TOURNAMENT_KEYS = [
     'ranking_validity_months',
     'category_scales',
     'women_top_equals',
+    'require_phone',
 ];
 const DEFAULT_SCALES: CategoryScale[] = [{ name: 'Categorías', gender: 'any', levels: ['1ª', '2ª', '3ª', '4ª', '5ª', '6ª'] }];
 const SPLIT_SCALES: CategoryScale[] = [
@@ -361,6 +362,12 @@ export default function ClubEdit({ form: initial, logo, cover, settings, ranking
                             }
                             checked={form.data.online_booking_enabled}
                             onChange={(v) => form.setData('online_booking_enabled', v)}
+                        />
+                        <SwitchRow
+                            label="Mostrar el valor en los correos de reserva"
+                            hint="Apagado, el correo solo dice que hay una reserva a su nombre, con la cancha, el día y la hora."
+                            checked={form.data.settings.reservation_email_price === true}
+                            onChange={(v) => form.setData('settings', { ...form.data.settings, reservation_email_price: v })}
                         />
                     </Card>
 
@@ -665,6 +672,12 @@ function TournamentSettings({
                             <span className="text-muted-foreground absolute top-1/2 right-3 -translate-y-1/2 text-sm">títulos</span>
                         </div>
                     </Field>
+                    <SwitchRow
+                        label="Teléfono obligatorio"
+                        hint="Sin teléfono, el jugador no puede crear su cuenta, reservar en línea ni inscribirse en torneos. El correo siempre es obligatorio."
+                        checked={settings.require_phone !== false}
+                        onChange={(v) => onChange({ require_phone: v })}
+                    />
                     <SwitchRow
                         label="Pedir la categoría al registrarse"
                         hint="El jugador elige su categoría (de las de abajo, o «No sé») al crear su cuenta o en su primera inscripción. El club la puede corregir en su ficha."

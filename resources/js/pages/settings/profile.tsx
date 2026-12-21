@@ -65,6 +65,7 @@ export default function Profile({
                             <Input
                                 id="phone"
                                 type="tel"
+                                required={!!user?.phone}
                                 value={data.phone}
                                 onChange={(e) => setData('phone', e.target.value)}
                                 autoComplete="tel"

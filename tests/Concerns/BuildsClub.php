@@ -41,7 +41,7 @@ trait BuildsClub
 
     protected function player(string $name = 'Jugador', ?string $gender = null): User
     {
-        $u = User::create(['name' => $name.' '.uniqid(), 'email' => uniqid().'@example.com', 'gender' => $gender]);
+        $u = User::create(['name' => $name.' '.uniqid(), 'email' => uniqid().'@example.com', 'gender' => $gender, 'phone' => '+56 9 1234 5678']);
         app(ClubSetupService::class)->addMember($this->club, $u, [Role::Player->value]);
 
         return $u;

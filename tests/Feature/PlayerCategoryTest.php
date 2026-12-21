@@ -383,7 +383,7 @@ class PlayerCategoryTest extends TestCase
             ->assertInertia(fn ($p) => $p->where('ask_category', true)->where('category_options.3', '4ª'));
 
         $this->post('/register', [
-            'name' => 'Nueva Jugadora', 'email' => 'nueva@example.com', 'password' => 'clave-segura-123',
+            'name' => 'Nueva Jugadora', 'email' => 'nueva@example.com', 'phone' => '+56 9 1234 5678', 'password' => 'clave-segura-123',
             'password_confirmation' => 'clave-segura-123', 'club' => $this->club->slug, 'category' => '5ª',
         ])->assertRedirect();
         $u = User::where('email', 'nueva@example.com')->first();
@@ -393,7 +393,7 @@ class PlayerCategoryTest extends TestCase
         $this->setting('ask_player_category', false);
         auth()->logout();
         $this->post('/register', [
-            'name' => 'Otra', 'email' => 'otra@example.com', 'password' => 'clave-segura-123',
+            'name' => 'Otra', 'email' => 'otra@example.com', 'phone' => '+56 9 1234 5678', 'password' => 'clave-segura-123',
             'password_confirmation' => 'clave-segura-123', 'club' => $this->club->slug, 'category' => '3ª',
         ]);
         $this->assertNull(User::where('email', 'otra@example.com')->first()->membershipIn($this->club)->category);
@@ -532,7 +532,7 @@ class PlayerCategoryTest extends TestCase
             ->where('category_groups.1.levels.0', 'Damas A'));
 
         $this->post(route('register'), [
-            'name' => 'Rafaela', 'email' => 'rafa@example.com', 'password' => 'clave-segura-1', 'password_confirmation' => 'clave-segura-1',
+            'name' => 'Rafaela', 'email' => 'rafa@example.com', 'phone' => '+56 9 1234 5678', 'password' => 'clave-segura-1', 'password_confirmation' => 'clave-segura-1',
             'club' => $this->club->slug, 'category' => 'Damas B',
         ])->assertRedirect();
         $this->assertSame('Damas B', User::where('email', 'rafa@example.com')->first()->membershipIn($this->club)->category);

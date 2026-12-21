@@ -40,12 +40,14 @@ class RegisteredUserController extends Controller
         return Inertia::render('auth/register', [
             'volver' => ReturnTo::safePath($request->query('volver')),
             // El club puede pedir la categoría de juego al crear la cuenta (ajuste «ask_player_category»).
+            'require_phone' => ! $club || $club->setting('require_phone'),
             'ask_category' => (bool) $club?->setting('ask_player_category'),
             'category_options' => PlayerCategory::options($club),
             'category_groups' => PlayerCategory::groups($club),
             // Desde la portada de Padelea (sin club): el jugador elige su club, para quedar en su lista de jugadores.
             'clubs' => $club ? [] : Club::query()->where('status', '!=', ClubStatus::Suspended->value)->orderBy('name')->get()
                 ->map(fn (Club $c) => ['slug' => $c->slug, 'name' => $c->name, 'ask_category' => (bool) $c->setting('ask_player_category'),
+                    'require_phone' => (bool) $c->setting('require_phone'),
                     'category_groups' => PlayerCategory::groups($c)])->all(),
         ]);
     }
@@ -57,10 +59,16 @@ class RegisteredUserController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        $club = $request->club ? Club::where('slug', $request->club)->first() : null;
+        $needsPhone = ! $club || $club->setting('require_phone');
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|lowercase|email|max:255|unique:'.User::class,
-            'phone' => 'nullable|string|max:30',
+            'phone' => [$needsPhone ? 'required' : 'nullable', 'string', 'max:30', function ($attribute, $value, $fail) {
+                if (! User::validPhone($value)) {
+                    $fail('Escribe un teléfono válido, por ejemplo +56 9 1234 5678.');
+                }
+            }],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
             'club' => ['nullable', 'string'],
             // Se valida contra las categorías del club elegido al declararla (PlayerCategoryService::declare).

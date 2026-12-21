@@ -99,6 +99,9 @@ class BookingController extends Controller
         if ($request->user()->mustConfirmEmail()) {
             throw new BusinessRuleException('Confirma tu correo para reservar en línea: abre el enlace que te enviamos a '.$request->user()->email.'.');
         }
+        if ($request->user()->missingPhoneFor($current->get())) {
+            throw new BusinessRuleException('Falta tu teléfono: agrégalo en tu perfil para poder reservar.');
+        }
         if (! $club->bookingOpen()) {
             throw new BusinessRuleException('Este club no tiene habilitada la reserva en línea.');
         }

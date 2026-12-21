@@ -226,6 +226,9 @@ class TournamentWizardTest extends TestCase
         $this->assertStringContainsString('no activa su cuenta', $found[0]['warning']);
         $this->post($this->url("/torneos/{$t->slug}/inscribirme"), ['category_id' => $cat->id, 'partner_id' => $partner->id])->assertSessionHas('error');
         $partner->forceFill(['last_login_at' => now()])->save();
+        // Con cuenta pero sin teléfono tampoco.
+        $this->post($this->url("/torneos/{$t->slug}/inscribirme"), ['category_id' => $cat->id, 'partner_id' => $partner->id])->assertSessionHas('error');
+        $partner->update(['phone' => '+56 9 8765 4321']);
         $this->post($this->url("/torneos/{$t->slug}/inscribirme"), ['category_id' => $cat->id, 'partner_id' => $partner->id])->assertSessionHas('success');
         $reg = $cat->registrations()->first();
         $this->assertSame([$me->id, $partner->id], [$reg->player1_id, $reg->player2_id]);

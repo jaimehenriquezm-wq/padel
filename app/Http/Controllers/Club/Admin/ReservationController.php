@@ -253,9 +253,16 @@ class ReservationController extends Controller
     /** Elimina una reserva (error o prueba). Distinto de cancelar: no queda registro en la agenda. */
     public function destroy(Request $request, Reservation $reservation)
     {
+        // A quien la tenía se le avisa que quedó cancelada (no si ya se le avisó al cancelarla, ni si ya pasó).
+        $notify = $reservation->user?->email && ! $reservation->isCancelled() && $reservation->starts_at->isFuture();
+        $reservation->loadMissing(['club', 'court', 'user']);
         $this->service->delete($reservation, $request->user());
+        if ($notify) {
+            // Sin cola: la reserva ya no existe en la base y no se podría volver a leer.
+            rescue(fn () => $reservation->user->notifyNow(new ReservationNotification($reservation, 'cancelled')), report: true);
+        }
 
-        return back()->with('success', 'Reserva eliminada.');
+        return back()->with('success', $notify ? 'Reserva eliminada. Le avisamos por correo a '.$reservation->user->name.'.' : 'Reserva eliminada.');
     }
 
     /** Agrega un consumo (producto del club) a la reserva; queda por cobrar. */

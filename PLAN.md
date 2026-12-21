@@ -212,3 +212,5 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Reglas de inscripción por torneo, configurables: solo jugadores registrados (los dos con cuenta), restricciones horarias solo AM/PM (o cualquier horario) y bloqueo de restricciones desde un día y hora.
 - [x] Categorías cruzadas: Damas A = 4ª, B = 5ª, C y D = 6ª al jugar en varones (ajuste del club); un varón no puede inscribirse en damas.
 - [x] «Inscritos» del torneo se puede tocar: tabla por categoría con contacto, estado y pago, y planilla descargable.
+- [x] Teléfono y correo obligatorios para crear la cuenta, reservar en línea e inscribirse (ajuste del club «Teléfono obligatorio»).
+- [x] Correos de reserva sin el valor (ajuste del club) y aviso de cancelación al eliminar una reserva.

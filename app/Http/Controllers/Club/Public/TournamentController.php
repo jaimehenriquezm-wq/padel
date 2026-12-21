@@ -103,6 +103,9 @@ class TournamentController extends Controller
         if ($request->user()->mustConfirmEmail()) {
             throw new BusinessRuleException('Confirma tu correo para inscribirte en línea: abre el enlace que te enviamos a '.$request->user()->email.'.');
         }
+        if ($request->user()->missingPhoneFor($current->get())) {
+            throw new BusinessRuleException('Falta tu teléfono: agrégalo en tu perfil para poder inscribirte.');
+        }
         $data = $request->validate([
             'category_id' => ['required', 'integer'],
             // Pareja elegida en el buscador de jugadores del club (club.tournaments.partners).
@@ -155,6 +158,9 @@ class TournamentController extends Controller
             if (! $partner->membershipIn($current->get())) {
                 $setup->addMember($current->get(), $partner, ['jugador']);
             }
+        }
+        if ($partner && $tournament->require_accounts && $partner->missingPhoneFor($current->get())) {
+            throw new BusinessRuleException("A {$partner->name} le falta el teléfono en su perfil. Debe agregarlo para que puedan inscribirse.");
         }
         if (! $partner && empty($data['looking_for_partner']) && ! $category->isIndividual()) {
             throw new BusinessRuleException('Indica el correo de tu pareja o marca «busco pareja».');

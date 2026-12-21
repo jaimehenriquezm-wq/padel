@@ -35,6 +35,36 @@ class NotificationTest extends TestCase
         ], $this->owner);
     }
 
+    public function test_reservation_email_hides_price_unless_club_wants_it(): void
+    {
+        $r = $this->reserve('2026-12-15 19:00');
+        $r->update(['total' => 20000]);
+        $text = fn (string $event) => implode(' ', (new ReservationNotification($r->fresh(), $event))->toMail($r->user)->introLines);
+        foreach (['created', 'reminder'] as $event) {
+            $this->assertStringContainsString('una reserva a tu nombre', $text($event));
+            $this->assertStringNotContainsString('$', $text($event));
+        }
+        $this->club->update(['settings' => ['reservation_email_price' => true]]);
+        $this->assertStringContainsString('$20.000', $text('created'));
+    }
+
+    public function test_deleting_a_reservation_tells_the_player_it_was_cancelled(): void
+    {
+        $url = fn (Reservation $r, string $tail = '') => "/c/{$this->club->slug}/admin/reservas/{$r->id}{$tail}";
+        $r = $this->reserve('2026-12-16 19:00');
+        $cancelled = $this->reserve('2026-12-17 19:00');
+        Notification::fake();
+        $this->actingAs($this->owner)->delete($url($r))->assertSessionHas('success');
+        $this->assertNull(Reservation::withoutGlobalScopes()->find($r->id));
+        Notification::assertSentTo($r->user, ReservationNotification::class,
+            fn ($n) => $n->event === 'cancelled' && str_contains(implode(' ', $n->toMail($r->user)->introLines), 'fue cancelada'));
+
+        // Ya cancelada: se avisó al cancelar, no se repite al eliminarla.
+        $this->post($url($cancelled, '/cancelar'))->assertSessionHas('success');
+        $this->delete($url($cancelled))->assertSessionHas('success');
+        Notification::assertSentToTimes($cancelled->user, ReservationNotification::class, 1);
+    }
+
     public function test_reminder_is_sent_once_inside_the_window(): void
     {
         Notification::fake();

@@ -63,6 +63,8 @@ class ClubSettingsController extends Controller
             'settings.titles_to_promote' => ['nullable', 'integer', 'min:0', 'max:20'],
             'settings.category_eligibility' => ['nullable', Rule::in(EligibilityService::MODES)],
             'settings.women_top_equals' => ['nullable', 'integer', 'min:0', 'max:20'],
+            'settings.reservation_email_price' => ['nullable', 'boolean'],
+            'settings.require_phone' => ['nullable', 'boolean'],
             'settings.ask_player_category' => ['nullable', 'boolean'],
             'settings.ranking_size_scale' => ['nullable'],
             'settings.ranking_description' => ['nullable', 'string', 'max:3000'],

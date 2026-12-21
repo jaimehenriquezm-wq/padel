@@ -44,15 +44,20 @@ class TournamentPartnerController extends Controller
         $categories = ClubMembership::withoutGlobalScopes()->whereIn('club_id', $clubIds)->whereIn('user_id', $users->pluck('id'))
             ->get()->sortBy(fn ($m) => $m->club_id === $club->id ? 0 : 1)->groupBy('user_id');
 
+        $blocker = fn (User $u) => match (true) {
+            ! $tournament->require_accounts => null,
+            ! $u->managesOwnAccount() => 'Todavía no activa su cuenta: debe entrar a la plataforma al menos una vez (con el correo de invitación o «¿Olvidaste tu contraseña?»).',
+            $u->missingPhoneFor($club) => 'Le falta el teléfono en su perfil: debe agregarlo para que puedan inscribirse.',
+            default => null,
+        };
+
         return response()->json($users->map(fn (User $u) => [
             'id' => $u->id,
             'name' => $u->name,
             'photo' => $u->photoUrl(),
             'category' => $categories->get($u->id)?->pluck('category')->filter()->first(),
             // null = pueden jugar juntos esta categoría; texto = por qué no.
-            'warning' => $tournament->require_accounts && ! $u->managesOwnAccount()
-                ? 'Todavía no activa su cuenta: debe entrar a la plataforma al menos una vez (con el correo de invitación o «¿Olvidaste tu contraseña?»).'
-                : ($category && ! $category->isIndividual() ? $eligibility->check($category, $me, $u) : null),
+            'warning' => $blocker($u) ?? ($category && ! $category->isIndividual() ? $eligibility->check($category, $me, $u) : null),
         ])->values());
     }
 }

@@ -54,6 +54,10 @@ class Club extends Model
         'ranking_validity_months' => 12,
         'reminder_hours' => 3,
         'min_staff_on_duty' => 1,
+        // Correos de reserva: por defecto sólo avisan la cancha y la hora, sin el valor.
+        'reservation_email_price' => false,
+        // Los jugadores deben dejar su teléfono para crear la cuenta, reservar en línea e inscribirse en torneos.
+        'require_phone' => true,
         'players_per_court' => 4,
         // Torneos y ranking (ver App\Services\Tournament\EligibilityService y RankingService).
         'titles_to_promote' => 2,

@@ -23,15 +23,17 @@ export default function Register({
     volver,
     club,
     ask_category = false,
+    require_phone = true,
     category_groups = [],
     clubs = [],
 }: {
     volver?: string | null;
     club?: { slug: string; name: string; edition?: 'full' | 'tournaments' } | null;
     ask_category?: boolean;
+    require_phone?: boolean;
     category_groups?: CategoryGroup[];
     /** Solo desde la portada de Padelea: clubes para elegir. */
-    clubs?: { slug: string; name: string; ask_category: boolean; category_groups: CategoryGroup[] }[];
+    clubs?: { slug: string; name: string; ask_category: boolean; require_phone: boolean; category_groups: CategoryGroup[] }[];
 }) {
     const { data, setData, post, processing, errors, reset } = useForm<RegisterForm>({
         // Si hay un solo club, viene elegido.
@@ -45,6 +47,7 @@ export default function Register({
     });
 
     const chosen = club ? null : clubs.find((c) => c.slug === data.club);
+    const needsPhone = club ? require_phone : (chosen?.require_phone ?? true);
     const showCategory = club ? ask_category : !!chosen?.ask_category;
 
     const submit: FormEventHandler = (e) => {
@@ -96,9 +99,13 @@ export default function Register({
 
                 <Field
                     label={
-                        <>
-                            Teléfono <span className="text-muted-foreground font-normal">(opcional)</span>
-                        </>
+                        needsPhone ? (
+                            'Teléfono'
+                        ) : (
+                            <>
+                                Teléfono <span className="text-muted-foreground font-normal">(opcional)</span>
+                            </>
+                        )
                     }
                     htmlFor="phone"
                     error={errors.phone}
@@ -111,6 +118,7 @@ export default function Register({
                     <Input
                         id="phone"
                         type="tel"
+                        required={needsPhone}
                         tabIndex={3}
                         autoComplete="tel"
                         className="h-11"
