@@ -18,6 +18,7 @@ import { useForm, usePage } from '@inertiajs/react';
 import {
     CalendarClock,
     CalendarOff,
+    Check,
     Clock,
     Lightbulb,
     Pencil,
@@ -124,7 +125,12 @@ export default function CourtsIndex({ courts, rates, hours, special_days, status
                 </TabsList>
 
                 <TabsContent value="canchas">
-                    <CourtsTab courts={courts} statuses={statuses} wallTypes={wall_types} />
+                    <CourtsTab
+                        courts={courts}
+                        statuses={statuses}
+                        wallTypes={wall_types}
+                        rateDurations={Array.from(new Set(rates.filter((r) => r.active).map((r) => r.duration_minutes)))}
+                    />
                 </TabsContent>
                 <TabsContent value="tarifas">
                     <RatesTab rates={rates} courts={courts} hours={hours} />
@@ -142,7 +148,17 @@ export default function CourtsIndex({ courts, rates, hours, special_days, status
 
 /* ───────────────────────────── Canchas ───────────────────────────── */
 
-function CourtsTab({ courts, statuses, wallTypes }: { courts: Court[]; statuses: Record<string, string>; wallTypes: Record<string, string> }) {
+function CourtsTab({
+    courts,
+    statuses,
+    wallTypes,
+    rateDurations,
+}: {
+    courts: Court[];
+    statuses: Record<string, string>;
+    wallTypes: Record<string, string>;
+    rateDurations: number[];
+}) {
     const [editing, setEditing] = useState<Court | 'new' | null>(null);
 
     return (
@@ -236,6 +252,7 @@ function CourtsTab({ courts, statuses, wallTypes }: { courts: Court[]; statuses:
                     wallTypes={wallTypes}
                     onClose={() => setEditing(null)}
                     nextSort={courts.length + 1}
+                    rateDurations={rateDurations}
                 />
             )}
         </>
@@ -248,12 +265,14 @@ function CourtDialog({
     wallTypes,
     onClose,
     nextSort,
+    rateDurations,
 }: {
     court: Court | null;
     statuses: Record<string, string>;
     wallTypes: Record<string, string>;
     onClose: () => void;
     nextSort: number;
+    rateDurations: number[];
 }) {
     const form = useForm({
         name: court?.name ?? '',
@@ -355,7 +374,11 @@ function CourtDialog({
                             </Field>
                         )}
                     </div>
-                    <Field label="Duraciones que se pueden reservar" error={form.errors.durations}>
+                    <Field
+                        label="Duraciones que se pueden reservar"
+                        error={form.errors.durations}
+                        hint="Toca cada duración para activarla o quitarla. Si arriendas solo por hora y media, deja marcada solo la de 90."
+                    >
                         <div className="grid grid-cols-3 gap-2">
                             {[60, 90, 120].map((d) => {
                                 const on = form.data.durations.includes(d);
@@ -366,17 +389,26 @@ function CourtDialog({
                                         onClick={() => toggleDuration(d)}
                                         className={cn(
                                             'h-14 rounded-xl border-2 text-center transition',
+                                            'relative',
                                             on
-                                                ? 'border-primary bg-primary/10 text-primary'
-                                                : 'border-border text-muted-foreground hover:border-primary/40',
+                                                ? 'border-primary bg-primary text-primary-foreground'
+                                                : 'border-border text-muted-foreground hover:border-primary/40 border-dashed opacity-70',
                                         )}
+                                        aria-pressed={on}
                                     >
+                                        {on && <Check className="absolute top-1.5 right-1.5 size-3.5" />}
                                         <div className="font-display text-lg leading-none font-bold">{d}</div>
-                                        <div className="text-[11px]">minutos</div>
+                                        <div className="text-[11px]">{on ? 'minutos · sí' : 'minutos · no'}</div>
                                     </button>
                                 );
                             })}
                         </div>
+                        {rateDurations.length > 0 && !form.data.durations.some((d) => rateDurations.includes(d)) && (
+                            <p className="mt-1 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+                                Tus tarifas son de {rateDurations.join(' y ')} minutos, pero esta cancha no tiene esa duración: el precio se calculará
+                                en proporción. Marca {rateDurations.join(' o ')}.
+                            </p>
+                        )}
                     </Field>
                     <Field label="Descripción" error={form.errors.description}>
                         <Textarea

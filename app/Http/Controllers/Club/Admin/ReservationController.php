@@ -121,6 +121,8 @@ class ReservationController extends Controller
         return response()->json([
             'price' => $q['price'],
             'rate' => $q['rate']?->name,
+            // La tarifa es de otra duración: el precio va en proporción (p. ej. tarifa de 90 min reservando 60).
+            'prorated_from' => $q['rate'] && $q['rate']->duration_minutes !== $minutes ? $q['rate']->duration_minutes : null,
             'member' => $q['member'],
             'available' => $this->service->isAvailable($court, $start, $start->addMinutes($minutes)),
         ]);

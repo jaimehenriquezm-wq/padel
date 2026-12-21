@@ -15,7 +15,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { dateForTime, getJson, postJson } from './http';
 import { MethodPicker } from './method-picker';
 
-type Quote = { price: number; rate: string | null; member: boolean; available: boolean };
+type Quote = { price: number; rate: string | null; prorated_from?: number | null; member: boolean; available: boolean };
 
 /** Horario elegido en la grilla. `date` es la fecha real (el día siguiente para los horarios pasada la medianoche). */
 export type SlotPick = { courtId: number; time: string; date?: string } | null;
@@ -328,6 +328,11 @@ export function NewReservationDialog({
                                     <div className="tabular font-display text-3xl font-bold">{quoting && !quote ? '—' : clp(total)}</div>
                                     <div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2 text-xs">
                                         {quote?.rate && <span>Tarifa {quote.rate}</span>}
+                                        {quote?.prorated_from && (
+                                            <span className="font-semibold text-amber-600">
+                                                Tarifa de {quote.prorated_from} min, calculada en proporción
+                                            </span>
+                                        )}
                                         {quote?.member && (
                                             <span className="inline-flex items-center gap-1 font-semibold text-amber-600">
                                                 <Star className="size-3 fill-current" /> Precio socio

@@ -126,6 +126,9 @@ class SuggestionService
                 if (! $board->inDays($fs, $fe) || ($fe->ne($fs->addMinutes($board->slot)) && ! $board->courtFree($court, $fs, $fe))) {
                     continue;
                 }
+                if (! $o->court) {
+                    continue; // sin cancha no hay turno que intercambiar
+                }
                 if (! $board->feedersDone($o, $fs, [$m->id => $e]) || ! $board->playersFree($o->allPlayerIds(), $fs, $fe, [$o->id], $extra)
                     || $board->restrictionConflicts($o, $fs, $fe) || ! $board->dependentsOk($o, $fe)) {
                     continue;
