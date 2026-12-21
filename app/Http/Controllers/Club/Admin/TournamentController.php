@@ -13,6 +13,7 @@ use App\Enums\TournamentType;
 use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\ClubMembership;
 use App\Models\Court;
 use App\Models\Draw;
 use App\Models\Payment;
@@ -120,6 +121,10 @@ class TournamentController extends Controller
         return Inertia::render('admin/tournaments/show', [
             'tournament' => Present::tournament($tournament),
             'categories' => $categories,
+            // Categoría de cada inscrito (para la tabla «Inscritos»): user_id => categoría.
+            'player_categories' => (object) ClubMembership::where('club_id', $tournament->club_id)
+                ->whereIn('user_id', $tournament->categories->flatMap->registrations->flatMap(fn ($r) => [$r->player1_id, $r->player2_id])->filter()->unique())
+                ->pluck('category', 'user_id')->all(),
             // Canchas del club y canchas temporales de otros clubes agregadas a este torneo.
             'courts' => $this->tournamentCourts($tournament),
             'venue_courts' => $tournament->venueCourts()->withCount('tournamentMatches')->get()

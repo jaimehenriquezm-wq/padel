@@ -67,6 +67,7 @@ const TOURNAMENT_KEYS = [
     'ranking_size_scale',
     'ranking_validity_months',
     'category_scales',
+    'women_top_equals',
 ];
 const DEFAULT_SCALES: CategoryScale[] = [{ name: 'Categorías', gender: 'any', levels: ['1ª', '2ª', '3ª', '4ª', '5ª', '6ª'] }];
 const SPLIT_SCALES: CategoryScale[] = [
@@ -605,6 +606,9 @@ function TournamentSettings({
     const setScale = (rows: ScaleRow[]) => onChange({ ranking_size_scale: rows });
     const titles = Number(settings.titles_to_promote ?? 0);
     const mode = settings.category_eligibility ?? 'average';
+    const menLevels = settings.category_scales?.find((s) => s.gender === 'male')?.levels ?? [];
+    const womenLevels = settings.category_scales?.find((s) => s.gender === 'female')?.levels ?? [];
+    const womenTop = Number(settings.women_top_equals ?? 4);
     const summary = sorted.length
         ? sorted
               .map((r, i) => {
@@ -746,6 +750,27 @@ function TournamentSettings({
                 error={errors['settings.category_scales']}
                 onChange={(rows) => onChange({ category_scales: rows })}
             />
+            {menLevels.length > 0 && womenLevels.length > 0 && (
+                <Field
+                    className="mt-4 max-w-xl"
+                    label="Damas en categorías de varones"
+                    hint={
+                        womenTop > 0
+                            ? `${womenLevels.map((l, i) => `${l} = ${menLevels[Math.min(womenTop - 1 + i, menLevels.length - 1)]}`).join(' · ')}. No pueden inscribirse en una categoría más baja que la suya. Los varones nunca pueden inscribirse en damas.`
+                            : 'No se comparan: una dama marcada como tal en su ficha no puede jugar en varones. Los varones nunca pueden inscribirse en damas.'
+                    }
+                    error={errors['settings.women_top_equals']}
+                >
+                    <NativeSelect value={womenTop} onChange={(e) => onChange({ women_top_equals: Number(e.target.value) })}>
+                        {menLevels.map((l, i) => (
+                            <option key={l} value={i + 1}>
+                                {womenLevels[0]} equivale a {l}
+                            </option>
+                        ))}
+                        <option value={0}>No comparar</option>
+                    </NativeSelect>
+                </Field>
+            )}
         </Card>
     );
 }

@@ -2,7 +2,6 @@
 
 namespace App\Services\Tournament;
 
-use App\Enums\CategoryGender;
 use App\Enums\RegistrationStatus;
 use App\Exceptions\BusinessRuleException;
 use App\Models\AuditLog;
@@ -233,15 +232,7 @@ class RegistrationService
 
     protected function assertGender(TournamentCategory $category, User $player): void
     {
-        if (! $player->gender) {
-            return;
-        }
-        $ok = match ($category->gender) {
-            CategoryGender::Male => $player->gender === 'male',
-            CategoryGender::Female => $player->gender === 'female',
-            default => true,
-        };
-        if (! $ok) {
+        if (! app(EligibilityService::class)->fitsGender($category, $player)) {
             throw new BusinessRuleException("{$player->name} no cumple el género de la categoría ({$category->gender->getLabel()}).");
         }
     }

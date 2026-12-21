@@ -60,6 +60,8 @@ export interface ShowProps {
     standings?: Standings;
     products?: CatalogProduct[];
     categories: CategoryData[];
+    /** Categoría de juego de cada inscrito, por id de jugador. */
+    player_categories?: Record<string, string | null>;
     /** Canchas del club y canchas temporales de otros clubes («Cancha 1 · Club Norte»). */
     courts: { id: number; name: string; venue?: string | null }[];
     /** Canchas de otros clubes agregadas a este torneo. */

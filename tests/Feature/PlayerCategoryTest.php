@@ -475,6 +475,38 @@ class PlayerCategoryTest extends TestCase
         $this->assertNotNull($this->register($cat, $this->ofCategory('Damas A', 'DA'), $this->ofCategory('4ª', 'C4')));
     }
 
+    public function test_women_play_men_categories_by_equivalence_and_men_never_play_damas(): void
+    {
+        $this->splitScales();
+        $make = fn (string $level, string $gender) => TournamentCategory::create([
+            'club_id' => $this->club->id, 'tournament_id' => $this->tournament->id, 'name' => $level, 'level' => $level,
+            'gender' => $gender, 'format' => CategoryFormat::Knockout, 'capacity' => 32, 'price' => 0,
+        ]);
+        [$quinta, $sexta, $damasC] = [$make('5ª', 'male'), $make('6ª', 'male'), $make('Damas C', 'female')];
+        $svc = app(EligibilityService::class);
+
+        // Damas B = 5ª, tenga o no el género en su ficha: juega 5ª, no 6ª.
+        $b = $this->ofCategory('DAMAS B', 'Bea');
+        foreach ([null, 'female'] as $gender) {
+            $b->forceFill(['gender' => $gender])->save();
+            $this->assertNull($svc->check($quinta, $b, $this->ofCategory('5ª')));
+            $this->assertStringContainsString('es de DAMAS B (equivale a 5ª)', $svc->check($sexta, $b, $this->ofCategory('6ª')));
+        }
+        $this->assertNotNull($this->register($quinta, $b, $this->ofCategory('5ª')));
+        $this->assertRejected(fn () => $this->register($sexta, $b, $this->ofCategory('6ª')), 'no puede jugar 6ª');
+        $this->assertNull($svc->check($sexta, $this->ofCategory('Damas D'), $this->ofCategory('Damas C')));
+
+        // Un varón no entra a damas aunque su ficha no diga el género.
+        $this->assertRejected(fn () => $this->register($damasC, $this->ofCategory('6ª', 'Hombre'), $this->ofCategory('Damas D')), 'no cumple el género');
+
+        // El club puede dejar de compararlas.
+        $this->setting('women_top_equals', 0);
+        $this->assertNotNull($svc->check($quinta->fresh(), $b->fresh(), $this->ofCategory('5ª')));
+
+        $this->actingAs($this->owner)->get("/c/{$this->club->slug}/admin/torneos/{$this->tournament->slug}")
+            ->assertInertia(fn ($p) => $p->where("player_categories.{$b->id}", 'DAMAS B'));
+    }
+
     public function test_club_settings_save_category_scales(): void
     {
         $this->actingAs($this->owner)->post("/c/{$this->club->slug}/admin/club", [

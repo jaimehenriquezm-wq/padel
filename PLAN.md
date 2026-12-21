@@ -210,3 +210,5 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Canchas: duraciones con selección clara (sí/no), aviso si no calzan con la duración de las tarifas y nota de precio en proporción al reservar.
 - [x] Página pública del torneo: premios completos en una ventana, botón «Inscríbete aquí» arriba y aviso de borrador (también en el panel, con las categorías sin costo).
 - [x] Reglas de inscripción por torneo, configurables: solo jugadores registrados (los dos con cuenta), restricciones horarias solo AM/PM (o cualquier horario) y bloqueo de restricciones desde un día y hora.
+- [x] Categorías cruzadas: Damas A = 4ª, B = 5ª, C y D = 6ª al jugar en varones (ajuste del club); un varón no puede inscribirse en damas.
+- [x] «Inscritos» del torneo se puede tocar: tabla por categoría con contacto, estado y pago, y planilla descargable.

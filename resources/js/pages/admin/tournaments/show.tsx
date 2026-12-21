@@ -7,6 +7,7 @@ import { CategoryFormDialog } from '@/components/tournament-admin/category-form-
 import { DrawPanel } from '@/components/tournament-admin/draw-panel';
 import { InterclubPanel, ResultDialog as InterclubResultDialog, InterclubTeams } from '@/components/tournament-admin/interclub-panel';
 import { PaymentsDialog } from '@/components/tournament-admin/payments-dialog';
+import { RegistrantsDialog } from '@/components/tournament-admin/registrants-dialog';
 import { RegistrationsPanel } from '@/components/tournament-admin/registrations-panel';
 import { ResultDialog } from '@/components/tournament-admin/result-dialog';
 import { ScheduleDialog } from '@/components/tournament-admin/schedule-dialog';
@@ -57,6 +58,7 @@ export default function TournamentShow(props: ShowProps) {
     const [scheduling, setScheduling] = useState(false);
     const [venueCourts, setVenueCourts] = useState(false);
     const [payments, setPayments] = useState(false);
+    const [registrants, setRegistrants] = useState(false);
     const [sharing, setSharing] = useState(false);
     const [addingCat, setAddingCat] = useState(false);
     const [editingCat, setEditingCat] = useState<CategoryData | null>(null);
@@ -246,7 +248,9 @@ export default function TournamentShow(props: ShowProps) {
                             </div>
                         </div>
                         <HeroStat icon={Layers} label="Categorías" value={num(categories.length)} />
-                        <HeroStat icon={Users} label="Inscritos" value={num(activeRegs.length)} />
+                        <button type="button" onClick={() => setRegistrants(true)} className="text-left" title="Ver quiénes están inscritos">
+                            <HeroStat icon={Users} label="Inscritos" value={num(activeRegs.length)} hint="Ver lista por categoría" />
+                        </button>
                         <button type="button" onClick={() => setPayments(true)} className="text-left" title="Ver pagos de inscripciones">
                             <HeroStat
                                 icon={Wallet}
@@ -408,6 +412,13 @@ export default function TournamentShow(props: ShowProps) {
                     onManageCourts={() => setVenueCourts(true)}
                 />
             )}
+            <RegistrantsDialog
+                open={registrants}
+                onOpenChange={setRegistrants}
+                tournament={t}
+                categories={categories}
+                playerCategories={props.player_categories ?? {}}
+            />
             <PaymentsDialog open={payments} onOpenChange={setPayments} tournament={t} categories={categories} methods={methods} products={products} />
             <ShareDialog open={sharing} onOpenChange={setSharing} tournament={t} url={public_url} />
             <VenueCourtsDialog open={venueCourts} onOpenChange={setVenueCourts} tournament={t} courts={props.venue_courts ?? []} />

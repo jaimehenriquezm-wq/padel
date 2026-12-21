@@ -16,6 +16,8 @@ use App\Support\PlayerCategory;
  *
  * - Cada jugador vale la posición de su categoría en la escala del club (1ª = 1, «Damas A» = 101: la mejor de su escala). Sin categoría vale lo mismo que la categoría del torneo.
  * - Quien ganó `titles_to_promote` torneos de un nivel queda «bloqueado» en ese nivel: ahí vale un número menos.
+ * - Damas en categorías de varones: valen su equivalencia (ajuste «women_top_equals»: Damas A = 4ª, Damas B = 5ª…).
+ *   Un varón nunca juega una categoría de damas.
  * - Pareja: modo «average» (el promedio debe ser ≥ nivel), «each» (cada uno ≥ nivel) u «off» (sin restricción).
  * - Individual (americano rotativo, mexicano): el número del jugador ≥ nivel.
  */
@@ -31,12 +33,7 @@ class EligibilityService
     {
         // Rama de la categoría: se informa antes que el nivel (p. ej. un jugador en una categoría femenina).
         foreach (array_filter([$player1, $player2]) as $p) {
-            $ok = match ($category->gender) {
-                CategoryGender::Male => $p->gender !== 'female',
-                CategoryGender::Female => $p->gender !== 'male',
-                default => true,
-            };
-            if (! $ok) {
+            if (! $this->fitsGender($category, $p)) {
                 return "{$p->name} no cumple la rama de la categoría ({$category->gender->getLabel()}).";
             }
         }
@@ -75,6 +72,25 @@ class EligibilityService
         return $this->tooGood($club, $better, $level, 2 * $level - $better['value']);
     }
 
+    /**
+     * Rama: en damas no entran varones (por su ficha o porque su categoría es de varones); en varones sí entran
+     * damas cuya categoría tenga equivalencia, y ahí decide el nivel.
+     */
+    public function fitsGender(TournamentCategory $category, User $player): bool
+    {
+        if (! in_array($category->gender, [CategoryGender::Male, CategoryGender::Female], true)) {
+            return true;
+        }
+        $club = $category->club;
+        $number = PlayerCategory::number($this->categoryOf($club, $player), $club);
+        $scale = $number === null ? 'any' : PlayerCategory::genderOf($number, $club);
+        if ($category->gender === CategoryGender::Female) {
+            return $player->gender === 'female' || ($player->gender !== 'male' && $scale !== 'male');
+        }
+
+        return $player->gender !== 'female' || ($scale === 'female' && (int) $club->setting('women_top_equals') > 0);
+    }
+
     public function assertEligible(TournamentCategory $category, User $player1, ?User $player2 = null): void
     {
         if ($message = $this->check($category, $player1, $player2)) {
@@ -92,7 +108,7 @@ class EligibilityService
     /**
      * Valor del jugador en un nivel.
      *
-     * @return array{name: string, category: ?string, number: ?int, value: int, locked: bool, titles: int}
+     * @return array{name: string, category: ?string, number: ?int, value: int, locked: bool, titles: int, equals: ?string}
      */
     public function rating(Club $club, User $user, int $level): array
     {
@@ -100,7 +116,7 @@ class EligibilityService
         $number = PlayerCategory::number($category, $club);
         // Una categoría de otra escala (p. ej. «Damas B» frente a «4ª») no se compara: vale como sin categoría.
         if ($number !== null && ! PlayerCategory::sameScale($number, $level)) {
-            $number = null;
+            $number = $equals = PlayerCategory::womenAsMen($number, $level, $club);
         }
         $titles = $this->titles($club, $user->id, $level);
         $locked = $this->lockedBy($club, $user, $level, $titles);
@@ -109,7 +125,8 @@ class EligibilityService
             $value = min($value, $level - 1);
         }
 
-        return ['name' => $user->name, 'category' => $category, 'number' => $number, 'value' => $value, 'locked' => $locked, 'titles' => $titles];
+        return ['name' => $user->name, 'category' => $category, 'number' => $number, 'value' => $value, 'locked' => $locked, 'titles' => $titles,
+            'equals' => isset($equals) ? PlayerCategory::label($equals, $club) : null];
     }
 
     /** Categoría del jugador en el club (o, en un club externo, la que tiene en el club organizador). */
@@ -214,7 +231,7 @@ class EligibilityService
 
             return "{$r['name']} ganó {$titles} de {$cat}: {$promote}{$partner}.";
         }
-        $is = $r['category'] ? "{$r['name']} es de {$r['category']}" : $r['name'];
+        $is = $r['category'] ? "{$r['name']} es de {$r['category']}".($r['equals'] ? " (equivale a {$r['equals']})" : '') : $r['name'];
         if ($each) {
             return "{$is}: no puede jugar {$cat} (cada integrante debe ser de {$cat} o menor).";
         }

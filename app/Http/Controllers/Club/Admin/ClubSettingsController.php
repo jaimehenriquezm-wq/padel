@@ -62,6 +62,7 @@ class ClubSettingsController extends Controller
                 ->mapWithKeys(fn ($v, $k) => ["settings.$k" => ['nullable', 'integer', 'min:0', 'max:1000']])->all(),
             'settings.titles_to_promote' => ['nullable', 'integer', 'min:0', 'max:20'],
             'settings.category_eligibility' => ['nullable', Rule::in(EligibilityService::MODES)],
+            'settings.women_top_equals' => ['nullable', 'integer', 'min:0', 'max:20'],
             'settings.ask_player_category' => ['nullable', 'boolean'],
             'settings.ranking_size_scale' => ['nullable'],
             'settings.ranking_description' => ['nullable', 'string', 'max:3000'],

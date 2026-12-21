@@ -110,6 +110,26 @@ class PlayerCategory
         return $key % self::SCALE <= 1;
     }
 
+    /** Rama de la escala de esta clave: male, female o any. */
+    public static function genderOf(int $key, ?Club $club = null): string
+    {
+        return self::scales($club)[intdiv($key, self::SCALE)]['gender'] ?? 'any';
+    }
+
+    /**
+     * Clave de una categoría de damas llevada a la escala de varones de $level («Damas B» → 5 si Damas A equivale a 4ª).
+     * Más abajo de la última vale como la última. null si no son damas y varones o el club no las compara.
+     */
+    public static function womenAsMen(int $key, int $level, Club $club): ?int
+    {
+        $top = (int) $club->setting('women_top_equals');
+        if ($top <= 0 || self::genderOf($key, $club) !== 'female' || self::genderOf($level, $club) !== 'male') {
+            return null;
+        }
+
+        return min(intdiv($level, self::SCALE) * self::SCALE + $top + $key % self::SCALE - 1, self::lowest($level, $club));
+    }
+
     public static function sameScale(int $a, int $b): bool
     {
         return intdiv($a, self::SCALE) === intdiv($b, self::SCALE);
