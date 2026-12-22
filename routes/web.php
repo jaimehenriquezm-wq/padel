@@ -192,6 +192,7 @@ $clubRoutes = function () {
             Route::delete('categorias/{category}', [Admin\TournamentController::class, 'destroyCategory'])->name('categories.destroy');
             Route::post('categorias/{category}/inscripciones', [Admin\TournamentController::class, 'register'])->name('registrations.store');
             Route::post('categorias/{category}/parejas', [Admin\TournamentController::class, 'pairSingles'])->name('categories.pair');
+            Route::post('torneos/{tournament}/sorteo', [Admin\TournamentController::class, 'drawAll'])->name('tournaments.draw');
             Route::post('categorias/{category}/sorteo', [Admin\TournamentController::class, 'draw'])->name('categories.draw');
             Route::post('categorias/{category}/sorteo/borrar', [Admin\TournamentController::class, 'resetDraw'])->name('categories.reset');
             Route::post('categorias/{category}/llave', [Admin\TournamentController::class, 'knockout'])->name('categories.knockout');

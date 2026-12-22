@@ -41,6 +41,7 @@ import {
     RefreshCw,
     Settings2,
     Share2,
+    Shuffle,
     Swords,
     Trash2,
     Trophy,
@@ -71,6 +72,8 @@ export default function TournamentShow(props: ShowProps) {
     const sub: SubTab = (current && subTabs[current.id]) || (current?.has_draw ? 'cuadro' : 'inscritos');
     const setSub = (v: SubTab) => current && setSubTabs({ ...subTabs, [current.id]: v });
 
+    // Categorías con inscritos y sin cuadro todavía: las que «Sortear todas» sortea.
+    const pendingDraw = categories.filter((c) => c.matches.length === 0 && c.registrations.some((r) => ACTIVE_REG.includes(r.status.value)));
     const allMatches = useMemo(() => categories.flatMap((c) => c.matches.filter((m) => m.status.value !== 'bye')), [categories]);
     const played = allMatches.filter((m) => m.done).length;
     const liveCount = allMatches.filter((m) => m.status.value === 'in_play').length;
@@ -147,6 +150,24 @@ export default function TournamentShow(props: ShowProps) {
                                 <HeroButton icon={MapPin} onClick={() => setVenueCourts(true)}>
                                     Canchas externas
                                 </HeroButton>
+                            )}
+                            {!finished && !interclub && pendingDraw.length > 0 && (
+                                <ConfirmAction
+                                    title="Sortear todas las categorías"
+                                    description={
+                                        <>
+                                            Se sortean de una vez las categorías que aún no tienen cuadro:{' '}
+                                            <strong>{pendingDraw.map((c) => c.name).join(', ')}</strong>. Después de sortear, en cada categoría ya no
+                                            se aceptan más inscripciones. Si una no se puede (pocos inscritos o gente sin pareja), se salta y te
+                                            avisamos.
+                                        </>
+                                    }
+                                    href={route('admin.tournaments.draw', { tournament: t.slug })}
+                                    confirmLabel="Sortear todas"
+                                    className="border border-white/20 bg-white/10 text-white hover:bg-white/20"
+                                >
+                                    <Shuffle /> Sortear todas ({pendingDraw.length})
+                                </ConfirmAction>
                             )}
                             {!finished && !interclub && (
                                 <Button

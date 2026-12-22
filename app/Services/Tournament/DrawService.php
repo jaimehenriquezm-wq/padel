@@ -10,6 +10,7 @@ use App\Exceptions\BusinessRuleException;
 use App\Models\AuditLog;
 use App\Models\CourtBlock;
 use App\Models\Draw;
+use App\Models\Tournament;
 use App\Models\TournamentCategory;
 use App\Models\TournamentGroup;
 use App\Models\TournamentMatch;
@@ -36,6 +37,35 @@ class DrawService
      * @param  int|null  $courts  canchas disponibles (americanos)
      * @param  array<int>  $courtIds  canchas reales en orden: «Cancha 1» es la primera (americanos)
      */
+    /**
+     * Sortea de una vez todas las categorías que aún no tienen cuadro. Las que no se pueden (pocos inscritos,
+     * gente sin pareja) se saltan con su motivo; las demás quedan sorteadas igual.
+     *
+     * @return array{done: list<TournamentCategory>, skipped: array<string, string>}
+     */
+    public function generateAll(Tournament $tournament, ?User $actor = null): array
+    {
+        $done = [];
+        $skipped = [];
+        $categories = TournamentCategory::withoutGlobalScopes()->where('tournament_id', $tournament->id)->orderBy('sort')->orderBy('id')->get();
+        foreach ($categories as $category) {
+            if ($category->matches()->exists()) {
+                continue;
+            }
+            try {
+                $this->generate($category, $actor);
+                $done[] = $category;
+            } catch (BusinessRuleException $e) {
+                $skipped[$category->name] = $e->getMessage();
+            }
+        }
+        if (! $done && ! $skipped) {
+            throw new BusinessRuleException('Todas las categorías ya tienen su cuadro.');
+        }
+
+        return ['done' => $done, 'skipped' => $skipped];
+    }
+
     public function generate(TournamentCategory $category, ?User $actor = null, ?int $courts = null, array $courtIds = []): Draw
     {
         if ($category->matches()->exists()) {

@@ -398,6 +398,26 @@ class TournamentController extends Controller
         return back()->with('success', 'Sorteo realizado y cuadro publicado.'.($sent ? " Se avisó por correo a {$sent} jugadores." : ''));
     }
 
+    /** Sortea de una vez todas las categorías sin cuadro. */
+    public function drawAll(Request $request, Tournament $tournament, DrawService $draws)
+    {
+        $result = $draws->generateAll($tournament, $request->user());
+        $notifier = app(TournamentNotifier::class);
+        $sent = 0;
+        foreach ($result['done'] as $category) {
+            $sent += $notifier->notify($tournament, $notifier->categoryMatches($category->id), TournamentMatchesNotification::DRAW);
+        }
+        $msg = $result['done'] ? 'Sorteadas: '.collect($result['done'])->pluck('name')->implode(', ').'.' : 'No se sorteó ninguna categoría.';
+        if ($result['skipped']) {
+            $msg .= ' Sin sortear: '.collect($result['skipped'])->map(fn ($why, $name) => "{$name} ({$why})")->implode('; ');
+        }
+        if ($sent) {
+            $msg .= " Se avisó por correo a {$sent} jugadores.";
+        }
+
+        return back()->with($result['done'] ? 'success' : 'error', $msg);
+    }
+
     public function resetDraw(Request $request, TournamentCategory $category, DrawService $draws)
     {
         $draws->reset($category, $request->user());
