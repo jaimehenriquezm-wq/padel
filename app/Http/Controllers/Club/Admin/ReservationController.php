@@ -143,8 +143,11 @@ class ReservationController extends Controller
         $user = request()->user();
 
         return response()->json(Present::reservation($reservation) + [
-            'payments' => $reservation->payments->map(fn ($p) => Present::payment($p) + ['player' => $p->participant?->displayName()])
-                ->concat($extras->flatMap(fn (Sale $s) => $s->payments->map(fn ($p) => Present::payment($p) + ['player' => $s->concept])))
+            // `slot`: jugador al que corresponde (para corregirlo desde su fila); sin jugador, el pago va al titular.
+            'payments' => $reservation->payments->map(fn ($p) => Present::payment($p) + ['player' => $p->participant?->displayName(),
+                'kind' => 'court', 'slot' => $p->participant?->slot ?? 1])
+                ->concat($extras->flatMap(fn (Sale $s) => $s->payments->map(fn ($p) => Present::payment($p) + ['player' => $s->concept,
+                    'kind' => 'extra', 'slot' => $s->participant?->slot ?? 1])))
                 ->sortBy('id')->values(),
             'extras' => $extras->map(fn (Sale $s) => ['id' => $s->id, 'concept' => $s->concept, 'quantity' => $s->quantity,
                 'participant_id' => $s->reservation_participant_id, 'player' => $s->participant?->displayName(),

@@ -159,7 +159,7 @@ export interface Reservation {
     capacity: number | null;
     missing: number | null;
     slots?: PlayerSlot[] | null;
-    can?: { manage: boolean; discount: boolean; collect: boolean };
+    can?: { manage: boolean; discount: boolean; collect: boolean; refund?: boolean };
     created_by: string | null;
     created_at: string | null;
     payments?: Payment[];
@@ -191,6 +191,9 @@ export interface Payment {
     notes: string | null;
     /** Jugador de la cancha al que corresponde el pago. */
     player?: string | null;
+    /** En reservas: cupo del jugador (1 = titular, también los pagos sin jugador) y si es de la cancha o un consumo. */
+    slot?: number;
+    kind?: 'court' | 'extra';
 }
 
 export interface Sanction {

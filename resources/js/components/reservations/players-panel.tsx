@@ -4,13 +4,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { clp } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { Option, PlayerSlot, Reservation } from '@/types';
-import { BadgePercent, Check, Loader2, Pencil, Star, UserPlus, Users, Wallet, X } from 'lucide-react';
+import type { Option, Payment, PlayerSlot, Reservation } from '@/types';
+import { BadgePercent, Check, Loader2, Pencil, Receipt, Star, UserPlus, Users, Wallet, X } from 'lucide-react';
 import { useState } from 'react';
 import { sendAction } from './http';
 import { MethodPicker } from './method-picker';
+import { MethodSwitch, VoidPaymentButton } from './payment-controls';
 
-type Mode = 'player' | 'discount' | 'pay';
+type Mode = 'player' | 'discount' | 'pay' | 'payments';
 
 /**
  * Jugadores de la cancha (4 en dobles): quién juega, cuánto paga cada uno,
@@ -23,6 +24,14 @@ export function PlayersPanel({ r, methods }: { r: Reservation; methods: Option[]
     const filled = slots.filter((s) => s.player).length;
     const missing = slots.length - filled;
     const can = r.can ?? { manage: false, discount: false, collect: false };
+    // Pagos vigentes de cada jugador (los que no son de nadie van al titular), para corregirlos o anularlos desde su fila.
+    const paymentsOf = (slot: number) =>
+        can.refund ? (r.payments ?? []).filter((p) => p.slot === slot && p.status.value === 'paid' && p.method.value !== 'flow') : [];
+    const [busyPayment, setBusyPayment] = useState<string | null>(null);
+    const paymentAction = (key: string, url: string, data: Record<string, unknown> = {}) => {
+        setBusyPayment(key);
+        sendAction('post', url, data, { onFinish: () => setBusyPayment(null) });
+    };
     const taken = slots.map((s) => s.player?.user_id).filter((x): x is number => !!x);
 
     const run = (method: 'put' | 'post' | 'delete', url: string, data: Record<string, unknown> = {}) => {
@@ -50,7 +59,13 @@ export function PlayersPanel({ r, methods }: { r: Reservation; methods: Option[]
             <ul className="divide-y rounded-xl border">
                 {slots.map((s) => (
                     <li key={s.slot}>
-                        <SlotRow s={s} can={can} active={open?.slot === s.slot ? open.mode : null} onToggle={(m) => toggle(s.slot, m)} />
+                        <SlotRow
+                            s={s}
+                            can={can}
+                            hasPayments={paymentsOf(s.slot).length > 0}
+                            active={open?.slot === s.slot ? open.mode : null}
+                            onToggle={(m) => toggle(s.slot, m)}
+                        />
                         {open?.slot === s.slot && (
                             <div className="bg-muted/30 border-t p-3">
                                 {open.mode === 'player' && (
@@ -77,6 +92,20 @@ export function PlayersPanel({ r, methods }: { r: Reservation; methods: Option[]
                                         }
                                     />
                                 )}
+                                {open.mode === 'payments' && (
+                                    <SlotPayments
+                                        payments={paymentsOf(s.slot)}
+                                        methods={methods}
+                                        busy={busyPayment}
+                                        onMethod={(p, method) => paymentAction('method-' + p.id, route('admin.payments.method', p.id), { method })}
+                                        onVoid={(p) =>
+                                            paymentAction(
+                                                'void-' + p.id,
+                                                route('admin.reservations.payments.void', { reservation: r.id, payment: p.id }),
+                                            )
+                                        }
+                                    />
+                                )}
                                 {open.mode === 'pay' && (
                                     <SlotPayForm
                                         s={s}
@@ -100,11 +129,13 @@ export function PlayersPanel({ r, methods }: { r: Reservation; methods: Option[]
 function SlotRow({
     s,
     can,
+    hasPayments,
     active,
     onToggle,
 }: {
     s: PlayerSlot;
     can: { manage: boolean; discount: boolean; collect: boolean };
+    hasPayments: boolean;
     active: Mode | null;
     onToggle: (m: Mode) => void;
 }) {
@@ -168,6 +199,14 @@ function SlotRow({
             <div className="flex shrink-0 gap-0.5">
                 {can.collect && (s.balance > 0 || (s.extras_due ?? 0) > 0) && (
                     <IconAction icon={Wallet} label="Cobrar su parte" active={active === 'pay'} onClick={() => onToggle('pay')} />
+                )}
+                {hasPayments && (
+                    <IconAction
+                        icon={Receipt}
+                        label="Sus pagos: corregir el método o anular"
+                        active={active === 'payments'}
+                        onClick={() => onToggle('payments')}
+                    />
                 )}
                 {can.discount && (
                     <IconAction
@@ -384,6 +423,51 @@ function SlotPayForm({
                 {busy && <Loader2 className="animate-spin" />}
                 Cobrar {amount ? clp(Number(amount)) : ''} a {s.player?.name.split(' ')[0]}
             </Button>
+        </div>
+    );
+}
+
+/** Pagos del jugador: se corrige el método (p. ej. efectivo que era débito) o se anula el pago. */
+function SlotPayments({
+    payments,
+    methods,
+    busy,
+    onMethod,
+    onVoid,
+}: {
+    payments: Payment[];
+    methods: Option[];
+    busy: string | null;
+    onMethod: (p: Payment, method: string) => void;
+    onVoid: (p: Payment) => void;
+}) {
+    if (payments.length === 0) return <p className="text-muted-foreground text-xs">No tiene pagos vigentes.</p>;
+    return (
+        <div className="grid gap-2">
+            <p className="text-muted-foreground text-xs">Toca el método para corregirlo, o anula el pago si se registró por error.</p>
+            <ul className="bg-background divide-y rounded-lg border text-sm">
+                {payments.map((p) => (
+                    <li key={p.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                        <div className="min-w-0">
+                            <div className="font-medium">
+                                <MethodSwitch
+                                    value={p.method.value}
+                                    methods={methods}
+                                    busy={busy === 'method-' + p.id}
+                                    onChange={(m) => onMethod(p, m)}
+                                />
+                            </div>
+                            <div className="text-muted-foreground truncate text-xs">
+                                {p.kind === 'extra' ? p.player : p.player ? 'Su parte de la cancha' : 'Pago de la cancha (total)'} · {p.paid_at}
+                            </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                            <VoidPaymentButton busy={busy === 'void-' + p.id} onConfirm={() => onVoid(p)} />
+                            <span className="tabular font-semibold">{clp(p.amount)}</span>
+                        </div>
+                    </li>
+                ))}
+            </ul>
         </div>
     );
 }

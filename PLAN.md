@@ -223,3 +223,4 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Corregir el método de un pago (p. ej. efectivo → débito) sin anularlo, desde la lista de pagos de la reserva; no se permite si su caja ya se cerró.
 - [x] Comando `padelea:torneo-prueba {club}`: torneo oculto con parejas inventadas (sin correo) y restricciones al azar; `--borrar=slug` lo elimina con sus jugadores.
 - [x] «Sortear todas» en el encabezado del torneo: sortea de una vez las categorías sin cuadro y avisa cuáles se saltó y por qué.
+- [x] En la fila de cada jugador de la reserva, botón «Sus pagos» para corregir el método o anular cada pago (los pagos sin jugador van al titular).

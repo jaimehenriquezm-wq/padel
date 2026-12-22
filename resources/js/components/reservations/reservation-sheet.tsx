@@ -19,7 +19,6 @@ import {
     Loader2,
     MessageCircle,
     MoveRight,
-    Pencil,
     Phone,
     Plus,
     Receipt,
@@ -28,13 +27,13 @@ import {
     StickyNote,
     Trash2,
     TriangleAlert,
-    Undo2,
     Users,
     UserX,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { getJson, sendAction } from './http';
 import { MethodPicker } from './method-picker';
+import { MethodSwitch, VoidPaymentButton } from './payment-controls';
 import { PlayersPanel } from './players-panel';
 
 /** Detalle de la reserva tal como lo entrega `admin.reservations.show`. */
@@ -408,29 +407,6 @@ export function ReservationSheet({
 }
 
 /** Anular un pago con confirmación en dos pasos (sin diálogos del navegador). */
-function VoidPaymentButton({ busy, onConfirm }: { busy: boolean; onConfirm: () => void }) {
-    const [sure, setSure] = useState(false);
-    useEffect(() => {
-        if (!sure) return;
-        const t = window.setTimeout(() => setSure(false), 4000);
-        return () => window.clearTimeout(t);
-    }, [sure]);
-    return (
-        <Button
-            type="button"
-            size="sm"
-            variant={sure ? 'destructive' : 'ghost'}
-            className="h-7 px-2 text-xs"
-            disabled={busy}
-            onClick={() => (sure ? onConfirm() : setSure(true))}
-            title="Anula este pago (por ejemplo, si se registró dos veces)"
-        >
-            {busy ? <Loader2 className="animate-spin" /> : <Undo2 />}
-            {sure ? '¿Anular?' : 'Anular'}
-        </Button>
-    );
-}
-
 /** Consumos de la reserva: productos del club que se suman a la cuenta. */
 function Extras({
     r,
@@ -943,31 +919,5 @@ function CancelDialog({
                 </DialogContent>
             </Dialog>
         </>
-    );
-}
-
-/** Método de un pago, corregible en el momento (p. ej. se marcó efectivo y era débito). */
-function MethodSwitch({ value, methods, busy, onChange }: { value: string; methods: Option[]; busy: boolean; onChange: (m: string) => void }) {
-    return (
-        <label
-            className="hover:bg-muted relative -ml-1 inline-flex cursor-pointer items-center gap-1 rounded-md px-1"
-            title="Cambiar el método de pago"
-        >
-            {methods.find((m) => m.value === value)?.label ?? value}
-            {busy ? <Loader2 className="size-3 animate-spin" /> : <Pencil className="text-muted-foreground size-3" />}
-            <select
-                className="absolute inset-0 cursor-pointer opacity-0"
-                value={value}
-                disabled={busy}
-                onChange={(e) => e.target.value !== value && onChange(e.target.value)}
-                aria-label="Cambiar el método de pago"
-            >
-                {methods.map((m) => (
-                    <option key={m.value} value={m.value}>
-                        {m.label}
-                    </option>
-                ))}
-            </select>
-        </label>
     );
 }
