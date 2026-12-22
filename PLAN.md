@@ -227,3 +227,4 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Programación con «Fase de grupos hasta» (tope) y botón «Simular» que muestra, sin guardar, cuántos partidos caben y hasta cuándo queda cada día.
 - [x] Tarjeta «Programación» en el torneo: partidos por día, si los grupos terminan antes del tope, sin horario, y planilla para Excel (CSV).
 - [x] Cuadro de cada categoría: restricciones por grupo, partidos sin horario posible (o con 1–2) y «Cambiar parejas de grupo».
+- [x] Selector de productos con búsqueda en el mismo cuadro (consumos de torneo, consumos de la reserva y «sale del stock de»): muestra cuánto queda y la cantidad no pasa del stock. «Anotar consumo» ya no se desborda con nombres largos.

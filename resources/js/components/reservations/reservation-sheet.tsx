@@ -1,6 +1,7 @@
 import { ConfirmAction } from '@/components/padel/confirm-action';
 import { EnumBadge } from '@/components/padel/enum-badge';
 import { Field, MoneyInput, NativeSelect } from '@/components/padel/field';
+import { maxQty, ProductPicker } from '@/components/padel/product-picker';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -422,6 +423,7 @@ function Extras({
     const products = r.products ?? [];
     const [productId, setProductId] = useState('');
     const [qty, setQty] = useState(1);
+    const chosen = products.find((p) => String(p.id) === productId);
     const players = (r.slots ?? []).map((s) => s.player).filter((p): p is NonNullable<typeof p> => !!p);
     const [who, setWho] = useState('');
     const extras = r.extras ?? [];
@@ -486,21 +488,22 @@ function Extras({
                             ))}
                         </NativeSelect>
                     )}
-                    <NativeSelect value={productId} onChange={(e) => setProductId(e.target.value)} className="min-w-0 flex-1">
-                        <option value="">Agregar producto…</option>
-                        {products.map((p) => (
-                            <option key={p.id} value={p.id} disabled={p.stock !== null && p.stock <= 0}>
-                                {p.name} · {clp(p.price)}
-                                {p.stock !== null && p.stock <= 0 ? ' (agotado)' : ''}
-                            </option>
-                        ))}
-                    </NativeSelect>
+                    <ProductPicker
+                        products={products}
+                        value={productId ? Number(productId) : null}
+                        onChange={(id) => {
+                            setProductId(id ? String(id) : '');
+                            setQty(1);
+                        }}
+                        placeholder="Agregar producto…"
+                        className="min-w-0 flex-1 basis-48"
+                    />
                     <input
                         type="number"
                         min={1}
-                        max={99}
+                        max={maxQty(chosen)}
                         value={qty}
-                        onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))}
+                        onChange={(e) => setQty(Math.min(maxQty(chosen), Math.max(1, Number(e.target.value) || 1)))}
                         className="border-input bg-background h-10 w-14 rounded-md border px-2 text-center text-sm"
                         aria-label="Cantidad"
                     />

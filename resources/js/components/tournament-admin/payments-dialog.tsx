@@ -1,4 +1,5 @@
-import { Field, MoneyInput, NativeSelect } from '@/components/padel/field';
+import { Field, MoneyInput } from '@/components/padel/field';
+import { maxQty, ProductPicker } from '@/components/padel/product-picker';
 import { MethodPicker } from '@/components/reservations/method-picker';
 import { NoProductsHint } from '@/components/reservations/reservation-sheet';
 import { Button } from '@/components/ui/button';
@@ -278,7 +279,7 @@ export function PaymentsDialog({
             </Dialog>
             <PayDialog reg={paying} onClose={() => setPaying(null)} methods={methods} />
             <Dialog open={!!adding} onOpenChange={(v) => !v && setAdding(null)}>
-                <DialogContent className="sm:max-w-sm">
+                <DialogContent className="sm:max-w-md">
                     {adding && <AddExtraForm key={adding.id} reg={adding} products={products} onClose={() => setAdding(null)} />}
                 </DialogContent>
             </Dialog>
@@ -357,15 +358,15 @@ function ExtrasList({ reg, canRefund }: { reg: Registration; canRefund: boolean 
 
 /** Anotar un consumo a uno de los jugadores de la pareja. */
 function AddExtraForm({ reg, products, onClose }: { reg: Registration; products: CatalogProduct[]; onClose: () => void }) {
-    const form = useForm({ product_id: '', quantity: 1, player: 1 });
+    const form = useForm({ product_id: null as number | null, quantity: 1, player: 1 });
     const { data, setData, processing } = form;
-    const product = products.find((p) => String(p.id) === data.product_id);
+    const product = products.find((p) => p.id === data.product_id);
     const players = [reg.player1, reg.player2].filter(Boolean) as UserBrief[];
     return (
         <>
             <DialogHeader>
                 <DialogTitle className="font-display text-xl">Anotar consumo</DialogTitle>
-                <DialogDescription>{reg.full_name || reg.name}</DialogDescription>
+                <DialogDescription className="break-words">{reg.full_name || reg.name}</DialogDescription>
             </DialogHeader>
             <form
                 className="grid gap-4"
@@ -382,38 +383,37 @@ function AddExtraForm({ reg, products, onClose }: { reg: Registration; products:
             >
                 {products.length === 0 && <NoProductsHint />}
                 <Field label="¿A quién?">
-                    <div className="flex gap-2">
+                    <div className="grid grid-cols-2 gap-2">
                         {players.map((p, i) => (
                             <Button
                                 key={p.id}
                                 type="button"
                                 variant={data.player === i + 1 ? 'default' : 'outline'}
-                                className="flex-1"
+                                className="h-auto min-h-10 min-w-0 px-3 py-2 text-sm leading-tight whitespace-normal"
                                 onClick={() => setData('player', i + 1)}
+                                title={p.name}
                             >
-                                {p.name}
+                                <span className="line-clamp-2 break-words">{p.name}</span>
                             </Button>
                         ))}
                     </div>
                 </Field>
                 <Field label="Producto">
-                    <NativeSelect value={data.product_id} onChange={(e) => setData('product_id', e.target.value)} autoFocus>
-                        <option value="">Elige…</option>
-                        {products.map((p) => (
-                            <option key={p.id} value={p.id} disabled={p.stock !== null && p.stock <= 0}>
-                                {p.name} · {clp(p.price)}
-                                {p.stock !== null && p.stock <= 0 ? ' (agotado)' : ''}
-                            </option>
-                        ))}
-                    </NativeSelect>
+                    <ProductPicker
+                        products={products}
+                        value={data.product_id}
+                        onChange={(id) => setData((d) => ({ ...d, product_id: id, quantity: 1 }))}
+                        autoFocus
+                    />
                 </Field>
                 <Field label="Cantidad">
                     <Input
+                        className="w-24"
                         type="number"
                         min={1}
-                        max={99}
+                        max={maxQty(product)}
                         value={data.quantity}
-                        onChange={(e) => setData('quantity', Math.max(1, Number(e.target.value) || 1))}
+                        onChange={(e) => setData('quantity', Math.min(maxQty(product), Math.max(1, Number(e.target.value) || 1)))}
                     />
                 </Field>
                 <DialogFooter className="gap-2">
@@ -441,7 +441,7 @@ function PayExtrasForm({ reg, methods, onClose }: { reg: Registration; methods: 
         <>
             <DialogHeader>
                 <DialogTitle className="font-display text-xl">Cobrar consumos</DialogTitle>
-                <DialogDescription>{reg.full_name || reg.name}</DialogDescription>
+                <DialogDescription className="break-words">{reg.full_name || reg.name}</DialogDescription>
             </DialogHeader>
             <div className="grid gap-4">
                 {players.length > 1 && (

@@ -1,6 +1,7 @@
 import { EmptyState } from '@/components/padel/empty-state';
 import { Field, MoneyInput, NativeSelect } from '@/components/padel/field';
 import { PageHeader } from '@/components/padel/page-header';
+import { ProductPicker } from '@/components/padel/product-picker';
 import { StatCard } from '@/components/padel/stat-card';
 import { MethodPicker } from '@/components/reservations/method-picker';
 import { Button } from '@/components/ui/button';
@@ -436,17 +437,14 @@ function ProductDialog({
                             {form.data.by_portions && (
                                 <div className="grid grid-cols-[1fr_8rem] gap-3">
                                     <Field label="Sale del stock de" error={form.errors.stock_source_id}>
-                                        <NativeSelect
-                                            value={form.data.stock_source_id}
-                                            onChange={(e) => form.setData('stock_source_id', e.target.value === '' ? '' : Number(e.target.value))}
-                                        >
-                                            <option value="">Elige un producto…</option>
-                                            {sources.map((p) => (
-                                                <option key={p.id} value={p.id}>
-                                                    {p.name} ({p.stock} u.)
-                                                </option>
-                                            ))}
-                                        </NativeSelect>
+                                        <ProductPicker
+                                            products={sources.map((p) => ({ id: p.id, name: p.name, hint: `${p.stock} u.` }))}
+                                            value={form.data.stock_source_id === '' ? null : form.data.stock_source_id}
+                                            onChange={(id) => form.setData('stock_source_id', id ?? '')}
+                                            placeholder="Buscar producto…"
+                                            showPrice={false}
+                                            allowSoldOut
+                                        />
                                     </Field>
                                     <Field label="Partes por unidad" error={form.errors.portions}>
                                         <Input
