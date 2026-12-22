@@ -219,3 +219,4 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Productos que se venden por partes de otro (p. ej. «1/4 de tarro» descuenta del stock de tarros: cada 4 cuartos, un tarro).
 - [x] Grilla de reservas: botón para ocultar los montos (facturado, cobrado, por cobrar y «Debe $…»); se recuerda en ese computador.
 - [x] Deudores en pestañas: «Reservas y consumos» (por defecto), «Torneos» y «Todo».
+- [x] Llave final rediseñada estilo transmisión: panel oscuro, líneas curvas que salen de la pareja ganadora e iluminan su camino, final destacada y tarjeta dorada de campeones (sitio, panel y TV).

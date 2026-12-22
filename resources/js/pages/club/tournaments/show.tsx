@@ -561,17 +561,13 @@ function CategoryView({ cat, tournament }: { cat: CategoryData; tournament: Tour
             {cat.knockout.length > 0 && (
                 <section>
                     <SectionHead icon={Swords} title="Cuadro final" hint="Toca un partido para ver el detalle" />
-                    <div className="from-muted/60 to-card rounded-2xl border bg-gradient-to-br p-4">
-                        <Bracket matches={cat.knockout} matchHref={href} />
-                    </div>
+                    <Bracket matches={cat.knockout} matchHref={href} />
                 </section>
             )}
             {cat.consolation.length > 0 && (
                 <section>
                     <SectionHead icon={Swords} title="Cuadro de consolación" />
-                    <div className="bg-muted/30 rounded-2xl border p-4">
-                        <Bracket matches={cat.consolation} matchHref={href} />
-                    </div>
+                    <Bracket matches={cat.consolation} matchHref={href} />
                 </section>
             )}
 

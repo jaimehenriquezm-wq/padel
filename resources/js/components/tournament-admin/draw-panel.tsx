@@ -166,18 +166,14 @@ export function DrawPanel({ category, onMatch }: { category: CategoryData; onMat
                     >
                         Llave final
                     </SectionTitle>
-                    <div className="bg-card rounded-2xl border p-4 sm:p-5">
-                        <Bracket matches={knockout} onMatchClick={onMatch} />
-                    </div>
+                    <Bracket matches={knockout} onMatchClick={onMatch} />
                 </section>
             )}
 
             {consolation.length > 0 && (
                 <section>
                     <SectionTitle>Consolación</SectionTitle>
-                    <div className="bg-card rounded-2xl border p-4 sm:p-5">
-                        <Bracket matches={consolation} onMatchClick={onMatch} />
-                    </div>
+                    <Bracket matches={consolation} onMatchClick={onMatch} />
                 </section>
             )}
 

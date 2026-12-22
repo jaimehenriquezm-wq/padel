@@ -1,5 +1,5 @@
 import { useAutoRefresh, useNow } from '@/components/club/live';
-import { Bracket } from '@/components/padel/bracket';
+import { Bracket, bracketWidth } from '@/components/padel/bracket';
 import { ClubLogo, PadeleaMark } from '@/components/padel/club-logo';
 import { LiveBadge } from '@/components/padel/enum-badge';
 import {
@@ -69,7 +69,7 @@ export default function TournamentTv({ tournament, categories, schedule, live_co
                     key: `k${c.id}`,
                     title: c.full_name,
                     subtitle: 'Cuadro final',
-                    width: new Set(c.knockout.map((m) => m.round)).size * 256,
+                    width: bracketWidth(c.knockout),
                     render: () => <Bracket matches={c.knockout} className="mx-0 px-0" />,
                 });
             if (c.groups.length)
