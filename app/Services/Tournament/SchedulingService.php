@@ -12,6 +12,7 @@ use App\Models\Court;
 use App\Models\CourtBlock;
 use App\Models\Tournament;
 use App\Models\TournamentCategory;
+use App\Models\TournamentGroup;
 use App\Models\TournamentMatch;
 use App\Models\User;
 use App\Services\ReservationService;
@@ -70,13 +71,16 @@ class SchedulingService
             throw new BusinessRuleException('Elige al menos una categoría del torneo.');
         }
 
+        // Dentro de cada ronda van primero los partidos con más restricciones: así toman los pocos horarios que les sirven.
         $queue = collect($board->matches)
             ->filter(fn (TournamentMatch $m) => $targetIds->contains($m->tournament_category_id) && $this->schedulable($m))
-            ->sortBy(fn (TournamentMatch $m) => [self::STAGE_ORDER[$m->stage->value] ?? 9, $m->round, $m->stage === MatchStage::Consolation ? 1 : 0, $m->tournament_category_id, $m->position])
+            ->sortBy(fn (TournamentMatch $m) => [self::STAGE_ORDER[$m->stage->value] ?? 9, $m->round, $m->stage === MatchStage::Consolation ? 1 : 0,
+                -($board->restrictionCount($m, 1) + $board->restrictionCount($m, 2)), $m->tournament_category_id, $m->position])
             ->values()->all();
+        $groupsUntil = $o['groups_until'] ? CarbonImmutable::parse($o['groups_until']) : null;
 
         $scheduled = 0;
-        DB::transaction(function () use (&$queue, &$scheduled, $board, $tournament, $o) {
+        DB::transaction(function () use (&$queue, &$scheduled, $board, $tournament, $o, $groupsUntil) {
             foreach ($board->slotTimes() as $t) {
                 if (! $queue) {
                     break;
@@ -90,6 +94,9 @@ class SchedulingService
                         continue;
                     }
                     foreach ($queue as $k => $m) {
+                        if ($groupsUntil && $this->isGroupStage($m) && $end->gt($groupsUntil)) {
+                            continue;
+                        }
                         // Partidos de llave sin equipos aún: se programan igual, después de sus partidos de origen.
                         if (! $board->feedersDone($m, $t) || ! $board->playersFree($m->allPlayerIds(), $t, $end)
                             || $board->restrictionConflicts($m, $t, $end)) {
@@ -133,6 +140,122 @@ class SchedulingService
             $this->reservations, $this->availability);
     }
 
+    /**
+     * Prueba la programación sin guardar nada: cuántos partidos caben y hasta cuándo quedaría cada día.
+     *
+     * @return array{scheduled:int, unscheduled:int, summary:array}
+     */
+    public function simulate(Tournament $tournament, array $o): array
+    {
+        DB::beginTransaction();
+        try {
+            $r = $this->plan($tournament, $o, false);
+            $summary = $this->summary($tournament);
+        } finally {
+            DB::rollBack();
+        }
+
+        return ['scheduled' => $r['scheduled'], 'unscheduled' => $r['unscheduled'], 'summary' => $summary];
+    }
+
+    /**
+     * Planilla resumida de la programación: partidos por día (desde y hasta qué hora, por fase),
+     * cuándo termina la fase de grupos y cuántos partidos quedan sin horario.
+     */
+    public function summary(Tournament $tournament): array
+    {
+        $catIds = TournamentCategory::withoutGlobalScopes()->where('tournament_id', $tournament->id)->pluck('id');
+        $matches = TournamentMatch::withoutGlobalScopes()->whereIn('tournament_category_id', $catIds)
+            ->where('status', '!=', MatchStatus::Bye->value)->get();
+        $scheduled = $matches->whereNotNull('scheduled_at');
+        $endOf = fn (TournamentMatch $m) => CarbonImmutable::parse($m->scheduled_at)->addMinutes($m->duration_minutes ?: 60);
+        $days = $scheduled->groupBy(fn ($m) => CarbonImmutable::parse($m->scheduled_at)->toDateString())->sortKeys()
+            ->map(function ($list, $date) use ($endOf) {
+                $first = $list->min('scheduled_at');
+                $last = $list->sortByDesc('scheduled_at')->first();
+
+                return [
+                    'date' => $date,
+                    'label' => app(AvailabilityService::class)->dayLabel($date),
+                    'count' => $list->count(),
+                    'from' => CarbonImmutable::parse($first)->format('H:i'),
+                    'to' => $endOf($last)->format('H:i'),
+                    'groups' => $list->filter(fn ($m) => $this->isGroupStage($m))->count(),
+                    'knockout' => $list->reject(fn ($m) => $this->isGroupStage($m))->count(),
+                ];
+            })->values();
+        $groupEnd = $scheduled->filter(fn ($m) => $this->isGroupStage($m))->map($endOf)->max();
+        $pending = $matches->whereNull('scheduled_at');
+
+        return [
+            'total' => $matches->count(),
+            'scheduled' => $scheduled->count(),
+            'days' => $days->all(),
+            'groups_end' => $groupEnd ? app(AvailabilityService::class)->dayLabel($groupEnd->toDateString()).' '.$groupEnd->format('H:i') : null,
+            'groups_end_at' => $groupEnd?->format('Y-m-d H:i'),
+            'unscheduled_groups' => $pending->filter(fn ($m) => $this->isGroupStage($m))->count(),
+            'unscheduled_knockout' => $pending->reject(fn ($m) => $this->isGroupStage($m))->count(),
+        ];
+    }
+
+    /**
+     * Choques de restricciones de la fase de grupos, por categoría y grupo: las parejas con restricciones y los partidos
+     * que no tienen ningún horario posible (o muy pocos) dentro de las jornadas guardadas, para resolverlos antes de programar.
+     *
+     * @return array<int, list<array{group:string, pairs:list<array{id:int, name:string, text:string}>, matches:list<array{id:int, label:string, options:int}>}>>
+     */
+    public function restrictionReport(Tournament $tournament): array
+    {
+        $o = $this->cleanOptions($tournament, $this->options($tournament));
+        try {
+            $board = $this->board($tournament, $o);
+        } catch (BusinessRuleException) {
+            return [];
+        }
+        $until = $o['groups_until'] ? CarbonImmutable::parse($o['groups_until']) : null;
+        $slots = array_values(array_filter($board->slotTimes(), function ($t) use ($board, $until) {
+            $end = $t->addMinutes($board->slot);
+
+            return ! $board->inFreeBlock($t, $end) && (! $until || $end->lte($until));
+        }));
+        $availability = app(AvailabilityService::class);
+
+        $out = [];
+        $groups = TournamentGroup::withoutGlobalScopes()->with('registrations.player1', 'registrations.player2')
+            ->whereIn('tournament_category_id', TournamentCategory::withoutGlobalScopes()->where('tournament_id', $tournament->id)->pluck('id'))
+            ->orderBy('sort')->get();
+        foreach ($groups as $g) {
+            $matches = [];
+            foreach ($board->matches as $m) {
+                if ($m->tournament_group_id !== $g->id || $m->isDone()) {
+                    continue;
+                }
+                $options = 0;
+                foreach ($slots as $t) {
+                    if (! $board->restrictionConflicts($m, $t, $t->addMinutes($board->slot))) {
+                        $options++;
+                    }
+                }
+                if ($options <= 2) {
+                    $matches[] = ['id' => $m->id, 'label' => $m->teamName(1).' vs '.$m->teamName(2), 'options' => $options];
+                }
+            }
+            $pairs = $g->registrations->filter(fn ($r) => $r->unavailability)->map(fn ($r) => [
+                'id' => $r->id, 'name' => $r->name(), 'text' => (string) $availability->describe($r->unavailability),
+            ])->values()->all();
+            if ($pairs || $matches) {
+                $out[$g->tournament_category_id][] = ['group' => $g->name, 'pairs' => $pairs, 'matches' => $matches];
+            }
+        }
+
+        return $out;
+    }
+
+    public function isGroupStage(TournamentMatch $m): bool
+    {
+        return in_array($m->stage, [MatchStage::Group, MatchStage::Americano], true);
+    }
+
     /** Últimas opciones de programación del torneo o, si no hay, una jornada por día de 09:00 a 22:00 con todas las canchas. */
     public function options(Tournament $tournament): array
     {
@@ -145,6 +268,7 @@ class SchedulingService
             'rest_minutes' => (int) ($saved['rest_minutes'] ?? 0),
             'category_ids' => $saved['category_ids'] ?? null,
             'free_blocks' => $saved['free_blocks'] ?? [],
+            'groups_until' => $saved['groups_until'] ?? null,
         ];
     }
 
@@ -346,6 +470,8 @@ class SchedulingService
             'rest_minutes' => max(0, (int) ($o['rest_minutes'] ?? 0)),
             'category_ids' => isset($o['category_ids']) && $o['category_ids'] ? array_values(array_map('intval', $o['category_ids'])) : null,
             'free_blocks' => $range($o['free_blocks'] ?? [], 'los bloques libres'),
+            // Hora tope de la fase de grupos: después de esa hora solo se programan partidos de llave.
+            'groups_until' => blank($o['groups_until'] ?? null) ? null : CarbonImmutable::parse($o['groups_until'])->format('Y-m-d H:i'),
         ];
     }
 }

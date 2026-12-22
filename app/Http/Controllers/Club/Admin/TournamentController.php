@@ -131,6 +131,10 @@ class TournamentController extends Controller
             'venue_courts' => $tournament->venueCourts()->withCount('tournamentMatches')->get()
                 ->map(fn (Court $c) => ['id' => $c->id, 'name' => $c->name, 'venue' => $c->venue, 'matches' => $c->tournament_matches_count]),
             'schedule_options' => app(SchedulingService::class)->options($tournament),
+            // Planilla: partidos por día y hasta cuándo va la fase de grupos.
+            'schedule_summary' => app(SchedulingService::class)->summary($tournament),
+            // Choques de restricciones por categoría y grupo (con las jornadas guardadas).
+            'restriction_report' => app(SchedulingService::class)->restrictionReport($tournament),
             // Resultado de la última programación: partidos que quedaron sin horario y sus sugerencias.
             'schedule_report' => session('schedule_report'),
             'formats' => CategoryFormat::options(),
@@ -203,26 +207,7 @@ class TournamentController extends Controller
 
     public function schedule(Request $request, Tournament $tournament, SchedulingService $scheduler)
     {
-        $range = fn (string $key, bool $required) => [
-            $key => [$required ? 'required' : 'nullable', 'array', $required ? 'min:1' : 'min:0', 'max:60'],
-            "{$key}.*.date" => ['required', 'date'],
-            "{$key}.*.from" => ['required', 'date_format:H:i'],
-            "{$key}.*.to" => ['required', 'date_format:H:i'],
-        ];
-        $data = $request->validate([
-            'court_ids' => ['required', 'array', 'min:1'],
-            'court_ids.*' => ['integer'],
-            'slot_minutes' => ['required', 'integer', 'min:15', 'max:180'],
-            'rest_minutes' => ['nullable', 'integer', 'min:0', 'max:180'],
-            'category_ids' => ['nullable', 'array'],
-            'category_ids.*' => ['integer'],
-            ...$range('days', true),
-            ...$range('free_blocks', false),
-        ], [
-            'days.required' => 'Agrega al menos una jornada.',
-            'days.*.from.date_format' => 'Indica la hora de inicio de cada jornada.',
-            'days.*.to.date_format' => 'Indica la hora de término de cada jornada.',
-        ]);
+        $data = $this->scheduleOptions($request);
         $pending = TournamentMatch::withoutGlobalScopes()->whereIn('tournament_category_id', $tournament->categories()->pluck('id'))
             ->whereNull('scheduled_at')->pluck('id');
         $r = $scheduler->plan($tournament, $data);
@@ -236,6 +221,79 @@ class TournamentController extends Controller
         }
 
         return back()->with('success', $msg)->with('schedule_report', $r['unplaced']);
+    }
+
+    /** Prueba la programación sin guardar: cuántos caben y hasta cuándo quedaría (JSON). */
+    public function simulateSchedule(Request $request, Tournament $tournament, SchedulingService $scheduler)
+    {
+        return response()->json($scheduler->simulate($tournament, $this->scheduleOptions($request)));
+    }
+
+    /** Planilla de la programación para Excel: un partido por fila. */
+    public function scheduleSheet(Tournament $tournament)
+    {
+        $rows = TournamentMatch::withoutGlobalScopes()->with(['category', 'group', 'court', 'team1', 'team2'])
+            ->whereIn('tournament_category_id', $tournament->categories()->pluck('id'))
+            ->where('status', '!=', 'bye')->get()
+            ->sortBy(fn ($m) => [$m->scheduled_at ? 0 : 1, $m->scheduled_at?->timestamp ?? 0, $m->court?->sort ?? 0]);
+        $availability = app(AvailabilityService::class);
+        $out = fopen('php://temp', 'r+');
+        fwrite($out, "\xEF\xBB\xBF"); // BOM: Excel abre bien los tildes
+        fputcsv($out, ['Día', 'Hora', 'Cancha', 'Categoría', 'Fase', 'Grupo / ronda', 'Pareja 1', 'Pareja 2', 'Resultado', 'Restricciones'], ';');
+        foreach ($rows as $m) {
+            $restr = collect([$m->team1, $m->team2])->filter(fn ($r) => $r?->unavailability)
+                ->map(fn ($r) => $r->name().': '.$availability->describe($r->unavailability))->implode(' | ');
+            fputcsv($out, [
+                $m->scheduled_at ? $availability->dayLabel($m->scheduled_at->toDateString()) : 'Sin horario',
+                $m->scheduled_at?->format('H:i') ?? '',
+                $m->courtLabel() ?? '',
+                $m->category?->name, $m->stage->getLabel(), $m->group?->name ?? $m->roundLabel(),
+                $m->teamName(1), $m->teamName(2), $m->isDone() ? $m->scoreLine() : '', $restr,
+            ], ';');
+        }
+        rewind($out);
+        $csv = stream_get_contents($out);
+
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="programacion-'.$tournament->slug.'.csv"',
+        ]);
+    }
+
+    /** Cambia dos parejas de grupo (para resolver choques de restricciones). */
+    public function swapPairs(Request $request, TournamentCategory $category, DrawService $draws)
+    {
+        $data = $request->validate(['a' => ['required', 'integer'], 'b' => ['required', 'integer']]);
+        $draws->swapPairs($category, $data['a'], $data['b'], $request->user());
+
+        return back()->with('success', 'Parejas cambiadas de grupo. Si ya estaban programadas, conservan el horario: revisa que les sirva.');
+    }
+
+    protected function scheduleOptions(Request $request): array
+    {
+        $range = fn (string $key, bool $required) => [
+            $key => [$required ? 'required' : 'nullable', 'array', $required ? 'min:1' : 'min:0', 'max:60'],
+            "{$key}.*.date" => ['required', 'date'],
+            "{$key}.*.from" => ['required', 'date_format:H:i'],
+            "{$key}.*.to" => ['required', 'date_format:H:i'],
+        ];
+
+        return $request->validate([
+            'court_ids' => ['required', 'array', 'min:1'],
+            'court_ids.*' => ['integer'],
+            'slot_minutes' => ['required', 'integer', 'min:15', 'max:180'],
+            'rest_minutes' => ['nullable', 'integer', 'min:0', 'max:180'],
+            'category_ids' => ['nullable', 'array'],
+            'category_ids.*' => ['integer'],
+            'groups_until' => ['nullable', 'date_format:Y-m-d H:i'],
+            ...$range('days', true),
+            ...$range('free_blocks', false),
+        ], [
+            'days.required' => 'Agrega al menos una jornada.',
+            'days.*.from.date_format' => 'Indica la hora de inicio de cada jornada.',
+            'days.*.to.date_format' => 'Indica la hora de término de cada jornada.',
+            'groups_until.date_format' => 'Indica el día y la hora tope de la fase de grupos.',
+        ]);
     }
 
     /** Sugerencias para un partido sin horario, con las últimas opciones de programación del torneo (JSON). */

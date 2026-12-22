@@ -11,6 +11,7 @@ import { RegistrantsDialog } from '@/components/tournament-admin/registrants-dia
 import { RegistrationsPanel } from '@/components/tournament-admin/registrations-panel';
 import { ResultDialog } from '@/components/tournament-admin/result-dialog';
 import { ScheduleDialog } from '@/components/tournament-admin/schedule-dialog';
+import { ScheduleSummaryCard } from '@/components/tournament-admin/schedule-summary';
 import { ShareDialog } from '@/components/tournament-admin/share-dialog';
 import { TournamentFormDialog } from '@/components/tournament-admin/tournament-form-dialog';
 import { ACTIVE_REG, type CategoryData, type ShowProps } from '@/components/tournament-admin/types';
@@ -317,6 +318,14 @@ export default function TournamentShow(props: ShowProps) {
                     <InterclubResultDialog key={icMatch.id} match={icMatch} teams={props.interclub_teams ?? []} onClose={() => setIcMatch(null)} />
                 )}
 
+                {!interclub && props.schedule_summary && (
+                    <ScheduleSummaryCard
+                        summary={props.schedule_summary}
+                        groupsUntil={props.schedule_options?.groups_until}
+                        sheetUrl={route('admin.tournaments.schedule.sheet', { tournament: t.slug })}
+                        onSchedule={() => setScheduling(true)}
+                    />
+                )}
                 {!finished && !interclub && <UnscheduledPanel categories={categories} report={props.schedule_report ?? null} onMatch={openMatch} />}
 
                 {/* Categorías */}
@@ -379,6 +388,7 @@ export default function TournamentShow(props: ShowProps) {
                                 onEdit={() => setEditingCat(current)}
                                 onMatch={openMatch}
                                 methods={methods}
+                                restrictions={props.restriction_report}
                                 interclub={
                                     interclub
                                         ? {
@@ -500,7 +510,9 @@ function CategorySection({
     onMatch,
     methods,
     interclub,
+    restrictions,
 }: {
+    restrictions?: ShowProps['restriction_report'];
     interclub?: {
         tournament: ShowProps['tournament'];
         matches: NonNullable<ShowProps['interclub_matches']>;
@@ -610,7 +622,7 @@ function CategorySection({
 
             <div className="pt-5">
                 {sub === 'inscritos' && <RegistrationsPanel category={c} methods={methods} />}
-                {sub === 'cuadro' && !interclub && <DrawPanel category={c} onMatch={onMatch} />}
+                {sub === 'cuadro' && !interclub && <DrawPanel category={c} onMatch={onMatch} restrictions={restrictions?.[c.id] ?? []} />}
                 {sub === 'partidos' && !interclub && <MatchesPanel category={c} onMatch={onMatch} />}
                 {sub === 'partidos' && interclub && (
                     <InterclubPanel

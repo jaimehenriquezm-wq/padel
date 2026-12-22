@@ -7,8 +7,10 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import type { Tournament } from '@/types';
 import { useForm } from '@inertiajs/react';
-import { CalendarClock, Coffee, Loader2, MapPin, Plus, X } from 'lucide-react';
-import { type CategoryData, keep } from './types';
+import { CalendarClock, CircleAlert, CircleCheck, Coffee, Flag, FlaskConical, Loader2, MapPin, Plus, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { postJson } from '../reservations/http';
+import { type CategoryData, keep, type ScheduleSummary } from './types';
 
 export interface TournamentCourt {
     id: number;
@@ -30,6 +32,8 @@ export interface ScheduleOptions {
     rest_minutes: number;
     category_ids: number[] | null;
     free_blocks: TimeRange[];
+    /** Hora tope de la fase de grupos («Y-m-d H:i»); null = sin tope. */
+    groups_until?: string | null;
 }
 
 /**
@@ -66,8 +70,33 @@ export function ScheduleDialog({
         rest_minutes: options.rest_minutes as number | '',
         category_ids: savedCats.length ? savedCats : drawn,
         free_blocks: options.free_blocks,
+        groups_until: (options.groups_until ?? '') as string,
     });
     const { data, setData, errors, processing } = form;
+    const [untilDate, untilTime] = data.groups_until ? data.groups_until.split(' ') : ['', '16:00'];
+    const setUntil = (date: string, time: string) => {
+        setData('groups_until', date ? `${date} ${time || '16:00'}` : '');
+        setSim(null);
+    };
+    // Simulación: prueba la programación sin guardar, para ajustar jornadas y tope antes de confirmar.
+    const [sim, setSim] = useState<{ scheduled: number; unscheduled: number; summary: ScheduleSummary } | null>(null);
+    const [simError, setSimError] = useState<string | null>(null);
+    const [simulating, setSimulating] = useState(false);
+    // Si cambian las opciones, la simulación anterior ya no vale.
+    const key = JSON.stringify(data);
+    useEffect(() => setSim(null), [key]);
+    const simulate = async () => {
+        setSimulating(true);
+        setSimError(null);
+        try {
+            setSim(await postJson(route('admin.tournaments.schedule.simulate', { tournament: tournament.slug }), data));
+        } catch (e) {
+            setSim(null);
+            setSimError((e as Error).message);
+        } finally {
+            setSimulating(false);
+        }
+    };
     const toggle = (key: 'court_ids' | 'category_ids', id: number) =>
         setData(key, data[key].includes(id) ? data[key].filter((x) => x !== id) : [...data[key], id]);
     const pending = categories
@@ -123,6 +152,41 @@ export function ScheduleDialog({
                             ))}
                         </div>
                         {errors.court_ids && <p className="text-destructive mt-1 text-sm">{errors.court_ids}</p>}
+                    </div>
+
+                    <div className="rounded-xl border-2 border-amber-300 bg-amber-50/70 p-3 dark:border-amber-500/40 dark:bg-amber-500/10">
+                        <div className="flex items-center gap-1.5 text-[13px] font-semibold">
+                            <Flag className="size-4 text-amber-600" /> Fase de grupos hasta
+                        </div>
+                        <p className="text-muted-foreground mt-0.5 mb-2 text-xs">
+                            Los partidos de grupos solo se programan antes de esta hora. Lo que no alcance queda sin horario, y el resto del torneo
+                            queda libre para la llave final.
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <select
+                                value={untilDate}
+                                onChange={(e) => setUntil(e.target.value, untilTime)}
+                                aria-label="Día tope de la fase de grupos"
+                                className="border-input bg-background h-9 rounded-md border px-2 text-sm capitalize"
+                            >
+                                <option value="">Sin tope</option>
+                                {days.map((d) => (
+                                    <option key={d} value={d}>
+                                        {shortDay(d)} · {d.split('-').reverse().slice(0, 2).join('/')}
+                                    </option>
+                                ))}
+                            </select>
+                            {untilDate && (
+                                <Input
+                                    type="time"
+                                    value={untilTime}
+                                    onChange={(e) => setUntil(untilDate, e.target.value)}
+                                    className="h-9 w-28"
+                                    aria-label="Hora tope de la fase de grupos"
+                                />
+                            )}
+                        </div>
+                        {errors.groups_until && <p className="text-destructive mt-1 text-sm">{errors.groups_until}</p>}
                     </div>
 
                     <RangeList
@@ -196,9 +260,16 @@ export function ScheduleDialog({
                             ))}
                         </div>
                     </div>
-                    <div className="bg-muted/50 rounded-xl px-3 py-2 text-sm">
-                        <strong className="tabular">{pending}</strong> partidos sin horario en las categorías elegidas.
+                    <div className="bg-muted/50 flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm">
+                        <span>
+                            <strong className="tabular">{pending}</strong> partidos sin horario en las categorías elegidas.
+                        </span>
+                        <Button type="button" variant="outline" size="sm" onClick={simulate} disabled={simulating || !data.days.length}>
+                            {simulating ? <Loader2 className="animate-spin" /> : <FlaskConical />} Simular (sin guardar)
+                        </Button>
                     </div>
+                    {simError && <p className="text-destructive text-sm">{simError}</p>}
+                    {sim && <SimulationResult sim={sim} groupsUntil={data.groups_until} />}
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                             Cancelar
@@ -293,5 +364,81 @@ function RangeList({
             </Button>
             {errors.length > 0 && <p className="text-destructive mt-1 text-sm">{Array.from(new Set(errors)).join(' ')}</p>}
         </div>
+    );
+}
+
+/** Resultado de «Simular»: cuántos partidos caben, hasta cuándo va la fase de grupos y cómo queda cada día. */
+function SimulationResult({ sim, groupsUntil }: { sim: { scheduled: number; unscheduled: number; summary: ScheduleSummary }; groupsUntil: string }) {
+    const ok = sim.unscheduled === 0;
+    const s = sim.summary;
+    return (
+        <div
+            className={cn(
+                'rounded-xl border-2 p-3 text-sm',
+                ok
+                    ? 'border-emerald-300 bg-emerald-50/60 dark:border-emerald-500/40 dark:bg-emerald-500/10'
+                    : 'border-rose-300 bg-rose-50/60 dark:border-rose-500/40 dark:bg-rose-500/10',
+            )}
+        >
+            <div className="flex items-start gap-2 font-semibold">
+                {ok ? (
+                    <CircleCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+                ) : (
+                    <CircleAlert className="mt-0.5 size-4 shrink-0 text-rose-600" />
+                )}
+                <span>
+                    {ok
+                        ? `Caben todos: se programarían ${sim.scheduled} partidos.`
+                        : `Se programarían ${sim.scheduled} y quedarían ${sim.unscheduled} sin horario`}
+                    {!ok && s.unscheduled_groups > 0 && ` (${s.unscheduled_groups} de grupos)`}
+                    {!ok && '.'}
+                </span>
+            </div>
+            {s.groups_end && (
+                <p className="text-muted-foreground mt-1">
+                    La fase de grupos terminaría el <strong className="text-foreground">{s.groups_end}</strong>
+                    {groupsUntil && ` (tope: ${groupsUntil.split(' ')[1]} del ${shortDay(groupsUntil.split(' ')[0])})`}.
+                </p>
+            )}
+            {!ok && (
+                <p className="text-muted-foreground mt-1 text-xs">
+                    Para que quepan: agrega jornadas o canchas, mueve el tope más tarde o revisa las restricciones de las parejas (en el Cuadro de
+                    cada categoría).
+                </p>
+            )}
+            <ScheduleDays days={s.days} className="mt-2" />
+            <p className="text-muted-foreground mt-2 text-xs">Es solo una prueba: no se guardó nada. Toca «Programar» para confirmar.</p>
+        </div>
+    );
+}
+
+/** Tabla día a día: cuántos partidos, desde y hasta qué hora, grupos y llave. */
+export function ScheduleDays({ days, className }: { days: ScheduleSummary['days']; className?: string }) {
+    if (!days.length) return null;
+    return (
+        <table className={cn('w-full text-left text-xs', className)}>
+            <thead className="text-muted-foreground">
+                <tr>
+                    <th className="py-1 font-semibold">Día</th>
+                    <th className="py-1 text-right font-semibold">Partidos</th>
+                    <th className="py-1 text-right font-semibold">Desde</th>
+                    <th className="py-1 text-right font-semibold">Hasta</th>
+                    <th className="py-1 text-right font-semibold">Grupos</th>
+                    <th className="py-1 text-right font-semibold">Llave</th>
+                </tr>
+            </thead>
+            <tbody className="tabular divide-y">
+                {days.map((d) => (
+                    <tr key={d.date}>
+                        <td className="py-1 font-medium capitalize">{d.label}</td>
+                        <td className="py-1 text-right font-semibold">{d.count}</td>
+                        <td className="py-1 text-right">{d.from}</td>
+                        <td className="py-1 text-right">{d.to}</td>
+                        <td className="py-1 text-right">{d.groups || '–'}</td>
+                        <td className="py-1 text-right">{d.knockout || '–'}</td>
+                    </tr>
+                ))}
+            </tbody>
+        </table>
     );
 }

@@ -224,3 +224,6 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Comando `padelea:torneo-prueba {club}`: torneo oculto con parejas inventadas (sin correo) y restricciones al azar; `--borrar=slug` lo elimina con sus jugadores.
 - [x] «Sortear todas» en el encabezado del torneo: sortea de una vez las categorías sin cuadro y avisa cuáles se saltó y por qué.
 - [x] En la fila de cada jugador de la reserva, botón «Sus pagos» para corregir el método o anular cada pago (los pagos sin jugador van al titular).
+- [x] Programación con «Fase de grupos hasta» (tope) y botón «Simular» que muestra, sin guardar, cuántos partidos caben y hasta cuándo queda cada día.
+- [x] Tarjeta «Programación» en el torneo: partidos por día, si los grupos terminan antes del tope, sin horario, y planilla para Excel (CSV).
+- [x] Cuadro de cada categoría: restricciones por grupo, partidos sin horario posible (o con 1–2) y «Cambiar parejas de grupo».

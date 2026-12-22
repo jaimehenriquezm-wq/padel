@@ -132,6 +132,54 @@ class DrawService
         AuditLog::record('draw.reset', $category, 'Cuadro borrado: '.$category->name);
     }
 
+    /**
+     * Intercambia dos parejas de grupos distintos (p. ej. para resolver un choque de restricciones).
+     * Sus partidos de grupo pasan a la otra pareja y conservan su horario. No se puede si alguno ya se jugó
+     * o si la llave ya fue generada.
+     */
+    public function swapPairs(TournamentCategory $category, int $a, int $b, ?User $actor = null): void
+    {
+        $groups = TournamentGroup::withoutGlobalScopes()->where('tournament_category_id', $category->id)->with('registrations')->get();
+        $groupOf = fn (int $id) => $groups->first(fn ($g) => $g->registrations->contains('id', $id));
+        $ga = $groupOf($a);
+        $gb = $groupOf($b);
+        if (! $ga || ! $gb) {
+            throw new BusinessRuleException('Elige dos parejas de los grupos de esta categoría.');
+        }
+        if ($ga->id === $gb->id) {
+            throw new BusinessRuleException('Las dos parejas están en el mismo grupo: elige una de otro grupo.');
+        }
+        if ($category->matches()->where('stage', MatchStage::Knockout->value)->exists()) {
+            throw new BusinessRuleException('La llave ya fue generada: ya no se pueden cambiar parejas de grupo.');
+        }
+        $matches = $category->matches()->where('stage', MatchStage::Group->value)
+            ->where(fn ($q) => $q->whereIn('team1_registration_id', [$a, $b])->orWhereIn('team2_registration_id', [$a, $b]))->get();
+        if ($matches->contains(fn (TournamentMatch $m) => $m->isDone() || $m->status === MatchStatus::InPlay)) {
+            throw new BusinessRuleException('Una de esas parejas ya jugó en su grupo: no se puede cambiar de grupo.');
+        }
+        $regA = TournamentRegistration::withoutGlobalScopes()->findOrFail($a);
+        $regB = TournamentRegistration::withoutGlobalScopes()->findOrFail($b);
+
+        DB::transaction(function () use ($ga, $gb, $regA, $regB, $matches) {
+            $sortA = $ga->registrations->firstWhere('id', $regA->id)->pivot->sort;
+            $sortB = $gb->registrations->firstWhere('id', $regB->id)->pivot->sort;
+            $ga->registrations()->detach($regA->id);
+            $gb->registrations()->detach($regB->id);
+            $ga->registrations()->attach($regB->id, ['sort' => $sortA]);
+            $gb->registrations()->attach($regA->id, ['sort' => $sortB]);
+            foreach ($matches as $m) {
+                foreach ([1, 2] as $side) {
+                    $id = $m->{"team{$side}_registration_id"};
+                    if ($id === $regA->id || $id === $regB->id) {
+                        $this->assignTeam($m, $side, $id === $regA->id ? $regB->id : $regA->id, $id === $regA->id ? $regB : $regA);
+                    }
+                }
+                $m->save();
+            }
+        });
+        AuditLog::record('draw.swap', $category, "Cambio de grupo en {$category->name}: {$regA->name()} ({$ga->name}) ↔ {$regB->name()} ({$gb->name})");
+    }
+
     /** Equipos activos ordenados por siembra: primero la siembra manual, luego el ranking del club, luego al azar. */
     public function seededTeams(TournamentCategory $category): Collection
     {

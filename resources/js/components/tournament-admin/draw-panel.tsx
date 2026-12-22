@@ -11,8 +11,9 @@ import type { Match } from '@/types';
 import { router, usePage } from '@inertiajs/react';
 import { GitBranch, History, Info, Loader2, Shuffle, SkipForward, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { GroupRestrictionsPanel } from './group-restrictions';
 import { RoundControl } from './round-control';
-import { ACTIVE_REG, type CategoryData, keep, type ShowProps } from './types';
+import { ACTIVE_REG, type CategoryData, type GroupRestrictions, keep, type ShowProps } from './types';
 
 const DRAW_TYPES: Record<string, string> = {
     groups_knockout: 'Sorteo de grupos',
@@ -25,7 +26,16 @@ const DRAW_TYPES: Record<string, string> = {
     mexicano_round: 'Nueva ronda de mexicano',
 };
 
-export function DrawPanel({ category, onMatch }: { category: CategoryData; onMatch: (m: Match) => void }) {
+export function DrawPanel({
+    category,
+    onMatch,
+    restrictions,
+}: {
+    category: CategoryData;
+    onMatch: (m: Match) => void;
+    /** Choques de restricciones de sus grupos (vacío si no hay). */
+    restrictions?: GroupRestrictions[];
+}) {
     const [courts, setCourts] = useState<number | ''>('');
     const [courtIds, setCourtIds] = useState<number[]>([]);
     const clubCourts = usePage<{ courts: ShowProps['courts'] }>().props.courts;
@@ -178,6 +188,10 @@ export function DrawPanel({ category, onMatch }: { category: CategoryData; onMat
             )}
 
             {timed && <RoundControl category={category} matches={category.format.value === 'fixed_americano' ? groupMatches : americano} />}
+
+            {!singleGroup && category.groups.length > 0 && !category.has_knockout && restrictions && (
+                <GroupRestrictionsPanel category={category} report={restrictions} />
+            )}
 
             {category.groups.length > 0 && (
                 <section>

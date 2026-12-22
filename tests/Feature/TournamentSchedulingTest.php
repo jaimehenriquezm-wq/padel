@@ -9,6 +9,7 @@ use App\Models\Court;
 use App\Models\CourtBlock;
 use App\Models\Tournament;
 use App\Models\TournamentCategory;
+use App\Models\TournamentGroup;
 use App\Models\TournamentMatch;
 use App\Models\TournamentRegistration;
 use App\Services\ReservationService;
@@ -373,5 +374,68 @@ class TournamentSchedulingTest extends TestCase
 
         $this->post($this->url("/admin/torneos/$slug/programar"), ['court_ids' => [$this->courts[0]->id], 'slot_minutes' => 60, 'days' => []])
             ->assertSessionHasErrors('days');
+    }
+
+    public function test_groups_deadline_simulation_summary_and_sheet(): void
+    {
+        $cat = $this->category(CategoryFormat::GroupsKnockout);
+        $this->pairs($cat, 6); // 2 grupos de 3: 6 partidos de grupo
+        app(DrawService::class)->generate($cat);
+        $days = [['date' => '2026-12-19', 'from' => '09:00', 'to' => '22:00'], ['date' => '2026-12-20', 'from' => '09:00', 'to' => '22:00']];
+
+        // Simular no guarda nada: con tope el sábado a las 12:00 y una cancha caben 3 partidos (9, 10 y 11).
+        $sim = $this->svc()->simulate($this->tournament->fresh(), [
+            'court_ids' => [$this->courts[0]->id], 'days' => $days, 'slot_minutes' => 60, 'groups_until' => '2026-12-19 12:00',
+        ]);
+        $this->assertSame(3, $sim['scheduled']);
+        $this->assertSame(3, $sim['unscheduled']);
+        $this->assertSame('sáb 19 12:00', $sim['summary']['groups_end']);
+        $this->assertSame(3, $sim['summary']['unscheduled_groups']);
+        $this->assertSame(0, TournamentMatch::whereNotNull('scheduled_at')->count());
+        $this->assertSame(0, CourtBlock::count());
+
+        // Programar de verdad respeta el tope; la planilla lo resume.
+        $this->plan($days, ['groups_until' => '2026-12-19 12:00']);
+        $this->assertSame(3, TournamentMatch::whereNotNull('scheduled_at')->count());
+        $sum = $this->svc()->summary($this->tournament->fresh());
+        $this->assertSame([['date' => '2026-12-19', 'label' => 'sáb 19', 'count' => 3, 'from' => '09:00', 'to' => '12:00', 'groups' => 3, 'knockout' => 0]], $sum['days']);
+        $this->assertSame('2026-12-19 12:00', $this->svc()->options($this->tournament->fresh())['groups_until']);
+
+        $csv = $this->actingAs($this->owner)->get($this->url("/admin/torneos/{$this->tournament->slug}/programacion.csv"))->assertOk()->getContent();
+        $this->assertStringContainsString('Día;Hora;Cancha', $csv);
+        $this->assertStringContainsString('Sin horario', $csv);
+    }
+
+    public function test_restriction_report_flags_impossible_group_matches_and_swap_moves_pairs(): void
+    {
+        $cat = $this->category(CategoryFormat::GroupsKnockout);
+        $regs = $this->pairs($cat, 6);
+        app(DrawService::class)->generate($cat);
+        $this->tournament->update(['schedule_options' => ['court_ids' => [$this->courts[0]->id], 'slot_minutes' => 60,
+            'days' => [['date' => '2026-12-19', 'from' => '09:00', 'to' => '12:00']]]]);
+        $groupOf = fn ($reg) => TournamentGroup::whereHas('registrations', fn ($q) => $q->whereKey($reg->id))->first();
+        $a = $regs[0];
+        $mate = collect($regs)->first(fn ($r) => $r->id !== $a->id && $groupOf($r)->id === $groupOf($a)->id);
+        $other = collect($regs)->first(fn ($r) => $groupOf($r)->id !== $groupOf($a)->id);
+        // A no puede en la mañana del sábado y su compañero de grupo tampoco a las 9 y 10: sin horario posible entre ellos.
+        $a->update(['unavailability' => [['date' => '2026-12-19', 'from' => null, 'to' => '12:00']]]);
+
+        $report = $this->svc()->restrictionReport($this->tournament->fresh());
+        $rows = collect($report[$cat->id])->firstWhere('group', $groupOf($a)->name);
+        $this->assertSame($a->id, $rows['pairs'][0]['id']);
+        $this->assertTrue(collect($rows['matches'])->contains(fn ($m) => $m['options'] === 0));
+
+        // Cambio de grupo: A pasa al otro grupo y sus partidos los hereda la otra pareja.
+        $this->actingAs($this->owner)->post($this->url("/admin/categorias/{$cat->id}/grupos/intercambiar"), ['a' => $a->id, 'b' => $other->id])
+            ->assertSessionHas('success');
+        $this->assertSame($groupOf($other->fresh())->id, $groupOf($mate)->id);
+        $this->assertNotSame($groupOf($a->fresh())->id, $groupOf($mate)->id);
+        $inMateGroup = TournamentMatch::where('tournament_group_id', $groupOf($mate)->id)->get();
+        $this->assertFalse($inMateGroup->contains(fn ($m) => in_array($a->id, [$m->team1_registration_id, $m->team2_registration_id])));
+        $this->assertSame(2, $inMateGroup->filter(fn ($m) => in_array($other->id, [$m->team1_registration_id, $m->team2_registration_id]))->count());
+
+        // Mismo grupo: no procede.
+        $this->actingAs($this->owner)->post($this->url("/admin/categorias/{$cat->id}/grupos/intercambiar"), ['a' => $other->id, 'b' => $mate->id])
+            ->assertSessionHas('error');
     }
 }

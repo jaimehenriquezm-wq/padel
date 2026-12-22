@@ -187,6 +187,9 @@ $clubRoutes = function () {
             Route::delete('interclub/partidos/{match}', [Admin\InterclubController::class, 'destroy'])->name('interclub.matches.destroy');
             Route::post('torneos/{tournament}/recalcular', [Admin\TournamentController::class, 'recalculate'])->name('tournaments.recalculate');
             Route::post('torneos/{tournament}/programar', [Admin\TournamentController::class, 'schedule'])->name('tournaments.schedule');
+            Route::post('torneos/{tournament}/programar/simular', [Admin\TournamentController::class, 'simulateSchedule'])->name('tournaments.schedule.simulate');
+            Route::get('torneos/{tournament}/programacion.csv', [Admin\TournamentController::class, 'scheduleSheet'])->name('tournaments.schedule.sheet');
+            Route::post('categorias/{category}/grupos/intercambiar', [Admin\TournamentController::class, 'swapPairs'])->name('categories.swap');
             Route::post('torneos/{tournament}/categorias', [Admin\TournamentController::class, 'storeCategory'])->name('categories.store');
             Route::put('categorias/{category}', [Admin\TournamentController::class, 'updateCategory'])->name('categories.update');
             Route::delete('categorias/{category}', [Admin\TournamentController::class, 'destroyCategory'])->name('categories.destroy');

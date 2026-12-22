@@ -48,6 +48,24 @@ export interface CategoryData extends Category {
 
 export type Options = Record<string, string>;
 
+/** Planilla de programación: partidos por día y hasta cuándo va la fase de grupos. */
+export interface ScheduleSummary {
+    total: number;
+    scheduled: number;
+    days: { date: string; label: string; count: number; from: string; to: string; groups: number; knockout: number }[];
+    groups_end: string | null;
+    groups_end_at: string | null;
+    unscheduled_groups: number;
+    unscheduled_knockout: number;
+}
+
+/** Choques de restricciones de un grupo: parejas con restricciones y partidos con ninguno o muy pocos horarios posibles. */
+export interface GroupRestrictions {
+    group: string;
+    pairs: { id: number; name: string; text: string }[];
+    matches: { id: number; label: string; options: number }[];
+}
+
 /** Producto del club para anotar consumos. stock null = no lleva stock. */
 export type CatalogProduct = { id: number; name: string; price: number; stock: number | null };
 
@@ -74,7 +92,11 @@ export interface ShowProps {
         rest_minutes: number;
         category_ids: number[] | null;
         free_blocks: { date: string; from: string; to: string }[];
+        groups_until?: string | null;
     };
+    schedule_summary?: ScheduleSummary;
+    /** Por id de categoría. */
+    restriction_report?: Record<string, GroupRestrictions[]>;
     /** Partidos que quedaron sin horario en la última programación, con sugerencias. */
     schedule_report?:
         | {
