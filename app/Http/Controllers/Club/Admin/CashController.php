@@ -83,9 +83,9 @@ class CashController extends Controller
                 'oldest' => $r['oldest']?->format('d/m/Y'), 'items' => $r['items']]),
             'expense_categories' => ExpenseCategory::optionsWithKind(),
             // Catálogo para la venta de mesón (vacío: el formulario ofrece atajos de texto).
-            'products' => Product::where('active', true)->orderBy('category')->orderBy('name')->get()->map(fn (Product $p) => [
+            'products' => Product::with('stockSource')->where('active', true)->orderBy('category')->orderBy('name')->get()->map(fn (Product $p) => [
                 'id' => $p->id, 'name' => $p->name, 'price' => $p->price, 'category' => $p->category->getLabel(),
-                'track_stock' => $p->track_stock, 'stock' => $p->stock, 'low' => $p->isLow(),
+                'track_stock' => $p->availableStock() !== null, 'stock' => (int) $p->availableStock(), 'low' => $p->isLow(),
             ]),
             'methods' => collect(PaymentMethod::cases())->reject(fn ($m) => $m === PaymentMethod::Flow)->map(fn ($m) => ['value' => $m->value, 'label' => $m->getLabel()])->values(),
             'can_confirm' => $user->hasPermission(Permission::CashConfirmHandovers, $club),

@@ -8,7 +8,22 @@ import { addDaysIso, clp, fromMinutes, todayIso, toMinutes } from '@/lib/format'
 import { cn } from '@/lib/utils';
 import type { Court, CourtBlockData, Option, Reservation } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
-import { CalendarOff, CalendarPlus, ChevronLeft, ChevronRight, Clock, GraduationCap, List, Lock, Plus, Repeat, Users, UserX } from 'lucide-react';
+import {
+    CalendarOff,
+    CalendarPlus,
+    ChevronLeft,
+    ChevronRight,
+    Clock,
+    Eye,
+    EyeOff,
+    GraduationCap,
+    List,
+    Lock,
+    Plus,
+    Repeat,
+    Users,
+    UserX,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 interface Props {
@@ -87,6 +102,14 @@ export default function ReservationsGrid(props: Props) {
         const id = Number(new URLSearchParams(url.split('?')[1] ?? '').get('reserva'));
         return id > 0 ? id : null;
     });
+    // Ocultar montos: para que no se vean en el computador del mesón. Se recuerda en este navegador.
+    const [hideAmounts, setHideAmounts] = useState(() => typeof window !== 'undefined' && localStorage.getItem('grid.hideAmounts') === '1');
+    const toggleAmounts = () =>
+        setHideAmounts((v) => {
+            localStorage.setItem('grid.hideAmounts', v ? '0' : '1');
+            return !v;
+        });
+    const money = (n: number) => (hideAmounts ? '$ •••' : clp(n));
     const [blockOpen, setBlockOpen] = useState(false);
     const [seriesOpen, setSeriesOpen] = useState(false);
 
@@ -174,9 +197,19 @@ export default function ReservationsGrid(props: Props) {
             <div className="mt-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                 <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:px-0">
                     <Chip label="Reservas" value={String(summary.count)} />
-                    <Chip label="Facturado" value={clp(summary.billed)} />
-                    <Chip label="Cobrado" value={clp(summary.paid)} accent="success" />
-                    {pending > 0 && <Chip label="Por cobrar" value={clp(pending)} accent="warning" />}
+                    <Chip label="Facturado" value={money(summary.billed)} />
+                    <Chip label="Cobrado" value={money(summary.paid)} accent="success" />
+                    {pending > 0 && <Chip label="Por cobrar" value={money(pending)} accent="warning" />}
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-9 shrink-0 self-center"
+                        onClick={toggleAmounts}
+                        aria-label={hideAmounts ? 'Mostrar montos' : 'Ocultar montos'}
+                        title={hideAmounts ? 'Mostrar montos' : 'Ocultar montos (para que no se vean en pantalla)'}
+                    >
+                        {hideAmounts ? <Eye /> : <EyeOff />}
+                    </Button>
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <Button variant="ghost" size="sm" asChild>
@@ -388,6 +421,7 @@ export default function ReservationsGrid(props: Props) {
                                                 height={h}
                                                 live={live}
                                                 active={selected === r.id}
+                                                hideAmounts={hideAmounts}
                                                 onClick={() => setSelected(r.id)}
                                             />
                                         );
@@ -471,6 +505,7 @@ function ReservationCard({
     height,
     live,
     active,
+    hideAmounts,
     onClick,
 }: {
     r: Reservation;
@@ -478,6 +513,7 @@ function ReservationCard({
     height: number;
     live: boolean;
     active: boolean;
+    hideAmounts: boolean;
     onClick: () => void;
 }) {
     const t = tone(r);
@@ -530,7 +566,7 @@ function ReservationCard({
                 {!tight && r.balance > 0 && r.status.value !== 'no_show' && (
                     <span className="mt-auto pt-0.5">
                         <span className="tabular inline-flex rounded-md bg-amber-400 px-1.5 py-px text-[10px] font-bold text-amber-950">
-                            Debe {clp(r.balance)}
+                            {hideAmounts ? 'Debe' : `Debe ${clp(r.balance)}`}
                         </span>
                     </span>
                 )}

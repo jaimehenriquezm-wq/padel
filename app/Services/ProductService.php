@@ -43,6 +43,7 @@ class ProductService
             'track_stock' => (bool) ($data['track_stock'] ?? $category->tracksStockByDefault()),
             'min_stock' => isset($data['min_stock']) && $data['min_stock'] !== '' ? (int) $data['min_stock'] : null,
             'active' => (bool) ($data['active'] ?? true),
+            ...$this->portionFields($club, $data, $product),
         ];
 
         return DB::transaction(function () use ($club, $fields, $data, $by, $product) {
@@ -64,6 +65,41 @@ class ProductService
 
             return $product;
         });
+    }
+
+    /**
+     * Venta por partes: el producto descuenta del stock de otro (p. ej. 4 «1/4 de tarro» = 1 tarro).
+     * Un producto por partes no lleva stock propio.
+     */
+    protected function portionFields(Club $club, array $data, ?Product $product): array
+    {
+        $sourceId = ! empty($data['stock_source_id']) ? (int) $data['stock_source_id'] : null;
+        if (! $sourceId) {
+            return ['stock_source_id' => null, 'portions' => null, 'open_portions' => 0];
+        }
+        $source = Product::withoutGlobalScopes()->where('club_id', $club->id)->find($sourceId);
+        if (! $source || ($product && $source->id === $product->id)) {
+            throw new BusinessRuleException('Elige otro producto como origen del stock.');
+        }
+        if ($source->stock_source_id) {
+            throw new BusinessRuleException("«{$source->name}» también se vende por partes: elige el producto entero.");
+        }
+        if (! $source->track_stock) {
+            throw new BusinessRuleException("«{$source->name}» no lleva control de stock.");
+        }
+        if ($product && Product::withoutGlobalScopes()->where('stock_source_id', $product->id)->exists()) {
+            throw new BusinessRuleException("Otros productos se venden por partes de «{$product->name}»: no puede salir de otro.");
+        }
+        $portions = (int) ($data['portions'] ?? 0);
+        if ($portions < 2) {
+            throw new BusinessRuleException('Indica en cuántas partes se divide (por ejemplo 4).');
+        }
+        $keepOpen = $product && $product->stock_source_id === $source->id && (int) $product->portions === $portions;
+
+        return [
+            'stock_source_id' => $source->id, 'portions' => $portions, 'track_stock' => false,
+            'open_portions' => $keepOpen ? (int) $product->open_portions : 0,
+        ];
     }
 
     /**
@@ -150,6 +186,11 @@ class ProductService
     /** Descuenta lo vendido. Se llama dentro de la transacción de la venta. */
     public function consume(Product $product, int $quantity, Sale $sale, User $by): void
     {
+        if ($product->sellsByPortions()) {
+            $this->consumePortions($product, $quantity, $sale, $by);
+
+            return;
+        }
         if (! $product->track_stock) {
             return;
         }
@@ -165,11 +206,57 @@ class ProductService
     /** Devuelve al stock lo de una venta anulada (movimiento «Venta anulada»). */
     public function restoreFromSale(Product $product, Sale $sale, ?User $by = null): ?StockMovement
     {
+        if ($product->sellsByPortions()) {
+            return $this->restorePortions($product, (int) $sale->quantity, $sale, $by);
+        }
         if (! $product->track_stock) {
             return null;
         }
 
         return $this->move($product, StockMovementType::Void, (int) $sale->quantity, $by, 'Anulación de venta', saleId: $sale->id);
+    }
+
+    /** Usa primero lo que queda del abierto; si falta, abre unidades del producto de origen. */
+    protected function consumePortions(Product $product, int $quantity, Sale $sale, User $by): void
+    {
+        $part = Product::withoutGlobalScopes()->lockForUpdate()->findOrFail($product->id);
+        $source = Product::withoutGlobalScopes()->lockForUpdate()->find($part->stock_source_id);
+        if (! $source?->track_stock) {
+            return;
+        }
+        $per = (int) $part->portions;
+        $open = (int) $part->open_portions;
+        $toOpen = (int) ceil(max(0, $quantity - $open) / $per);
+        if ($toOpen > max(0, $source->stock)) {
+            $left = $open + max(0, $source->stock) * $per;
+            throw new BusinessRuleException($left > 0
+                ? "Solo quedan {$left} de «{$product->name}»."
+                : "«{$product->name}» está agotado: no quedan «{$source->name}». Si llegó mercadería, ingrésala en Productos.");
+        }
+        if ($toOpen > 0) {
+            $this->move($source, StockMovementType::Sale, -$toOpen, $by, "Se abrió para vender {$product->name}", saleId: $sale->id);
+        }
+        $part->update(['open_portions' => $open + $toOpen * $per - $quantity]);
+        $product->open_portions = $part->open_portions;
+    }
+
+    /** Devuelve las partes; cada vez que se completa una unidad entera, vuelve al stock del origen. */
+    protected function restorePortions(Product $product, int $quantity, Sale $sale, ?User $by): ?StockMovement
+    {
+        $part = Product::withoutGlobalScopes()->lockForUpdate()->findOrFail($product->id);
+        $source = Product::withoutGlobalScopes()->lockForUpdate()->find($part->stock_source_id);
+        if (! $source?->track_stock) {
+            return null;
+        }
+        $per = (int) $part->portions;
+        $open = (int) $part->open_portions + $quantity;
+        $whole = intdiv($open, $per);
+        $part->update(['open_portions' => $open - $whole * $per]);
+        $product->open_portions = $part->open_portions;
+
+        return $whole > 0
+            ? $this->move($source, StockMovementType::Void, $whole, $by, "Anulación de venta de {$product->name}", saleId: $sale->id)
+            : null;
     }
 
     protected function move(Product $product, StockMovementType $type, int $quantity, ?User $by, ?string $note, ?int $saleId = null, ?int $expenseId = null): StockMovement

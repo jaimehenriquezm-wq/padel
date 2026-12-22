@@ -29,6 +29,12 @@ type Product = {
     active: boolean;
     low: boolean;
     sold_30: number;
+    /** Venta por partes: sale del stock de otro producto (p. ej. 4 «1/4 de tarro» = 1 tarro). */
+    stock_source_id: number | null;
+    portions: number | null;
+    source_name: string | null;
+    available: number | null;
+    open_portions: number;
 };
 
 interface Props {
@@ -195,7 +201,22 @@ export default function ProductsIndex({ products, stats, categories, methods, ca
                                 </div>
                                 <div className="tabular font-semibold md:text-right">{clp(p.price)}</div>
                                 <div className="md:text-right">
-                                    {p.track_stock ? (
+                                    {p.source_name ? (
+                                        <span
+                                            className={cn(
+                                                'tabular inline-flex flex-col rounded-full px-2 py-0.5 text-sm font-semibold md:items-end',
+                                                (p.available ?? 0) <= 0
+                                                    ? 'bg-destructive/10 text-destructive'
+                                                    : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300',
+                                            )}
+                                            title={`Sale del stock de «${p.source_name}»: ${p.portions} por unidad. Del abierto quedan ${p.open_portions}.`}
+                                        >
+                                            {(p.available ?? 0) <= 0 ? 'Agotado' : `${p.available} u.`}
+                                            <span className="text-[11px] font-normal opacity-80">
+                                                de {p.source_name} (÷{p.portions})
+                                            </span>
+                                        </span>
+                                    ) : p.track_stock ? (
                                         <span
                                             className={cn(
                                                 'tabular inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-sm font-semibold',
@@ -268,7 +289,7 @@ export default function ProductsIndex({ products, stats, categories, methods, ca
                 </>
             )}
 
-            <ProductDialog product={editing} onClose={() => setEditing(null)} categories={categories} />
+            <ProductDialog product={editing} onClose={() => setEditing(null)} categories={categories} products={products} />
             <RestockDialog product={restocking} onClose={() => setRestocking(null)} methods={methods} />
             <AdjustDialog product={adjusting} onClose={() => setAdjusting(null)} />
             <WithdrawDialog product={withdrawing} staff={staff} onClose={() => setWithdrawing(null)} />
@@ -277,8 +298,20 @@ export default function ProductsIndex({ products, stats, categories, methods, ca
     );
 }
 
-function ProductDialog({ product, onClose, categories }: { product: Product | 'new' | null; onClose: () => void; categories: Option[] }) {
+function ProductDialog({
+    product,
+    onClose,
+    categories,
+    products,
+}: {
+    product: Product | 'new' | null;
+    onClose: () => void;
+    categories: Option[];
+    products: Product[];
+}) {
     const isNew = product === 'new';
+    // Origen posible: productos enteros con control de stock (no otro que ya se vende por partes).
+    const sources = products.filter((p) => p.track_stock && !p.stock_source_id && (product === 'new' || p.id !== product?.id));
     const form = useForm({
         name: '',
         category: 'other',
@@ -288,13 +321,28 @@ function ProductDialog({ product, onClose, categories }: { product: Product | 'n
         stock: '' as number | '',
         min_stock: '' as number | '',
         active: true as boolean,
+        by_portions: false as boolean,
+        stock_source_id: '' as number | '',
+        portions: 4 as number | '',
     });
 
     useEffect(() => {
         if (!product) return;
         form.clearErrors();
         if (product === 'new') {
-            form.setData({ name: '', category: 'other', price: '', cost: '', track_stock: true, stock: '', min_stock: '', active: true });
+            form.setData({
+                name: '',
+                category: 'other',
+                price: '',
+                cost: '',
+                track_stock: true,
+                stock: '',
+                min_stock: '',
+                active: true,
+                by_portions: false,
+                stock_source_id: '',
+                portions: 4,
+            });
         } else {
             form.setData({
                 name: product.name,
@@ -305,6 +353,9 @@ function ProductDialog({ product, onClose, categories }: { product: Product | 'n
                 stock: '',
                 min_stock: product.min_stock ?? '',
                 active: product.active,
+                by_portions: !!product.stock_source_id,
+                stock_source_id: product.stock_source_id ?? '',
+                portions: product.portions ?? 4,
             });
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -318,6 +369,9 @@ function ProductDialog({ product, onClose, categories }: { product: Product | 'n
             cost: d.cost === '' ? null : d.cost,
             min_stock: d.min_stock === '' ? null : d.min_stock,
             stock: d.stock === '' ? null : d.stock,
+            stock_source_id: d.by_portions && d.stock_source_id !== '' ? d.stock_source_id : null,
+            portions: d.by_portions ? d.portions || null : null,
+            track_stock: d.by_portions ? false : d.track_stock,
         }));
         const opts = { preserveScroll: true, onSuccess: closeUnlessError(onClose) };
         if (isNew) form.post(route('admin.products.store'), opts);
@@ -368,14 +422,55 @@ function ProductDialog({ product, onClose, categories }: { product: Product | 'n
                     >
                         <MoneyInput value={form.data.cost} onChange={(v) => form.setData('cost', v)} />
                     </Field>
-                    <label className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5">
-                        <span>
-                            <span className="block text-sm font-medium">Controlar stock</span>
-                            <span className="text-muted-foreground block text-xs">Apágalo en arriendos o servicios que no se agotan.</span>
-                        </span>
-                        <Switch checked={form.data.track_stock} onCheckedChange={(v) => form.setData('track_stock', v)} />
-                    </label>
-                    {form.data.track_stock && (
+                    {sources.length > 0 && (
+                        <div className="grid gap-3 rounded-lg border px-3 py-2.5">
+                            <label className="flex items-center justify-between gap-3">
+                                <span>
+                                    <span className="block text-sm font-medium">Se vende por partes de otro producto</span>
+                                    <span className="text-muted-foreground block text-xs">
+                                        Ej.: «1/4 de tarro» descuenta del stock de «Tarro de pelotas»: cada 4 cuartos, un tarro.
+                                    </span>
+                                </span>
+                                <Switch checked={form.data.by_portions} onCheckedChange={(v) => form.setData('by_portions', v)} />
+                            </label>
+                            {form.data.by_portions && (
+                                <div className="grid grid-cols-[1fr_8rem] gap-3">
+                                    <Field label="Sale del stock de" error={form.errors.stock_source_id}>
+                                        <NativeSelect
+                                            value={form.data.stock_source_id}
+                                            onChange={(e) => form.setData('stock_source_id', e.target.value === '' ? '' : Number(e.target.value))}
+                                        >
+                                            <option value="">Elige un producto…</option>
+                                            {sources.map((p) => (
+                                                <option key={p.id} value={p.id}>
+                                                    {p.name} ({p.stock} u.)
+                                                </option>
+                                            ))}
+                                        </NativeSelect>
+                                    </Field>
+                                    <Field label="Partes por unidad" error={form.errors.portions}>
+                                        <Input
+                                            type="number"
+                                            min={2}
+                                            max={100}
+                                            value={form.data.portions}
+                                            onChange={(e) => form.setData('portions', e.target.value === '' ? '' : Number(e.target.value))}
+                                        />
+                                    </Field>
+                                </div>
+                            )}
+                        </div>
+                    )}
+                    {!form.data.by_portions && (
+                        <label className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5">
+                            <span>
+                                <span className="block text-sm font-medium">Controlar stock</span>
+                                <span className="text-muted-foreground block text-xs">Apágalo en arriendos o servicios que no se agotan.</span>
+                            </span>
+                            <Switch checked={form.data.track_stock} onCheckedChange={(v) => form.setData('track_stock', v)} />
+                        </label>
+                    )}
+                    {form.data.track_stock && !form.data.by_portions && (
                         <div className="grid grid-cols-2 gap-3">
                             {isNew && (
                                 <Field label="Stock inicial" error={form.errors.stock} hint="Unidades que tienes hoy.">
@@ -413,7 +508,10 @@ function ProductDialog({ product, onClose, categories }: { product: Product | 'n
                         <Button type="button" variant="outline" onClick={onClose}>
                             Cancelar
                         </Button>
-                        <Button type="submit" disabled={form.processing || !form.data.name.trim()}>
+                        <Button
+                            type="submit"
+                            disabled={form.processing || !form.data.name.trim() || (form.data.by_portions && form.data.stock_source_id === '')}
+                        >
                             {form.processing && <Loader2 className="animate-spin" />}
                             {isNew ? 'Crear producto' : 'Guardar'}
                         </Button>

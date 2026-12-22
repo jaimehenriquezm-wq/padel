@@ -4,12 +4,22 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import AdminLayout from '@/layouts/admin-layout';
 import { clp, initials } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
 import { CalendarDays, CheckCircle2, MessageCircle, Search, ShoppingBag, Trophy } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+
+type Area = 'club' | 'tournament' | 'all';
+const AREAS: { value: Area; label: string }[] = [
+    { value: 'club', label: 'Reservas y consumos' },
+    { value: 'tournament', label: 'Torneos' },
+    { value: 'all', label: 'Todo' },
+];
 
 interface DebtItem {
     kind: 'reservation' | 'registration' | 'sale';
+    /** `tournament`: inscripciones y consumos anotados a una inscripción. */
+    area: 'club' | 'tournament';
     concept: string;
     date: string;
     amount: number;
@@ -34,8 +44,23 @@ function waLink(phone: string, text: string) {
     return `https://wa.me/${full}?text=${encodeURIComponent(text)}`;
 }
 
-export default function DebtsIndex({ people, total }: { people: Person[]; total: number }) {
+export default function DebtsIndex({ people: everyone }: { people: Person[]; total: number }) {
     const [q, setQ] = useState('');
+    // Los torneos van aparte: así lo del día (reservas y consumos) no se mezcla con las inscripciones.
+    const [area, setArea] = useState<Area>('club');
+    const byArea = useMemo(() => {
+        const of = (a: Area) =>
+            everyone
+                .map((p) => {
+                    const items = a === 'all' ? p.items : p.items.filter((i) => i.area === a);
+                    return { ...p, items, total: items.reduce((s, i) => s + i.amount, 0), oldest: items[0]?.date ?? p.oldest };
+                })
+                .filter((p) => p.items.length > 0)
+                .sort((x, y) => y.total - x.total);
+        return { club: of('club'), tournament: of('tournament'), all: of('all') };
+    }, [everyone]);
+    const people = byArea[area];
+    const total = people.reduce((s, p) => s + p.total, 0);
     const shown = people.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()));
 
     return (
@@ -46,8 +71,34 @@ export default function DebtsIndex({ people, total }: { people: Person[]; total:
                 description="Todo lo que se le debe al club, persona por persona: reservas, inscripciones a torneos y consumos. Toca «Cobrar» para ir a donde se registra el pago; al pagar, sale de esta lista."
             />
 
+            <div className="bg-muted/60 mb-4 inline-flex rounded-xl p-1" role="tablist">
+                {AREAS.map((a) => {
+                    const n = byArea[a.value].reduce((s, p) => s + p.total, 0);
+                    return (
+                        <button
+                            key={a.value}
+                            type="button"
+                            role="tab"
+                            aria-selected={area === a.value}
+                            onClick={() => setArea(a.value)}
+                            className={cn(
+                                'rounded-lg px-3 py-1.5 text-sm font-medium transition',
+                                area === a.value ? 'bg-card shadow-xs' : 'text-muted-foreground hover:text-foreground',
+                            )}
+                        >
+                            {a.label}
+                            <span className="tabular text-muted-foreground ml-1.5 text-xs">{clp(n)}</span>
+                        </button>
+                    );
+                })}
+            </div>
+
             {people.length === 0 ? (
-                <EmptyState icon={CheckCircle2} title="Nadie debe" description="No hay cobros pendientes." />
+                <EmptyState
+                    icon={CheckCircle2}
+                    title="Nadie debe"
+                    description={area === 'tournament' ? 'No hay inscripciones por cobrar.' : 'No hay cobros pendientes.'}
+                />
             ) : (
                 <>
                     <div className="mb-4 flex flex-wrap items-center gap-3">

@@ -142,8 +142,8 @@ class TournamentController extends Controller
                 : array_diff_key(TournamentStatus::options(), [TournamentStatus::Finished->value => true]),
             // Catálogo para anotar consumos (bebidas, grips…) a los jugadores.
             'products' => request()->user()->hasPermission(Permission::PaymentsCollect)
-                ? Product::where('active', true)->orderBy('name')->get()
-                    ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'price' => (int) $p->price, 'stock' => $p->track_stock ? (int) $p->stock : null])->values()
+                ? Product::with('stockSource')->where('active', true)->orderBy('name')->get()
+                    ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'price' => (int) $p->price, 'stock' => $p->availableStock()])->values()
                 : [],
             'methods' => collect(PaymentMethod::cases())->reject(fn ($m) => $m === PaymentMethod::Flow)->map(fn ($m) => ['value' => $m->value, 'label' => $m->getLabel()])->values(),
             'public_url' => route('club.tournaments.show', $tournament),

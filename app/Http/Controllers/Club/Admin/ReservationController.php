@@ -152,8 +152,8 @@ class ReservationController extends Controller
             'extras_due' => $extras->sum(fn (Sale $s) => $s->balance()),
             // Catálogo para agregar consumos.
             'products' => $user->hasPermission(Permission::PaymentsCollect)
-                ? Product::where('active', true)->orderBy('name')->get(['id', 'name', 'price', 'track_stock', 'stock'])
-                    ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'price' => (int) $p->price, 'stock' => $p->track_stock ? (int) $p->stock : null])
+                ? Product::with('stockSource')->where('active', true)->orderBy('name')->get()
+                    ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'price' => (int) $p->price, 'stock' => $p->availableStock()])
                 : [],
             'slots' => $slots,
             'can' => [

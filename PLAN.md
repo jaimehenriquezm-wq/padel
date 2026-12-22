@@ -216,3 +216,6 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Correos de reserva sin el valor (ajuste del club) y aviso de cancelación al eliminar una reserva.
 - [x] Mixtos: el club marca qué categorías de hombres y de mujeres pueden jugar cada uno.
 - [x] Reserva que pasó la hora sin que nadie llegara (y sin pagos): se puede cancelar sin multa y deja de figurar como deuda.
+- [x] Productos que se venden por partes de otro (p. ej. «1/4 de tarro» descuenta del stock de tarros: cada 4 cuartos, un tarro).
+- [x] Grilla de reservas: botón para ocultar los montos (facturado, cobrado, por cobrar y «Debe $…»); se recuerda en ese computador.
+- [x] Deudores en pestañas: «Reservas y consumos» (por defecto), «Torneos» y «Todo».

@@ -19,7 +19,7 @@ class DebtService
     public function __construct(protected MatchPlayersService $players) {}
 
     /**
-     * @return list<array{key: string, name: string, user_id: ?int, phone: ?string, total: int, oldest: string, items: list<array{kind: string, concept: string, date: string, amount: int, link: array{route: string, params: array<string, mixed>}}>}>
+     * @return list<array{key: string, name: string, user_id: ?int, phone: ?string, total: int, oldest: string, items: list<array{kind: string, area: string, concept: string, date: string, amount: int, link: array{route: string, params: array<string, mixed>}}>}>
      */
     public function people(Club $club): array
     {
@@ -35,7 +35,9 @@ class DebtService
             if ($date->lt($people[$key]['oldest'])) {
                 $people[$key]['oldest'] = $date;
             }
-            $people[$key]['items'][] = ['kind' => $kind, 'concept' => $concept, 'date' => $date->format('d/m/Y'), 'sort' => $date->timestamp, 'amount' => $amount, 'link' => $link];
+            // Área: lo de torneos (inscripciones y consumos anotados a una inscripción) se separa de lo del club.
+            $area = $kind === 'registration' || $link['route'] === 'admin.tournaments.show' ? 'tournament' : 'club';
+            $people[$key]['items'][] = ['kind' => $kind, 'area' => $area, 'concept' => $concept, 'date' => $date->format('d/m/Y'), 'sort' => $date->timestamp, 'amount' => $amount, 'link' => $link];
         };
 
         // Reservas ya empezadas (o de hoy) con saldo: la parte de cada jugador; lo que no es de un cupo, al titular.

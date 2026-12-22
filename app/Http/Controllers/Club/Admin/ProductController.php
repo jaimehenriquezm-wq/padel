@@ -36,7 +36,7 @@ class ProductController extends Controller
         $soldNoStock = Sale::whereNotNull('product_id')->whereNull('voided_at')->where('sold_at', '>=', $since)
             ->selectRaw('product_id, SUM(quantity) as units')->groupBy('product_id')->pluck('units', 'product_id');
 
-        $list = Product::orderByDesc('active')->orderBy('category')->orderBy('name')->get();
+        $list = Product::with('stockSource')->orderByDesc('active')->orderBy('category')->orderBy('name')->get();
         $user = $request->user();
 
         return Inertia::render('admin/products/index', [
@@ -45,6 +45,9 @@ class ProductController extends Controller
                 'category' => $p->category->value, 'category_label' => $p->category->getLabel(),
                 'price' => $p->price, 'cost' => $p->cost, 'track_stock' => $p->track_stock, 'stock' => $p->stock,
                 'min_stock' => $p->min_stock, 'active' => $p->active, 'low' => $p->active && $p->isLow(),
+                'stock_source_id' => $p->stock_source_id, 'portions' => $p->portions,
+                'source_name' => $p->sellsByPortions() ? $p->stockSource?->name : null,
+                'available' => $p->availableStock(), 'open_portions' => (int) $p->open_portions,
                 'sold_30' => (int) ($p->track_stock ? ($sold[$p->id] ?? 0) : ($soldNoStock[$p->id] ?? 0)),
             ]),
             'stats' => [
@@ -153,6 +156,8 @@ class ProductController extends Controller
             'track_stock' => ['boolean'],
             'min_stock' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'active' => ['boolean'],
+            'stock_source_id' => ['nullable', 'integer'],
+            'portions' => ['nullable', 'integer', 'min:2', 'max:100'],
             ...($creating ? ['stock' => ['nullable', 'integer', 'min:0', 'max:100000']] : []),
         ]);
     }

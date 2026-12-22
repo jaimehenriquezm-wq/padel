@@ -203,4 +203,37 @@ class ProductTest extends TestCase
         $this->assertSame(20, $agua->fresh()->stock);
         $this->assertSame(1, $tubo->fresh()->stock);
     }
+
+    public function test_se_vende_por_partes_del_stock_de_otro_producto(): void
+    {
+        $tarro = $this->product(['name' => 'Tarro de pelotas', 'price' => 8000, 'stock' => 2]);
+        $cuarto = $this->product(['name' => '1/4 de tarro', 'price' => 2000, 'stock' => 0, 'stock_source_id' => $tarro->id, 'portions' => 4]);
+        $this->assertFalse($cuarto->track_stock);
+        $this->assertSame(8, $cuarto->availableStock());
+
+        // El primer cuarto abre un tarro; los 3 siguientes salen del abierto.
+        $this->sell($cuarto, 1)->assertSessionMissing('error');
+        $this->assertSame(1, $tarro->fresh()->stock);
+        $this->assertSame(3, $cuarto->fresh()->open_portions);
+        $this->sell($cuarto, 3)->assertSessionMissing('error');
+        $this->assertSame(1, $tarro->fresh()->stock);
+        $this->assertSame(0, $cuarto->fresh()->open_portions);
+
+        // 5 cuartos: no alcanza con el único tarro que queda.
+        $this->sell($cuarto, 5)->assertSessionHas('error', 'Solo quedan 4 de «1/4 de tarro».');
+        $this->sell($cuarto, 2)->assertSessionMissing('error');
+        $this->assertSame(0, $tarro->fresh()->stock);
+        $this->assertSame(2, $cuarto->fresh()->availableStock());
+
+        // Al anular la venta vuelven los cuartos; completado el tarro, vuelve al stock.
+        $sale = Sale::latest('id')->first();
+        $this->actingAs($this->owner)->post($this->url("/ventas/{$sale->id}/anular"), ['reason' => 'Error'])->assertSessionMissing('error');
+        $this->assertSame(1, $tarro->fresh()->stock);
+        $this->assertSame(0, $cuarto->fresh()->open_portions);
+
+        // Un producto por partes no puede ser origen de otro.
+        $this->actingAs($this->owner)->post($this->url('/productos'), [
+            'name' => 'Octavo', 'category' => 'balls', 'price' => 1000, 'stock_source_id' => $cuarto->id, 'portions' => 2,
+        ])->assertSessionHas('error');
+    }
 }
