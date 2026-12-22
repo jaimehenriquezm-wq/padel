@@ -214,4 +214,26 @@ class CashOperationsTest extends TestCase
         $this->assertSame('00:00', ShiftService::hhmm(24 * 60));
         $this->assertSame('01:30', ShiftService::hhmm(25 * 60 + 30));
     }
+
+    public function test_payment_method_can_be_corrected_unless_its_register_is_closed(): void
+    {
+        $p = $this->product();
+        $this->sell($p, 1)->assertSessionMissing('error');
+        $payment = Sale::latest('id')->first()->payments()->first();
+        $this->assertSame('cash', $payment->method->value);
+
+        $this->actingAs($this->owner)->post($this->url("/pagos/{$payment->id}/metodo"), ['method' => 'debit'])->assertSessionMissing('error');
+        $this->assertSame('debit', $payment->fresh()->method->value);
+        $this->assertSame('paid', $payment->fresh()->status->value);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'payment.method_changed']);
+
+        // Flow no se elige a mano.
+        $this->actingAs($this->owner)->post($this->url("/pagos/{$payment->id}/metodo"), ['method' => 'flow'])->assertSessionHasErrors('method');
+
+        // Pago de una caja cerrada: no se cambia.
+        $register = \App\Models\CashRegister::create(['club_id' => $this->club->id, 'opened_by' => $this->owner->id, 'opened_at' => now()->subHour(), 'closed_at' => now(), 'opening_amount' => 0]);
+        $payment->update(['cash_register_id' => $register->id]);
+        $this->actingAs($this->owner)->post($this->url("/pagos/{$payment->id}/metodo"), ['method' => 'cash'])->assertSessionHas('error');
+        $this->assertSame('debit', $payment->fresh()->method->value);
+    }
 }

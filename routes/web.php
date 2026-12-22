@@ -111,6 +111,7 @@ $clubRoutes = function () {
         Route::post('rendiciones', [Admin\CashController::class, 'handover'])->name('handovers.store')->middleware($can('cash.handover'));
         Route::post('rendiciones/{handover}/confirmar', [Admin\CashController::class, 'confirmHandover'])->name('handovers.confirm')->middleware($can('cash.confirm_handovers'));
         Route::post('pagos/{payment}/reembolso', [Admin\CashController::class, 'refund'])->name('payments.refund')->middleware($can('payments.refund'));
+        Route::post('pagos/{payment}/metodo', [Admin\CashController::class, 'changeMethod'])->name('payments.method')->middleware($can('payments.refund'));
 
         // Productos y stock
         Route::get('clubes-externos', [Admin\PartnerClubController::class, 'index'])->name('partner-clubs.index');

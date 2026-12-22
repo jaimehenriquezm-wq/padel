@@ -19,6 +19,7 @@ import {
     Loader2,
     MessageCircle,
     MoveRight,
+    Pencil,
     Phone,
     Plus,
     Receipt,
@@ -257,7 +258,18 @@ export function ReservationSheet({
                                             <li key={p.id} className="flex items-center justify-between gap-2 px-3 py-2">
                                                 <div className="min-w-0">
                                                     <div className="font-medium">
-                                                        {p.method.label}
+                                                        {p.status.value === 'paid' && can.refund && p.method.value !== 'flow' ? (
+                                                            <MethodSwitch
+                                                                value={p.method.value}
+                                                                methods={methods}
+                                                                busy={busy === 'method-' + p.id}
+                                                                onChange={(method) =>
+                                                                    act('method-' + p.id, route('admin.payments.method', p.id), { method })
+                                                                }
+                                                            />
+                                                        ) : (
+                                                            p.method.label
+                                                        )}
                                                         {p.player && <span className="text-muted-foreground font-normal"> · {p.player}</span>}
                                                     </div>
                                                     <div className="text-muted-foreground truncate text-xs">
@@ -931,5 +943,31 @@ function CancelDialog({
                 </DialogContent>
             </Dialog>
         </>
+    );
+}
+
+/** Método de un pago, corregible en el momento (p. ej. se marcó efectivo y era débito). */
+function MethodSwitch({ value, methods, busy, onChange }: { value: string; methods: Option[]; busy: boolean; onChange: (m: string) => void }) {
+    return (
+        <label
+            className="hover:bg-muted relative -ml-1 inline-flex cursor-pointer items-center gap-1 rounded-md px-1"
+            title="Cambiar el método de pago"
+        >
+            {methods.find((m) => m.value === value)?.label ?? value}
+            {busy ? <Loader2 className="size-3 animate-spin" /> : <Pencil className="text-muted-foreground size-3" />}
+            <select
+                className="absolute inset-0 cursor-pointer opacity-0"
+                value={value}
+                disabled={busy}
+                onChange={(e) => e.target.value !== value && onChange(e.target.value)}
+                aria-label="Cambiar el método de pago"
+            >
+                {methods.map((m) => (
+                    <option key={m.value} value={m.value}>
+                        {m.label}
+                    </option>
+                ))}
+            </select>
+        </label>
     );
 }

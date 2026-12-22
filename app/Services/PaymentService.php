@@ -122,6 +122,39 @@ class PaymentService
         });
     }
 
+    /**
+     * Corrige el método de un pago mal ingresado (p. ej. efectivo que era débito) sin anularlo.
+     * No se permite si su caja ya se cerró: el arqueo de esa caja quedaría descuadrado.
+     */
+    public function changeMethod(Payment $payment, PaymentMethod|string $method, ?User $by = null): Payment
+    {
+        $method = $method instanceof PaymentMethod ? $method : PaymentMethod::from($method);
+
+        return DB::transaction(function () use ($payment, $method, $by) {
+            $locked = Payment::withoutGlobalScopes()->lockForUpdate()->findOrFail($payment->id);
+            if ($locked->status !== PaymentStatus::Paid) {
+                throw new BusinessRuleException('Solo se puede corregir un pago vigente.');
+            }
+            if ($locked->method === PaymentMethod::Flow || $method === PaymentMethod::Flow) {
+                throw new BusinessRuleException('Los pagos en línea (Flow) no se cambian a mano.');
+            }
+            if ($locked->method === $method) {
+                return $payment;
+            }
+            if ($locked->cash_register_id && CashRegister::withoutGlobalScopes()->whereKey($locked->cash_register_id)->whereNotNull('closed_at')->exists()) {
+                throw new BusinessRuleException('Ese pago es de una caja ya cerrada: anúlalo y regístralo de nuevo en la caja de hoy.');
+            }
+            $before = $locked->method;
+            $locked->update(['method' => $method]);
+            $payment->setRawAttributes($locked->getAttributes(), true);
+            AuditLog::record('payment.method_changed', $locked,
+                'Pago de $'.number_format($locked->amount, 0, ',', '.')." corregido: de {$before->getLabel()} a {$method->getLabel()}"
+                .($by ? " por {$by->name}" : ''));
+
+            return $payment;
+        });
+    }
+
     public function openRegister(int $clubId): ?CashRegister
     {
         return CashRegister::withoutGlobalScopes()->where('club_id', $clubId)->whereNull('closed_at')->latest('opened_at')->first();

@@ -216,4 +216,13 @@ class CashController extends Controller
 
         return back()->with('success', $sale?->isVoided() ? 'Pago reembolsado y venta anulada (el stock volvió al inventario).' : 'Pago reembolsado.');
     }
+
+    /** Corrige el método de pago (p. ej. se marcó efectivo y era débito). */
+    public function changeMethod(Request $request, Payment $payment, PaymentService $service)
+    {
+        $data = $request->validate(['method' => ['required', Rule::enum(PaymentMethod::class)->except([PaymentMethod::Flow])]]);
+        $service->changeMethod($payment, $data['method'], $request->user());
+
+        return back()->with('success', 'Método de pago corregido: ahora es '.mb_strtolower(PaymentMethod::from($data['method'])->getLabel()).'.');
+    }
 }

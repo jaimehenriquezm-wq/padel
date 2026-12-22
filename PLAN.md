@@ -220,3 +220,4 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Grilla de reservas: botón para ocultar los montos (facturado, cobrado, por cobrar y «Debe $…»); se recuerda en ese computador.
 - [x] Deudores en pestañas: «Reservas y consumos» (por defecto), «Torneos» y «Todo».
 - [x] Llave final rediseñada estilo transmisión: panel oscuro, líneas curvas que salen de la pareja ganadora e iluminan su camino, final destacada y tarjeta dorada de campeones (sitio, panel y TV).
+- [x] Corregir el método de un pago (p. ej. efectivo → débito) sin anularlo, desde la lista de pagos de la reserva; no se permite si su caja ya se cerró.
