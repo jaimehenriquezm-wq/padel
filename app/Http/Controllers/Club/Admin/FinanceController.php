@@ -10,6 +10,7 @@ use App\Models\Expense;
 use App\Models\Sale;
 use App\Services\ExpenseService;
 use App\Services\FinanceService;
+use App\Support\BusinessDay;
 use App\Support\CurrentClub;
 use App\Support\Present;
 use App\Support\SafeDate;
@@ -34,7 +35,7 @@ class FinanceController extends Controller
             'summary' => $finance->summary($club, $from, $to),
             'expenses' => Expense::with('creator')->whereBetween('spent_on', [$from->startOfDay(), $to->endOfDay()])
                 ->orderByDesc('spent_on')->orderByDesc('id')->limit(500)->get()->map(fn ($e) => Present::expense($e)),
-            'sales' => Sale::with(['user', 'seller'])->whereBetween('sold_at', [$from->startOfDay(), $to->endOfDay()])
+            'sales' => Sale::with(['user', 'seller'])->whereBetween('sold_at', BusinessDay::range($club, $from, $to))
                 ->latest('sold_at')->limit(500)->get()->map(fn ($s) => Present::sale($s) + ['voided' => $s->isVoided(), 'void_reason' => $s->void_reason]),
             'categories' => ExpenseCategory::optionsWithKind(),
             'kinds' => ExpenseKind::optionList(),

@@ -159,6 +159,12 @@ const SETTING_INFO: Record<string, { label: string; help: string; unit: string; 
         unit: 'meses',
         group: 'otros',
     },
+    day_cutoff_hour: {
+        label: 'Cierre de la jornada',
+        help: 'Hora de la madrugada en que termina el día de caja: lo cobrado o vendido antes de esa hora cuenta para el día anterior. 0 = medianoche.',
+        unit: 'horas',
+        group: 'otros',
+    },
 };
 
 const GROUP_TITLES = { reservas: 'Reservas', cancelaciones: 'Cancelaciones', otros: 'Avisos y personal' };

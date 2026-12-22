@@ -60,6 +60,7 @@ class ClubSettingsController extends Controller
             'settings' => ['array'],
             ...collect(Club::DEFAULT_SETTINGS)->filter(fn ($v) => is_int($v))
                 ->mapWithKeys(fn ($v, $k) => ["settings.$k" => ['nullable', 'integer', 'min:0', 'max:1000']])->all(),
+            'settings.day_cutoff_hour' => ['nullable', 'integer', 'min:0', 'max:12'],
             'settings.titles_to_promote' => ['nullable', 'integer', 'min:0', 'max:20'],
             'settings.category_eligibility' => ['nullable', Rule::in(EligibilityService::MODES)],
             'settings.women_top_equals' => ['nullable', 'integer', 'min:0', 'max:20'],

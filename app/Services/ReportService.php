@@ -10,6 +10,7 @@ use App\Models\Expense;
 use App\Models\Payment;
 use App\Models\Reservation;
 use App\Models\User;
+use App\Support\BusinessDay;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -24,7 +25,7 @@ class ReportService
         $from = CarbonImmutable::today();
         $to = $from->endOfDay();
 
-        $payments = $this->payments($club, $from, $to);
+        $payments = $this->payments($club, BusinessDay::today($club), BusinessDay::today($club));
         $reservations = $this->reservations($club, $from, $to)->filter(fn ($r) => ! $r->isCancelled());
         $courts = $club->courts()->active()->count();
         $hours = $this->schedule->hoursFor($club, $from);
@@ -139,7 +140,7 @@ class ReportService
         $daily = [];
         for ($d = $from; $d->lte($to); $d = $d->addDay()) {
             $daily[] = ['date' => $d->format('Y-m-d'), 'label' => $d->translatedFormat('j M'),
-                'amount' => (int) $payments->filter(fn ($p) => $p->paid_at->isSameDay($d))->sum('amount')];
+                'amount' => (int) $payments->filter(fn ($p) => BusinessDay::of($club, $p->paid_at) === $d->toDateString())->sum('amount')];
         }
         $res = $this->reservations($club, $from, $to);
         $discounts = $res->where('discount', '>', 0);
@@ -223,7 +224,7 @@ class ReportService
     {
         return Payment::withoutGlobalScopes()->with('payable')
             ->where('club_id', $club->id)->where('status', PaymentStatus::Paid->value)
-            ->whereBetween('paid_at', [$from->startOfDay(), $to->endOfDay()])->get();
+            ->whereBetween('paid_at', BusinessDay::range($club, $from, $to))->get();
     }
 
     protected function reservations(Club $club, CarbonImmutable $from, CarbonImmutable $to): Collection

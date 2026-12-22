@@ -8,13 +8,14 @@ use App\Models\Club;
 use App\Models\Expense;
 use App\Models\Payment;
 use App\Models\Sale;
+use App\Support\BusinessDay;
 use App\Support\Present;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /**
  * Resumen financiero de un período: lo cobrado (ingresos), lo gastado (fijo y variable) y la ganancia.
- * Los ingresos son lo efectivamente cobrado en el período (criterio de caja); lo anotado a la cuenta
+ * Los ingresos son lo efectivamente cobrado en el período (criterio de caja, por jornada: ver BusinessDay); lo anotado a la cuenta
  * aparece como «por cobrar» hasta que se paga.
  */
 class FinanceService
@@ -26,7 +27,7 @@ class FinanceService
         $payments = $this->payments($club, $from, $to);
         $expenses = $this->expenses($club, $from, $to);
         $sales = Sale::withoutGlobalScopes()->with('user')->where('club_id', $club->id)->whereNull('voided_at')
-            ->whereBetween('sold_at', [$from->startOfDay(), $to->endOfDay()])->get();
+            ->whereBetween('sold_at', BusinessDay::range($club, $from, $to))->get();
 
         $income = (int) $payments->sum('amount');
         $spent = (int) $expenses->sum('amount');
@@ -44,7 +45,7 @@ class FinanceService
             $key = $d->toDateString();
             $daily[] = [
                 'date' => $key,
-                'income' => (int) $payments->filter(fn ($p) => $p->paid_at->toDateString() === $key)->sum('amount'),
+                'income' => (int) $payments->filter(fn ($p) => BusinessDay::of($club, $p->paid_at) === $key)->sum('amount'),
                 'expenses' => (int) $expenses->filter(fn ($e) => $e->spent_on->toDateString() === $key)->sum('amount'),
             ];
         }
@@ -106,7 +107,7 @@ class FinanceService
     {
         return Payment::withoutGlobalScopes()->with('payable')
             ->where('club_id', $club->id)->where('status', PaymentStatus::Paid->value)
-            ->whereBetween('paid_at', [$from->startOfDay(), $to->endOfDay()])->get();
+            ->whereBetween('paid_at', BusinessDay::range($club, $from, $to))->get();
     }
 
     protected function expenses(Club $club, CarbonImmutable $from, CarbonImmutable $to): Collection

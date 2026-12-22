@@ -228,3 +228,5 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Tarjeta «Programación» en el torneo: partidos por día, si los grupos terminan antes del tope, sin horario, y planilla para Excel (CSV).
 - [x] Cuadro de cada categoría: restricciones por grupo, partidos sin horario posible (o con 1–2) y «Cambiar parejas de grupo».
 - [x] Selector de productos con búsqueda en el mismo cuadro (consumos de torneo, consumos de la reserva y «sale del stock de»): muestra cuánto queda y la cantidad no pasa del stock. «Anotar consumo» ya no se desborda con nombres largos.
+- [x] Jornada de caja con cierre de madrugada (ajuste «Cierre de la jornada», 4:00 por defecto; 0 = medianoche): lo cobrado o vendido antes cuenta para el día anterior en Caja, Finanzas, Reportes y al abrir la caja.
+- [x] Venta de mesón con «Fecha de la venta»: hasta 7 días atrás, por si no se alcanzó a registrar en su jornada (queda en el registro de auditoría).

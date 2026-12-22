@@ -10,11 +10,12 @@ use App\Models\CashRegister;
 use App\Models\Club;
 use App\Models\Payment;
 use App\Models\User;
+use App\Support\BusinessDay;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Apertura y cierre de caja.
- * Cobros sin caja abierta: al abrir la caja se le suman los cobros manuales de ese mismo día que quedaron sin caja
+ * Cobros sin caja abierta: al abrir la caja se le suman los cobros manuales de la misma jornada que quedaron sin caja
  * (así siempre aparecen en un cierre). La pantalla avisa al cobrar en efectivo cuando no hay caja abierta.
  */
 class CashRegisterService
@@ -34,7 +35,7 @@ class CashRegisterService
             ]);
             Payment::withoutGlobalScopes()->where('club_id', $club->id)->whereNull('cash_register_id')
                 ->where('method', '!=', PaymentMethod::Flow->value)->where('status', PaymentStatus::Paid->value)
-                ->whereBetween('paid_at', [today(), now()])
+                ->whereBetween('paid_at', [BusinessDay::start($club, BusinessDay::today($club)), now()])
                 ->update(['cash_register_id' => $register->id]);
 
             return $register;
@@ -46,7 +47,7 @@ class CashRegisterService
     {
         $q = Payment::withoutGlobalScopes()->where('club_id', $club->id)->whereNull('cash_register_id')
             ->where('method', '!=', PaymentMethod::Flow->value)->where('status', PaymentStatus::Paid->value)
-            ->whereBetween('paid_at', [today(), now()]);
+            ->whereBetween('paid_at', [BusinessDay::start($club, BusinessDay::today($club)), now()]);
 
         return ['count' => (clone $q)->count(), 'amount' => (int) $q->sum('amount')];
     }

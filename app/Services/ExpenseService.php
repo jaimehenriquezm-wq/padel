@@ -9,6 +9,7 @@ use App\Models\AuditLog;
 use App\Models\Club;
 use App\Models\Expense;
 use App\Models\User;
+use App\Support\BusinessDay;
 use Carbon\CarbonImmutable;
 
 /** Gastos del club: fijos (internet, arriendo, sueldos…) y variables (luz, agua, insumos…). */
@@ -23,8 +24,10 @@ class ExpenseService
     public function create(Club $club, array $data, User $by, bool $fromCash = false): Expense
     {
         $category = ExpenseCategory::from($data['category']);
-        $spentOn = CarbonImmutable::parse($data['spent_on'] ?? today()->toDateString());
-        $linkRegister = $fromCash && $data['method'] === PaymentMethod::Cash->value && $spentOn->isToday();
+        // Sin fecha, el gasto es de la jornada en curso (a la 1:00 aún cuenta para el día anterior).
+        $today = BusinessDay::today($club);
+        $spentOn = CarbonImmutable::parse($data['spent_on'] ?? $today->toDateString());
+        $linkRegister = $fromCash && $data['method'] === PaymentMethod::Cash->value && ($spentOn->isSameDay($today) || $spentOn->isToday());
 
         return Expense::create([
             'club_id' => $club->id,

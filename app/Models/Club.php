@@ -54,6 +54,8 @@ class Club extends Model
         'ranking_validity_months' => 12,
         'reminder_hours' => 3,
         'min_staff_on_duty' => 1,
+        // Hora en que termina la jornada de caja: lo cobrado antes de esa hora cuenta para el día anterior (0 = medianoche).
+        'day_cutoff_hour' => 4,
         // Correos de reserva: por defecto sólo avisan la cancha y la hora, sin el valor.
         'reservation_email_price' => false,
         // Los jugadores deben dejar su teléfono para crear la cuenta, reservar en línea e inscribirse en torneos.

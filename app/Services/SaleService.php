@@ -6,10 +6,13 @@ use App\Enums\PaymentStatus;
 use App\Enums\Permission;
 use App\Exceptions\BusinessRuleException;
 use App\Models\AuditLog;
+use App\Models\CashRegister;
 use App\Models\Club;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
+use App\Support\BusinessDay;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /** Ventas de mesón: se cobran al momento o se anotan a la cuenta del jugador. */
@@ -54,7 +57,9 @@ class SaleService
             throw new BusinessRuleException('Indica qué se vendió.');
         }
 
-        return DB::transaction(function () use ($club, $data, $seller, $userId, $onAccount, $product) {
+        $at = $this->saleMoment($club, $data['date'] ?? null);
+
+        return DB::transaction(function () use ($club, $data, $seller, $userId, $onAccount, $product, $at) {
             $sale = Sale::create([
                 'club_id' => $club->id,
                 'product_id' => $product?->id,
@@ -62,7 +67,7 @@ class SaleService
                 'total' => $data['quantity'] * $data['unit_price'],
                 'user_id' => $userId,
                 'customer_name' => $userId ? null : (trim((string) ($data['customer_name'] ?? '')) ?: null),
-                'sold_by' => $seller->id, 'sold_at' => now(),
+                'sold_by' => $seller->id, 'sold_at' => $at ?? now(),
             ]);
             if ($product) {
                 $this->products->consume($product, (int) $data['quantity'], $sale, $seller);
@@ -72,11 +77,41 @@ class SaleService
                 }
             }
             if (! $onAccount && $sale->total > 0) {
-                $this->payments->register($sale, $sale->total, $data['method'], $seller);
+                $payment = $this->payments->register($sale, $sale->total, $data['method'], $seller);
+                if ($at) {
+                    // Venta de una jornada anterior: el cobro también. Solo queda en la caja abierta si esa caja ya estaba abierta entonces.
+                    $register = $payment->cash_register_id ? CashRegister::withoutGlobalScopes()->find($payment->cash_register_id) : null;
+                    $payment->update(['paid_at' => $at, 'cash_register_id' => $register && $register->opened_at->lte($at) ? $register->id : null]);
+                }
+            }
+            if ($at) {
+                AuditLog::record('sale.backdated', $sale, sprintf('Venta de %s registrada con fecha %s', $sale->concept, $at->format('d/m/Y')));
             }
 
             return $sale;
         });
+    }
+
+    /** Días hacia atrás que se puede fechar una venta que no se alcanzó a registrar en su jornada. */
+    public const MAX_BACKDATE_DAYS = 7;
+
+    /** Momento de una venta registrada para una jornada anterior (null = ahora). */
+    protected function saleMoment(Club $club, ?string $date): ?CarbonImmutable
+    {
+        $today = BusinessDay::today($club);
+        if (! $date || $date === $today->toDateString()) {
+            return null;
+        }
+        $day = CarbonImmutable::parse($date);
+        if ($day->gt($today)) {
+            throw new BusinessRuleException('No se pueden registrar ventas para un día futuro.');
+        }
+        if ($day->lt($today->subDays(self::MAX_BACKDATE_DAYS))) {
+            throw new BusinessRuleException('Solo se pueden registrar ventas de los últimos '.self::MAX_BACKDATE_DAYS.' días.');
+        }
+
+        // Al final de esa jornada (antes del cierre), para que cuente en ese día.
+        return $day->setTime(23, 59);
     }
 
     /**
@@ -84,7 +119,7 @@ class SaleService
      * pago y su movimiento de stock); si una falla, no queda ninguna.
      *
      * @param  array<int, array{product_id?:?int, concept?:?string, quantity:int, unit_price?:?int}>  $items
-     * @param  array{method:string, user_id?:?int, customer_name?:?string}  $buyer
+     * @param  array{method:string, user_id?:?int, customer_name?:?string, date?:?string}  $buyer
      * @return array<int, Sale>
      */
     public function sellMany(Club $club, array $items, array $buyer, User $seller): array

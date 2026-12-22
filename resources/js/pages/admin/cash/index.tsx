@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import AdminLayout, { useRoles } from '@/layouts/admin-layout';
-import { addDaysIso, clp, initials, todayIso } from '@/lib/format';
+import { addDaysIso, clp, initials } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Option, Payment, SharedData, UserBrief } from '@/types';
 import { Link, router, useForm } from '@inertiajs/react';
@@ -45,6 +45,9 @@ type SummaryRow = Pending & { user: { id: number; name: string } };
 interface Props {
     date: string;
     date_label: string;
+    /** Jornada en curso (con cierre de madrugada, a la 1:00 aún es «ayer»). */
+    today: string;
+    backdate_days: number;
     register: { id: number; opened_at: string; opened_by: string | null; opening_amount: number; expected: Record<string, number> } | null;
     registers: {
         id: number;
@@ -119,7 +122,7 @@ export default function CashIndex(props: Props) {
     const { isOwner } = useRoles();
     const [dialog, setDialog] = useState<null | 'open' | 'close' | 'handover' | 'expense' | 'sale'>(null);
     const go = (fecha: string) => router.get(route('admin.cash.index'), { fecha }, { preserveState: true, preserveScroll: true, replace: true });
-    const isToday = date === todayIso();
+    const isToday = date === props.today;
     const net = totals.income - totals.expenses;
     const owed = handovers_summary.reduce((s, h) => s + Math.max(h.pending, 0), 0);
     const unconfirmedTotal = handovers_summary.reduce((s, h) => s + h.unconfirmed, 0);
@@ -142,7 +145,12 @@ export default function CashIndex(props: Props) {
                         <Button variant="ghost" size="icon" className="size-8" onClick={() => go(addDaysIso(date, -1))} aria-label="Día anterior">
                             <ChevronLeft />
                         </Button>
-                        <Button variant={isToday ? 'secondary' : 'ghost'} size="sm" className="h-8 px-3 font-semibold" onClick={() => go(todayIso())}>
+                        <Button
+                            variant={isToday ? 'secondary' : 'ghost'}
+                            size="sm"
+                            className="h-8 px-3 font-semibold"
+                            onClick={() => go(props.today)}
+                        >
                             Hoy
                         </Button>
                         <Button variant="ghost" size="icon" className="size-8" onClick={() => go(addDaysIso(date, 1))} aria-label="Día siguiente">
@@ -648,6 +656,9 @@ export default function CashIndex(props: Props) {
                 products={props.products}
                 registerOpen={!!register}
                 canChangePrice={can.discount}
+                today={props.today}
+                viewing={props.date}
+                backdateDays={props.backdate_days}
             />
         </AdminLayout>
     );
@@ -991,6 +1002,9 @@ function SaleDialog({
     products,
     registerOpen,
     canChangePrice,
+    today,
+    viewing,
+    backdateDays,
 }: {
     open: boolean;
     onOpenChange: (v: boolean) => void;
@@ -999,7 +1013,13 @@ function SaleDialog({
     registerOpen: boolean;
     /** Sin permiso de descuentos, los productos del catálogo se venden a su precio de lista. */
     canChangePrice: boolean;
+    today: string;
+    viewing: string;
+    backdateDays: number;
 }) {
+    // Días a los que se puede fechar la venta: la jornada en curso y las anteriores (por si no se alcanzó a registrar).
+    const saleDays = Array.from({ length: backdateDays + 1 }, (_, i) => addDaysIso(today, -i));
+    const [saleDate, setSaleDate] = useState(today);
     const [player, setPlayer] = useState<FoundPlayer | null>(null);
     const [noPlayer, setNoPlayer] = useState(false);
     const [productQuery, setProductQuery] = useState('');
@@ -1028,6 +1048,8 @@ function SaleDialog({
             setProductQuery('');
             setCustom(false);
             form.setData({ product_id: null, concept: '', quantity: 1, unit_price: '', method: methods[0]?.value ?? 'cash', customer_name: '' });
+            // Mirando un día anterior en la Caja, la venta se propone para ese día.
+            setSaleDate(saleDays.includes(viewing) ? viewing : today);
             setPlayer(null);
             setNoPlayer(false);
             setCart([]);
@@ -1078,6 +1100,7 @@ function SaleDialog({
                             })),
                             user_id: player?.id ?? null,
                             customer_name: player ? null : d.customer_name || null,
+                            date: saleDate,
                         }));
                         form.post(route('admin.sales.store'), {
                             preserveScroll: true,
@@ -1317,7 +1340,27 @@ function SaleDialog({
                     >
                         <MethodPicker methods={saleMethods} value={form.data.method} onChange={(v) => form.setData('method', v)} />
                     </Field>
-                    {form.data.method === 'cash' && !registerOpen && <NoRegisterWarning />}
+                    <Field
+                        label="Fecha de la venta"
+                        hint={
+                            saleDate !== today
+                                ? `Queda registrada el ${dayName(saleDate)}: cuenta para ese día en Caja y Finanzas. Útil si no se alcanzó a anotar en su jornada.`
+                                : undefined
+                        }
+                    >
+                        <NativeSelect
+                            value={saleDate}
+                            onChange={(e) => setSaleDate(e.target.value)}
+                            className={cn(saleDate !== today && 'border-amber-400 bg-amber-50 dark:bg-amber-500/10')}
+                        >
+                            {saleDays.map((d, i) => (
+                                <option key={d} value={d}>
+                                    {i === 0 ? 'Hoy' : i === 1 ? 'Ayer' : `Hace ${i} días`} · {dayName(d)}
+                                </option>
+                            ))}
+                        </NativeSelect>
+                    </Field>
+                    {form.data.method === 'cash' && !registerOpen && saleDate === today && <NoRegisterWarning />}
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                             Volver
@@ -1331,4 +1374,11 @@ function SaleDialog({
             </DialogContent>
         </Dialog>
     );
+}
+
+/** «domingo 21/12» */
+function dayName(iso: string): string {
+    const [y, m, d] = iso.split('-').map(Number);
+    const date = new Date(y, m - 1, d);
+    return `${date.toLocaleDateString('es-CL', { weekday: 'long' })} ${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}`;
 }

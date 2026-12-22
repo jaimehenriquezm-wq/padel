@@ -22,9 +22,11 @@ use App\Services\ExpenseService;
 use App\Services\HandoverService;
 use App\Services\PaymentService;
 use App\Services\SaleService;
+use App\Support\BusinessDay;
 use App\Support\CurrentClub;
 use App\Support\Present;
 use App\Support\SafeDate;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -37,15 +39,19 @@ class CashController extends Controller
     public function index(Request $request, CashRegisterService $registers, HandoverService $handovers, BalanceService $balances)
     {
         $club = $this->current->get();
-        $date = SafeDate::parse($request->query('fecha'));
+        // La caja muestra la jornada: con cierre a las 4:00, a la 1:00 todavía es «ayer».
+        $date = SafeDate::parse($request->query('fecha'), BusinessDay::today($club)->toDateString());
         $open = app(PaymentService::class)->openRegister($club->id);
         $user = $request->user();
 
-        $payments = Payment::with(['payable', 'user', 'receiver'])->whereDate('paid_at', $date)->latest('paid_at')->get();
+        $payments = Payment::with(['payable', 'user', 'receiver'])->whereBetween('paid_at', BusinessDay::range($club, $date, $date))->latest('paid_at')->get();
         $expenses = Expense::with('creator')->whereDate('spent_on', $date)->latest()->get();
 
         return Inertia::render('admin/cash/index', [
             'date' => $date->toDateString(),
+            // Jornada en curso y hasta cuántos días atrás se puede fechar una venta olvidada.
+            'today' => BusinessDay::today($club)->toDateString(),
+            'backdate_days' => SaleService::MAX_BACKDATE_DAYS,
             'date_label' => ucfirst($date->translatedFormat('l j \d\e F')),
             'register' => $open ? [
                 'id' => $open->id, 'opened_at' => $open->opened_at->format('d/m H:i'), 'opened_by' => $open->opener?->name,
@@ -123,6 +129,7 @@ class CashController extends Controller
             'method' => ['required', Rule::in([...array_column(PaymentMethod::cases(), 'value'), SaleService::ON_ACCOUNT])],
             'user_id' => ['nullable', 'integer', Rule::exists('club_user', 'user_id')->where('club_id', $this->current->id())],
             'customer_name' => ['nullable', 'string', 'max:120'],
+            'date' => ['nullable', 'date_format:Y-m-d'],
         ]);
         // Carrito (`items`) o una sola línea con los campos sueltos.
         if ($request->has('items')) {
@@ -148,7 +155,8 @@ class CashController extends Controller
 
         return back()->with('success', $buyer['method'] === SaleService::ON_ACCOUNT
             ? "Venta{$what} anotada a la cuenta de {$sold[0]->customerName()}."
-            : "Venta registrada{$what}.");
+            : "Venta registrada{$what}".(! empty($buyer['date']) && $buyer['date'] !== BusinessDay::today($this->current->get())->toDateString()
+                ? ' con fecha '.CarbonImmutable::parse($buyer['date'])->format('d/m').'.' : '.'));
     }
 
     /** Cobra un consumo que había quedado anotado a la cuenta. */
