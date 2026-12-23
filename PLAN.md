@@ -230,3 +230,4 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Selector de productos con búsqueda en el mismo cuadro (consumos de torneo, consumos de la reserva y «sale del stock de»): muestra cuánto queda y la cantidad no pasa del stock. «Anotar consumo» ya no se desborda con nombres largos.
 - [x] Jornada de caja con cierre de madrugada (ajuste «Cierre de la jornada», 4:00 por defecto; 0 = medianoche): lo cobrado o vendido antes cuenta para el día anterior en Caja, Finanzas, Reportes y al abrir la caja.
 - [x] Venta de mesón con «Fecha de la venta»: hasta 7 días atrás, por si no se alcanzó a registrar en su jornada (queda en el registro de auditoría).
+- [x] Caja: cada medio de pago abre el detalle de sus cobros del día (con cambio de medio en cada uno) y «Resumen del día» por medio y concepto.

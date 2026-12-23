@@ -1,3 +1,4 @@
+import { MethodDetailDialog, SUMMARY } from '@/components/cash/method-detail-dialog';
 import { type CategoryOption, ExpenseDialog } from '@/components/club-admin/expense-dialog';
 import { ConfirmAction } from '@/components/padel/confirm-action';
 import { EmptyState } from '@/components/padel/empty-state';
@@ -26,6 +27,7 @@ import {
     ChevronRight,
     Clock,
     HandCoins,
+    ListChecks,
     Loader2,
     Lock,
     LockOpen,
@@ -121,6 +123,8 @@ export default function CashIndex(props: Props) {
     } = props;
     const { isOwner } = useRoles();
     const [dialog, setDialog] = useState<null | 'open' | 'close' | 'handover' | 'expense' | 'sale'>(null);
+    // Detalle por medio de pago (o el resumen del día).
+    const [detail, setDetail] = useState<string | null>(null);
     const go = (fecha: string) => router.get(route('admin.cash.index'), { fecha }, { preserveState: true, preserveScroll: true, replace: true });
     const isToday = date === props.today;
     const net = totals.income - totals.expenses;
@@ -215,7 +219,17 @@ export default function CashIndex(props: Props) {
                     <div className="bg-card rounded-2xl border p-5 shadow-xs">
                         <div className="mb-3 flex items-center justify-between">
                             <h2 className="text-sm font-bold">Por medio de pago</h2>
-                            <span className="tabular text-muted-foreground text-xs">{clp(totals.income)}</span>
+                            {totals.income > 0 ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setDetail(SUMMARY)}
+                                    className="text-primary flex items-center gap-1 text-xs font-semibold hover:underline"
+                                >
+                                    <ListChecks className="size-3.5" /> Resumen del día · {clp(totals.income)}
+                                </button>
+                            ) : (
+                                <span className="tabular text-muted-foreground text-xs">{clp(totals.income)}</span>
+                            )}
                         </div>
                         {totals.income === 0 ? (
                             <p className="text-muted-foreground text-sm">Aún no hay cobros en este día.</p>
@@ -235,15 +249,32 @@ export default function CashIndex(props: Props) {
                                     {Object.entries(totals.by_method)
                                         .filter(([k, m]) => k !== 'flow' || m.amount > 0)
                                         .map(([k, m]) => (
-                                            <div key={k} className="min-w-0">
+                                            <button
+                                                key={k}
+                                                type="button"
+                                                disabled={!m.amount}
+                                                onClick={() => setDetail(k)}
+                                                title={m.amount ? `Ver los cobros en ${m.label.toLowerCase()}` : undefined}
+                                                className="hover:bg-accent group -mx-2 min-w-0 rounded-lg px-2 py-1 text-left transition disabled:pointer-events-none"
+                                            >
                                                 <div className="text-muted-foreground flex items-center gap-1.5 text-xs">
                                                     <span className={cn('size-2 rounded-full', METHOD_BAR[k] ?? 'bg-slate-400')} />
                                                     {m.label}
                                                 </div>
-                                                <div className={cn('tabular font-semibold', !m.amount && 'text-muted-foreground')}>
+                                                <div
+                                                    className={cn(
+                                                        'tabular flex items-center gap-1 font-semibold',
+                                                        !m.amount && 'text-muted-foreground',
+                                                    )}
+                                                >
                                                     {clp(m.amount)}
+                                                    {m.amount > 0 && (
+                                                        <span className="text-primary text-[11px] font-semibold opacity-70 group-hover:opacity-100">
+                                                            Ver
+                                                        </span>
+                                                    )}
                                                 </div>
-                                            </div>
+                                            </button>
                                         ))}
                                 </div>
                             </>
@@ -649,6 +680,20 @@ export default function CashIndex(props: Props) {
                 date={date}
                 storeRoute={route('admin.expenses.store')}
             />
+            {detail && (
+                <MethodDetailDialog
+                    key={detail}
+                    open
+                    initial={detail}
+                    onOpenChange={(v) => !v && setDetail(null)}
+                    payments={payments}
+                    byMethod={totals.by_method}
+                    methods={methods}
+                    colors={METHOD_BAR}
+                    dateLabel={date_label}
+                    canEdit={can.refund}
+                />
+            )}
             <SaleDialog
                 open={dialog === 'sale'}
                 onOpenChange={(v) => setDialog(v ? 'sale' : null)}
