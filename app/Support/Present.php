@@ -109,7 +109,7 @@ class Present
         return [
             'id' => $p->id, 'amount' => $p->amount, 'method' => self::enum($p->method), 'status' => self::enum($p->status),
             'paid_at' => $p->paid_at->format('d/m/Y H:i'), 'time' => $p->paid_at->format('H:i'),
-            'concept' => $p->concept(), 'group' => $p->conceptGroup(), 'payer' => $p->user?->name,
+            'concept' => $p->concept(), 'group' => $p->conceptGroup(), 'payer' => $p->payerName(),
             'received_by' => $p->receiver?->name, 'notes' => $p->notes,
         ];
     }

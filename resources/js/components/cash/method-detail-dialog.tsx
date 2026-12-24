@@ -80,8 +80,11 @@ export function MethodDetailDialog({
                                     <span className="tabular w-11 shrink-0 text-sm font-semibold">{p.time}</span>
                                     <div className="min-w-0 flex-1">
                                         <div className="truncate text-sm font-medium">{p.concept}</div>
+                                        {p.payer && (
+                                            <div className="truncate text-xs font-semibold text-sky-700 dark:text-sky-400">pagó {p.payer}</div>
+                                        )}
                                         <div className="text-muted-foreground truncate text-xs">
-                                            {[p.group, p.payer, p.received_by && `recibió ${p.received_by}`].filter(Boolean).join(' · ')}
+                                            {[p.group, p.received_by && `recibió ${p.received_by}`].filter(Boolean).join(' · ')}
                                         </div>
                                     </div>
                                     <span className="text-xs">

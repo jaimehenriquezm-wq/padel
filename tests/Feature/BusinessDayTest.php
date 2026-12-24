@@ -78,4 +78,15 @@ class BusinessDayTest extends TestCase
             'method' => 'cash', 'date' => '2026-12-23', 'items' => [['concept' => 'Agua', 'quantity' => 1, 'unit_price' => 1000]],
         ])->assertSessionHas('error');
     }
+
+    public function test_cash_lists_who_paid_each_payment(): void
+    {
+        $this->sell(['customer_name' => 'Pedro Mesón']);
+        $payment = Payment::latest('id')->first();
+        $payment->update(['user_id' => null]);
+        $this->assertSame('Pedro Mesón', $payment->fresh()->payerName());
+
+        $this->actingAs($this->owner)->get("/c/{$this->club->slug}/admin/caja")->assertOk()
+            ->assertInertia(fn ($page) => $page->where('payments.0.payer', 'Pedro Mesón'));
+    }
 }

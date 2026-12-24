@@ -58,6 +58,24 @@ class Payment extends Model
         };
     }
 
+    /** Quién pagó: el usuario del pago, el jugador de la reserva, el cliente de la venta o la pareja inscrita. */
+    public function payerName(): ?string
+    {
+        if ($this->user) {
+            return $this->user->name;
+        }
+        if ($this->reservation_participant_id && $this->participant) {
+            return $this->participant->displayName();
+        }
+
+        return match (true) {
+            $this->payable instanceof Reservation => $this->payable->user?->name ?? $this->payable->guest_name,
+            $this->payable instanceof Sale => $this->payable->user?->name ?? $this->payable->customer_name,
+            $this->payable instanceof TournamentRegistration => $this->payable->name(),
+            default => null,
+        };
+    }
+
     public function conceptGroup(): string
     {
         return match (true) {

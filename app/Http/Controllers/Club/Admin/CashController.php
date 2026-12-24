@@ -44,7 +44,7 @@ class CashController extends Controller
         $open = app(PaymentService::class)->openRegister($club->id);
         $user = $request->user();
 
-        $payments = Payment::with(['payable', 'user', 'receiver'])->whereBetween('paid_at', BusinessDay::range($club, $date, $date))->latest('paid_at')->get();
+        $payments = Payment::with(['payable', 'user', 'receiver', 'participant.user'])->whereBetween('paid_at', BusinessDay::range($club, $date, $date))->latest('paid_at')->get();
         $expenses = Expense::with('creator')->whereDate('spent_on', $date)->latest()->get();
 
         return Inertia::render('admin/cash/index', [
