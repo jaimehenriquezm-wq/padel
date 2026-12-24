@@ -192,7 +192,7 @@ class FormatPreviewService
             $extras[] = 'punto de oro en 40-40';
         }
         if ((int) $c->matchFormat('sets') === 3 && $c->matchFormat('super_tiebreak')) {
-            $extras[] = 'si van 1-1, el tercer set es un súper tie-break a 10 puntos';
+            $extras[] = 'si van 1-1, el tercer set es un súper tie-break a '.(int) $c->matchFormat('tiebreak_points').' puntos';
         }
 
         return $text.($extras ? ', con '.implode('; ', $extras) : '').'.';

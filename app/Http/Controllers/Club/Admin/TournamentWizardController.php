@@ -102,7 +102,7 @@ class TournamentWizardController extends TournamentController
     {
         $format = CategoryFormat::tryFrom((string) $request->query('format')) ?? CategoryFormat::GroupsKnockout;
         $mf = array_filter((array) $request->query('match_format', []), fn ($v) => $v !== null && $v !== '');
-        foreach (['sets', 'games_per_set', 'americano_points', 'minutes'] as $k) {
+        foreach (['sets', 'games_per_set', 'tiebreak_points', 'americano_points', 'minutes'] as $k) {
             if (isset($mf[$k])) {
                 $mf[$k] = max(1, min(99, (int) $mf[$k]));
             }

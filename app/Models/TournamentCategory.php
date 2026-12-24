@@ -18,7 +18,8 @@ class TournamentCategory extends Model
         'sets' => 3,            // al mejor de 3
         'games_per_set' => 6,
         'golden_point' => true,
-        'super_tiebreak' => true, // tercer set como súper tie-break a 10
+        'super_tiebreak' => true, // tercer set como súper tie-break
+        'tiebreak_points' => 11,  // a cuántos puntos se juega el súper tie-break
         'americano_points' => 24, // americano/mexicano: puntos por partido
         'mode' => 'points',       // americanos: 'points' (a N puntos) | 'time' (rondas por tiempo)
         'minutes' => 20,          // americanos por tiempo: minutos por ronda

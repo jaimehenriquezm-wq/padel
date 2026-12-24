@@ -543,7 +543,7 @@ function CategorySection({
         ? mf.mode === 'time'
             ? `Por tiempo: ${mf.minutes ?? 20} min por ronda`
             : `A ${mf.americano_points ?? 24} puntos`
-        : `${mf.sets === 1 ? 'Un set' : 'Mejor de 3'} a ${mf.games_per_set}${mf.golden_point ? ' · punto de oro' : ''}${mf.sets === 3 && mf.super_tiebreak ? ' · súper TB' : ''}`;
+        : `${mf.sets === 1 ? 'Un set' : 'Mejor de 3'} a ${mf.games_per_set}${mf.golden_point ? ' · punto de oro' : ''}${mf.sets === 3 && mf.super_tiebreak ? ` · súper TB a ${mf.tiebreak_points ?? 11}` : ''}`;
 
     return (
         <div className="bg-card mt-4 rounded-3xl border p-4 shadow-xs sm:p-6">

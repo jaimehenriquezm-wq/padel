@@ -826,6 +826,7 @@ class TournamentController extends Controller
             'match_format.games_per_set' => ['nullable', 'integer', 'min:3', 'max:9'],
             'match_format.golden_point' => ['nullable', 'boolean'],
             'match_format.super_tiebreak' => ['nullable', 'boolean'],
+            'match_format.tiebreak_points' => ['nullable', 'integer', 'min:5', 'max:21'],
             'match_format.americano_points' => ['nullable', 'integer', 'min:8', 'max:64'],
             'match_format.mode' => ['nullable', Rule::in(['points', 'time'])],
             'match_format.minutes' => ['nullable', 'integer', 'min:5', 'max:90'],

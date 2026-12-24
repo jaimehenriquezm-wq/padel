@@ -268,7 +268,7 @@ function ResultBody({
                                                 ? mf.mode === 'time'
                                                     ? `Ronda de ${mf.minutes ?? 20} minutos: anota los puntos de cada lado; si quedan iguales es empate.`
                                                     : `Partido a ${mf.americano_points ?? 24} puntos.`
-                                                : `${mf.sets === 1 ? 'Un set' : 'Al mejor de 3'} a ${mf.games_per_set} games${mf.golden_point ? ', punto de oro' : ''}${mf.sets === 3 && mf.super_tiebreak ? '; tercer set súper tie-break a 10' : ''}.`}
+                                                : `${mf.sets === 1 ? 'Un set' : 'Al mejor de 3'} a ${mf.games_per_set} games${mf.golden_point ? ', punto de oro' : ''}${mf.sets === 3 && mf.super_tiebreak ? `; tercer set súper tie-break a ${mf.tiebreak_points ?? 11}` : ''}.`}
                                             {status === 'retired' && ' En retiro, anota el marcador hasta el abandono.'}
                                         </p>
                                     </div>

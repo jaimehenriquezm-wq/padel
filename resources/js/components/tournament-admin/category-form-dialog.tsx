@@ -82,6 +82,7 @@ export function CategoryFormDialog({
             games_per_set: NumOrEmpty;
             golden_point: boolean;
             super_tiebreak: boolean;
+            tiebreak_points: number;
             americano_points: NumOrEmpty;
             mode: 'points' | 'time';
             minutes: NumOrEmpty;
@@ -104,6 +105,7 @@ export function CategoryFormDialog({
             games_per_set: mf?.games_per_set ?? 6,
             golden_point: mf?.golden_point ?? true,
             super_tiebreak: mf?.super_tiebreak ?? true,
+            tiebreak_points: mf?.tiebreak_points ?? 11,
             americano_points: mf?.americano_points ?? 24,
             mode: mf?.mode ?? 'points',
             minutes: mf?.minutes ?? 20,
@@ -392,10 +394,24 @@ export function CategoryFormDialog({
                             {!points && data.match_format.sets === 3 && (
                                 <ToggleRow
                                     label="Súper tie-break"
-                                    hint="El tercer set se juega a 10 puntos."
+                                    hint={`El tercer set se juega a ${data.match_format.tiebreak_points} puntos.`}
                                     checked={data.match_format.super_tiebreak}
                                     onChange={(v) => setMf('super_tiebreak', v)}
                                 />
+                            )}
+                            {!points && data.match_format.sets === 3 && data.match_format.super_tiebreak && (
+                                <Field label="Súper tie-break a" error={err['match_format.tiebreak_points']}>
+                                    <NativeSelect
+                                        value={String(data.match_format.tiebreak_points)}
+                                        onChange={(ev) => setMf('tiebreak_points', parseInt(ev.target.value, 10))}
+                                    >
+                                        {[7, 10, 11, 15].map((n) => (
+                                            <option key={n} value={n}>
+                                                {n} puntos
+                                            </option>
+                                        ))}
+                                    </NativeSelect>
+                                </Field>
                             )}
                             {(fmt === 'groups_knockout' || fmt === 'knockout') && (
                                 <ToggleRow

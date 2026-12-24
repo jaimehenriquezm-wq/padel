@@ -53,7 +53,7 @@ class TournamentWizardTest extends TestCase
             'is_public' => true,
             'categories' => [
                 ['name' => '4ª', 'level' => '4ª', 'gender' => 'male', 'format' => 'groups_knockout', 'capacity' => 12, 'price' => 30000,
-                    'group_size' => 3, 'qualifiers_per_group' => 2, 'match_format' => ['sets' => 3, 'games_per_set' => 6, 'golden_point' => true, 'super_tiebreak' => true]],
+                    'group_size' => 3, 'qualifiers_per_group' => 2, 'match_format' => ['sets' => 3, 'games_per_set' => 6, 'golden_point' => true, 'super_tiebreak' => true, 'tiebreak_points' => 10]],
                 ['name' => 'Damas', 'level' => '5ª', 'gender' => 'female', 'format' => 'knockout', 'capacity' => 8, 'price' => 0,
                     'has_consolation' => true, 'match_format' => ['sets' => 1, 'games_per_set' => 6]],
                 ['name' => 'Americano', 'gender' => 'open', 'format' => 'americano', 'capacity' => 16, 'price' => 10000,
@@ -94,6 +94,9 @@ class TournamentWizardTest extends TestCase
         $this->assertSame(CategoryFormat::Knockout, $cats[1]->format);
         $this->assertTrue($cats[1]->has_consolation);
         $this->assertSame(1, (int) $cats[1]->matchFormat('sets'));
+        // Súper tie-break: 11 puntos por defecto, configurable por categoría.
+        $this->assertSame(10, (int) $cats[0]->matchFormat('tiebreak_points'));
+        $this->assertSame(11, (int) $cats[1]->matchFormat('tiebreak_points'));
         $this->assertTrue($cats[2]->isTimed());
         $this->assertSame(['wins', 'game_diff'], $cats[2]->tiebreakerOrder());
         $this->assertTrue($t->registrationOpen());
@@ -143,7 +146,8 @@ class TournamentWizardTest extends TestCase
         $bad = $this->payload();
         $bad['categories'][1]['capacity'] = 1;
         $bad['categories'][2]['match_format']['minutes'] = 500;
-        $post(['step' => 4, 'validate_only' => true] + $bad)->assertSessionHasErrors(['categories.1.capacity', 'categories.2.match_format.minutes']);
+        $bad['categories'][0]['match_format']['tiebreak_points'] = 40;
+        $post(['step' => 4, 'validate_only' => true] + $bad)->assertSessionHasErrors(['categories.1.capacity', 'categories.2.match_format.minutes', 'categories.0.match_format.tiebreak_points']);
 
         // Sin paso final no se crea: validate_only sólo valida.
         $post(['step' => 4, 'validate_only' => true] + $this->payload())->assertSessionHasNoErrors();
@@ -182,6 +186,10 @@ class TournamentWizardTest extends TestCase
         $this->assertStringContainsString('Con 12 parejas se arman 4 grupos de 3.', $r['lines'][0]);
         $this->assertStringContainsString('2 partidos', $r['lines'][1]);
         $this->assertStringContainsString('cuartos de final', $r['lines'][2]);
+
+        $this->assertStringContainsString('súper tie-break a 11 puntos', implode(' ', $r['lines']));
+        $r = $get('format=groups_knockout&teams=12&match_format[tiebreak_points]=15');
+        $this->assertStringContainsString('súper tie-break a 15 puntos', implode(' ', $r['lines']));
 
         $r = $get('format=groups_knockout&teams=7&group_size=3');
         $this->assertStringContainsString('2 grupos (uno de 4 y uno de 3)', $r['lines'][0]);

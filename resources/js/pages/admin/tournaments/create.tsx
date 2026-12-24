@@ -48,6 +48,7 @@ type MatchFormatDraft = {
     games_per_set: NumOrEmpty;
     golden_point: boolean;
     super_tiebreak: boolean;
+    tiebreak_points: number;
     americano_points: NumOrEmpty;
     mode: 'points' | 'time';
     minutes: NumOrEmpty;
@@ -112,6 +113,7 @@ interface Props {
 
 const INDIVIDUAL = ['americano', 'mexicano'];
 const POINTS = ['americano', 'mexicano', 'fixed_americano'];
+const TIEBREAK_POINTS = [7, 10, 11, 15];
 
 /** Tarjetas del paso 1: explicación simple y un ejemplo de cada tipo de evento. */
 const EVENT_TYPES: { format: string; title: string; icon: LucideIcon; text: string; example: string; ideal: string }[] = [
@@ -262,6 +264,7 @@ export default function TournamentWizard(props: Props) {
                 games_per_set: Number(mf.games_per_set ?? 6),
                 golden_point: Boolean(mf.golden_point ?? true),
                 super_tiebreak: Boolean(mf.super_tiebreak ?? true),
+                tiebreak_points: Number(mf.tiebreak_points ?? 11),
                 americano_points: Number(mf.americano_points ?? 24),
                 mode: mf.mode === 'time' ? 'time' : 'points',
                 minutes: Number(mf.minutes ?? 20),
@@ -343,6 +346,7 @@ export default function TournamentWizard(props: Props) {
                       games_per_set: c.match_format.games_per_set,
                       golden_point: c.match_format.golden_point,
                       super_tiebreak: c.match_format.super_tiebreak,
+                      tiebreak_points: c.match_format.tiebreak_points,
                   },
         })),
     });
@@ -1126,7 +1130,7 @@ function RulesEditor({
                             {c.match_format.sets === 3 && (
                                 <ToggleRow
                                     label="Súper tie-break"
-                                    hint="Si van 1-1, el tercer set es a 10 puntos."
+                                    hint={`Si van 1-1, el tercer set es a ${c.match_format.tiebreak_points} puntos.`}
                                     checked={c.match_format.super_tiebreak}
                                     onChange={(v) => setMf({ super_tiebreak: v })}
                                 />
@@ -1138,6 +1142,19 @@ function RulesEditor({
                                 onChange={(v) => setMf({ golden_point: v })}
                             />
                         </div>
+                        {c.match_format.sets === 3 && c.match_format.super_tiebreak && (
+                            <Field
+                                label="Súper tie-break a"
+                                hint="Puntos para ganar el tercer set (con 2 de diferencia)."
+                                error={e('match_format.tiebreak_points')}
+                            >
+                                <Segmented
+                                    value={String(c.match_format.tiebreak_points)}
+                                    options={TIEBREAK_POINTS.map((n) => ({ value: String(n), label: `${n} puntos` }))}
+                                    onChange={(v) => setMf({ tiebreak_points: parseInt(v, 10) })}
+                                />
+                            </Field>
+                        )}
                     </>
                 )}
 

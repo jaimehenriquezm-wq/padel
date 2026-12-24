@@ -266,6 +266,7 @@ export interface MatchFormat {
     games_per_set: number;
     golden_point: boolean;
     super_tiebreak: boolean;
+    tiebreak_points?: number;
     americano_points?: number;
     /** Americanos: 'points' (a N puntos) o 'time' (rondas por tiempo). */
     mode?: 'points' | 'time';

@@ -448,7 +448,7 @@ function CategoryView({ cat, tournament }: { cat: CategoryData; tournament: Tour
                             <span className="text-muted-foreground ml-1 text-xs">
                                 {cat.match_format.sets === 1 ? '1 set' : `Al mejor de ${cat.match_format.sets} sets`}
                                 {cat.match_format.golden_point ? ' · punto de oro' : ''}
-                                {cat.match_format.super_tiebreak ? ' · súper tie-break' : ''}
+                                {cat.match_format.super_tiebreak ? ` · súper tie-break a ${cat.match_format.tiebreak_points ?? 11}` : ''}
                             </span>
                         )}
                         {cat.is_points && tournament.type.value !== 'interclub' && (
