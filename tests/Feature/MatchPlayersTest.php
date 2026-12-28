@@ -54,6 +54,27 @@ class MatchPlayersTest extends TestCase
         $this->assertSame(0, $list['missing']);
     }
 
+    public function test_un_americano_sube_el_valor_despues_de_pagado_y_cada_jugador_debe_la_diferencia(): void
+    {
+        $r = $this->reserve([['user_id' => $this->player()->id]]);
+        $this->players->pay($r, 1, 6000, 'cash', $this->owner); // pagó la cancha normal
+
+        // El americano se cobra a $10.000 por jugador: 4 × 10.000.
+        $this->actingAs($this->owner)->post("/c/{$this->club->slug}/admin/reservas/{$r->id}/valor", ['price' => 40000])
+            ->assertSessionHas('success');
+        $r = $r->fresh(['participants']);
+        $this->assertSame(40000, (int) $r->total);
+        $slots = $this->players->slots($r);
+        $this->assertSame([10000, 10000, 10000, 10000], array_column($slots, 'due'));
+        $this->assertSame([4000, 10000, 10000, 10000], array_column($slots, 'balance'));
+
+        // No puede quedar bajo lo ya pagado.
+        $this->players->pay($r, 2, 10000, 'cash', $this->owner);
+        $this->actingAs($this->owner)->post("/c/{$this->club->slug}/admin/reservas/{$r->id}/valor", ['price' => 12000])
+            ->assertSessionHas('error');
+        $this->assertSame(40000, (int) $r->fresh()->total);
+    }
+
     public function test_cada_jugador_paga_su_parte(): void
     {
         $r = $this->reserve([['user_id' => $this->player()->id]]);

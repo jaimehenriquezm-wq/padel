@@ -293,7 +293,11 @@ class ReservationService
      * Elimina una reserva hecha por error o de prueba (no queda en la agenda ni en los reportes).
      * Si tiene pagos recibidos, hay que reembolsarlos antes para que la caja cuadre.
      */
-    /** Cambia el valor de lista (p. ej. una reserva hecha sin tarifa). Mantiene los descuentos. */
+    /**
+     * Cambia el valor de lista en cualquier momento: una reserva hecha sin tarifa o una que se cobra distinto
+     * (p. ej. un americano a $10.000 por jugador). Mantiene los descuentos, recalcula lo del profesor y no deja
+     * el total bajo lo ya pagado. Las cuotas de cada jugador salen del valor de lista, así que se ajustan solas.
+     */
     public function setPrice(Reservation $reservation, int $price, ?User $actor = null): Reservation
     {
         if ($reservation->isCancelled()) {
@@ -305,8 +309,13 @@ class ReservationService
             throw new BusinessRuleException('Ya se pagaron $'.number_format((int) $reservation->paid, 0, ',', '.').': el valor no puede ser menor.');
         }
         $before = (int) $reservation->list_price;
+        $coachAmount = $reservation->coach_amount;
+        if ($reservation->coach_id) {
+            $profile = CoachProfile::withoutGlobalScopes()->where('club_id', $reservation->club_id)->where('user_id', $reservation->coach_id)->first();
+            $coachAmount = $profile?->amountFor($reservation->minutes(), $total) ?? 0;
+        }
         $reservation->update([
-            'list_price' => $price, 'discount' => $discount, 'total' => $total,
+            'list_price' => $price, 'discount' => $discount, 'total' => $total, 'coach_amount' => $coachAmount,
             'status' => $reservation->status === ReservationStatus::Confirmed && $total > (int) $reservation->paid && $before === 0
                 ? ReservationStatus::Pending : $reservation->status,
         ]);

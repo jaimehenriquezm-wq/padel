@@ -200,7 +200,12 @@ export function ReservationSheet({
                                     onSave={(price) => act('price', route('admin.reservations.price', r.id), { price })}
                                 />
                             ) : (
-                                <MoneySummary r={r} />
+                                <MoneySummary
+                                    r={r}
+                                    canEdit={!cancelled && can.discount}
+                                    busy={busy === 'price'}
+                                    onSavePrice={(price) => act('price', route('admin.reservations.price', r.id), { price })}
+                                />
                             )}
 
                             {!cancelled && r.slots && r.slots.length > 0 && <PlayersPanel r={r} methods={methods} />}
@@ -597,7 +602,19 @@ function NoPrice({ canSet, busy, onSave }: { canSet: boolean; busy: boolean; onS
     );
 }
 
-function MoneySummary({ r }: { r: Reservation }) {
+function MoneySummary({
+    r,
+    canEdit = false,
+    busy = false,
+    onSavePrice,
+}: {
+    r: Reservation;
+    canEdit?: boolean;
+    busy?: boolean;
+    onSavePrice?: (price: number) => void;
+}) {
+    const [editing, setEditing] = useState(false);
+    useEffect(() => setEditing(false), [r.id, r.list_price]);
     const due = r.amount_due;
     const ratio = due > 0 ? Math.min(r.paid / due, 1) : 1;
     return (
@@ -628,7 +645,14 @@ function MoneySummary({ r }: { r: Reservation }) {
             </div>
             <dl className="tabular mt-3 grid grid-cols-2 gap-y-1 text-xs">
                 <dt className="text-muted-foreground">Precio lista</dt>
-                <dd className="text-right">{clp(r.list_price)}</dd>
+                <dd className="text-right">
+                    {clp(r.list_price)}
+                    {canEdit && onSavePrice && !editing && (
+                        <button type="button" onClick={() => setEditing(true)} className="text-primary ml-2 font-semibold hover:underline">
+                            Cambiar
+                        </button>
+                    )}
+                </dd>
                 {r.discount > 0 && (
                     <>
                         <dt className="text-muted-foreground">Descuento{r.discount_reason && ` (${r.discount_reason})`}</dt>
@@ -648,7 +672,67 @@ function MoneySummary({ r }: { r: Reservation }) {
                     </>
                 )}
             </dl>
+            {editing && onSavePrice && <PriceEditor r={r} busy={busy} onCancel={() => setEditing(false)} onSave={onSavePrice} />}
         </div>
+    );
+}
+
+/**
+ * Cambia el valor de la cancha después de creada la reserva (p. ej. un americano que se cobra
+ * distinto de la tarifa). Se puede escribir el total o el valor por jugador; las cuotas de cada
+ * jugador se recalculan solas y lo ya pagado se mantiene.
+ */
+function PriceEditor({ r, busy, onCancel, onSave }: { r: Reservation; busy: boolean; onCancel: () => void; onSave: (price: number) => void }) {
+    const players = r.slots?.length ?? 0;
+    const [mode, setMode] = useState<'total' | 'player'>(players > 0 ? 'player' : 'total');
+    const [value, setValue] = useState<number | ''>('');
+    const price = value === '' ? null : mode === 'player' ? value * players : value;
+    const tooLow = price !== null && price - Math.min(r.discount, price) < r.paid;
+    return (
+        <form
+            className="mt-3 grid gap-2 border-t pt-3"
+            onSubmit={(e) => {
+                e.preventDefault();
+                if (price !== null && !tooLow) onSave(price);
+            }}
+        >
+            <div className="text-xs font-semibold">Nuevo valor de la cancha</div>
+            {players > 0 && (
+                <div className="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1 text-xs font-semibold">
+                    {(['player', 'total'] as const).map((m) => (
+                        <button
+                            key={m}
+                            type="button"
+                            onClick={() => setMode(m)}
+                            className={cn('rounded-md py-1.5', mode === m ? 'bg-background shadow-sm' : 'text-muted-foreground')}
+                        >
+                            {m === 'player' ? 'Por jugador' : 'Total'}
+                        </button>
+                    ))}
+                </div>
+            )}
+            <MoneyInput value={value} onChange={setValue} placeholder={mode === 'player' ? 'Ej.: 10.000 por jugador' : 'Ej.: 40.000'} autoFocus />
+            {price !== null && (
+                <p className={cn('text-xs', tooLow ? 'text-destructive' : 'text-muted-foreground')}>
+                    {tooLow
+                        ? `Ya se pagaron ${clp(r.paid)}: el valor no puede quedar por debajo.`
+                        : mode === 'player'
+                          ? `${players} × ${clp(value as number)} = ${clp(price)} en total.`
+                          : players > 0
+                            ? `${clp(Math.floor(price / players))} por jugador.`
+                            : null}
+                </p>
+            )}
+            <div className="flex justify-end gap-2">
+                <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+                    Cancelar
+                </Button>
+                <Button type="submit" size="sm" disabled={busy || price === null || tooLow}>
+                    {busy && <Loader2 className="animate-spin" />}
+                    Guardar
+                </Button>
+            </div>
+        </form>
     );
 }
 
