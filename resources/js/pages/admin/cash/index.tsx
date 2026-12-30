@@ -1,3 +1,4 @@
+import { ExpensesDetailDialog } from '@/components/cash/expenses-detail-dialog';
 import { MethodDetailDialog, SUMMARY } from '@/components/cash/method-detail-dialog';
 import { type CategoryOption, ExpenseDialog } from '@/components/club-admin/expense-dialog';
 import { ConfirmAction } from '@/components/padel/confirm-action';
@@ -13,7 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import AdminLayout, { useRoles } from '@/layouts/admin-layout';
+import AdminLayout, { useCan, useRoles } from '@/layouts/admin-layout';
 import { addDaysIso, clp, initials } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Option, Payment, SharedData, UserBrief } from '@/types';
@@ -122,6 +123,8 @@ export default function CashIndex(props: Props) {
         can,
     } = props;
     const { isOwner } = useRoles();
+    const allowed = useCan();
+    const [showExpenses, setShowExpenses] = useState(false);
     const [dialog, setDialog] = useState<null | 'open' | 'close' | 'handover' | 'expense' | 'sale'>(null);
     // Detalle por medio de pago (o el resumen del día).
     const [detail, setDetail] = useState<string | null>(null);
@@ -200,13 +203,24 @@ export default function CashIndex(props: Props) {
                             tone="success"
                             hint={`${payments.filter((p) => p.status.value === 'paid').length} pagos`}
                         />
-                        <StatCard
-                            label="Gastos del día"
-                            value={clp(totals.expenses)}
-                            icon={ArrowDownRight}
-                            tone={totals.expenses ? 'danger' : 'muted'}
-                            hint={`${expenses.length} registrados`}
-                        />
+                        <button
+                            type="button"
+                            onClick={() => setShowExpenses(true)}
+                            className="focus-visible:ring-ring rounded-2xl text-left focus-visible:ring-2 focus-visible:outline-none"
+                        >
+                            <StatCard
+                                label="Gastos del día"
+                                value={clp(totals.expenses)}
+                                icon={ArrowDownRight}
+                                tone={totals.expenses ? 'danger' : 'muted'}
+                                className="hover:border-primary/50 h-full transition"
+                                hint={
+                                    <>
+                                        {expenses.length} registrados · <span className="text-primary font-semibold">Ver detalle</span>
+                                    </>
+                                }
+                            />
+                        </button>
                         <StatCard
                             label="Resultado"
                             value={clp(net)}
@@ -679,6 +693,14 @@ export default function CashIndex(props: Props) {
                 methods={methods}
                 date={date}
                 storeRoute={route('admin.expenses.store')}
+            />
+            <ExpensesDetailDialog
+                open={showExpenses}
+                onOpenChange={setShowExpenses}
+                expenses={expenses}
+                date={date}
+                dateLabel={date_label}
+                canSeeMonth={allowed('finance.view')}
             />
             {detail && (
                 <MethodDetailDialog

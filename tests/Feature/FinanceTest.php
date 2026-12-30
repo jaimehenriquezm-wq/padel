@@ -117,4 +117,28 @@ class FinanceTest extends TestCase
         $this->delete(route('admin.finance.expenses.destroy', $base + ['expense' => $e->id]))->assertSessionHas('success');
         $this->assertSame(0, Expense::count());
     }
+
+    public function test_expenses_by_month_groups_by_category_and_moves_the_window(): void
+    {
+        $service = app(ExpenseService::class);
+        foreach ([['electricity', 100000, '2026-11-30'], ['electricity', 120000, '2026-12-31'], ['water', 40000, '2026-12-01'], ['rent', 900000, '2026-06-30']] as [$c, $a, $on]) {
+            $service->create($this->club, ['category' => $c, 'description' => $c, 'amount' => $a, 'method' => 'transfer', 'spent_on' => $on], $this->owner);
+        }
+        $finance = app(FinanceService::class);
+
+        $now = $finance->expensesByMonth($this->club, CarbonImmutable::parse('2026-11-30'));
+        $this->assertSame(['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'], $now['months']);
+        $this->assertSame(['electricity', 'water'], array_column($now['rows'], 'value'));
+        $this->assertSame([0, 0, 0, 0, 100000, 120000], $now['rows'][0]['amounts']);
+        $this->assertSame([0, 0, 0, 0, 100000, 160000], $now['totals']);
+        $this->assertSame(260000, $now['total']);
+
+        // Un período más antiguo que la ventana la corre hasta ese mes.
+        $old = $finance->expensesByMonth($this->club, CarbonImmutable::parse('2026-06-30'));
+        $this->assertSame('2026-06', end($old['months']));
+        $this->assertSame(900000, $old['total']);
+
+        $this->get(route('admin.finance.index', ['club' => $this->club->slug]))
+            ->assertInertia(fn ($page) => $page->component('admin/finance/index')->has('monthly.months', 6)->where('monthly.total', 260000));
+    }
 }

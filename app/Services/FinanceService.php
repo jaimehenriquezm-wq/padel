@@ -66,6 +66,7 @@ class FinanceService
                 'count' => $expenses->count(),
                 'previous' => $prevSpent,
                 'by_category' => $expenses->groupBy(fn (Expense $e) => $e->category->value)->map(fn (Collection $g) => [
+                    'value' => $g->first()->category->value,
                     'category' => $g->first()->category->getLabel(),
                     'kind' => $g->first()->kind->value,
                     'amount' => (int) $g->sum('amount'),
@@ -100,6 +101,35 @@ class FinanceService
             ])->all(),
             // Por cobrar a la fecha (todo lo pendiente, no solo del período), con el mismo criterio que Reportes.
             'pending_total' => $this->balances->pendingTotal($club),
+        ];
+    }
+
+    /**
+     * Gastos por categoría, mes a mes. Muestra los últimos meses hasta el actual; si el período elegido
+     * queda fuera de esa ventana, termina en el mes de `$to`.
+     */
+    public function expensesByMonth(Club $club, CarbonImmutable $to, int $months = 6): array
+    {
+        $last = BusinessDay::today($club)->startOfMonth();
+        $target = $to->startOfMonth();
+        if ($target->gt($last) || $target->lt($last->subMonths($months - 1))) {
+            $last = $target;
+        }
+        $first = $last->subMonths($months - 1);
+        $expenses = $this->expenses($club, $first, $last->endOfMonth());
+        $keys = collect(range(0, $months - 1))->map(fn (int $i) => $first->addMonths($i)->format('Y-m'));
+        $perMonth = fn (Collection $g) => $keys->map(fn (string $k) => (int) $g->filter(fn (Expense $e) => $e->spent_on->format('Y-m') === $k)->sum('amount'))->all();
+
+        return [
+            'months' => $keys->all(),
+            'rows' => $expenses->groupBy(fn (Expense $e) => $e->category->value)->map(fn (Collection $g) => [
+                'value' => $g->first()->category->value,
+                'category' => $g->first()->category->getLabel(),
+                'amounts' => $perMonth($g),
+                'total' => (int) $g->sum('amount'),
+            ])->sortByDesc('total')->values()->all(),
+            'totals' => $perMonth($expenses),
+            'total' => (int) $expenses->sum('amount'),
         ];
     }
 

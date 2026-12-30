@@ -1,5 +1,6 @@
 import { Segmented } from '@/components/club-admin/common';
 import { type CategoryOption, ExpenseDialog, type ExpenseRow } from '@/components/club-admin/expense-dialog';
+import { type Monthly, MonthlyExpenses } from '@/components/club-admin/monthly-expenses';
 import { ConfirmAction } from '@/components/padel/confirm-action';
 import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge } from '@/components/padel/enum-badge';
@@ -13,8 +14,8 @@ import { axis, bucketize, tooltipStyle, useSeries } from '@/lib/chart';
 import { clp, clpShort, dateLabel, num, pct } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Option, Sale, UserBrief } from '@/types';
-import { Link } from '@inertiajs/react';
-import { CopyPlus, HandCoins, Pencil, PiggyBank, Plus, Receipt, ShoppingBag, Trash2, TrendingDown, TrendingUp, Users, Wallet } from 'lucide-react';
+import { Link, router } from '@inertiajs/react';
+import { CopyPlus, HandCoins, Pencil, PiggyBank, Plus, Receipt, ShoppingBag, Trash2, TrendingDown, TrendingUp, Users, Wallet, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
@@ -26,7 +27,7 @@ type Summary = {
         variable: number;
         count: number;
         previous: number;
-        by_category: { category: string; kind: 'fixed' | 'variable'; amount: number; count: number }[];
+        by_category: { value: string; category: string; kind: 'fixed' | 'variable'; amount: number; count: number }[];
     };
     profit: { amount: number; margin: number | null; previous: number };
     sales: {
@@ -48,6 +49,7 @@ interface Props {
     from: string;
     to: string;
     summary: Summary;
+    monthly: Monthly;
     expenses: ExpenseRow[];
     sales: (Sale & { voided?: boolean; void_reason?: string | null })[];
     categories: CategoryOption[];
@@ -62,12 +64,14 @@ function delta(now: number, before: number): string | undefined {
     return `${d >= 0 ? '+' : ''}${pct(Math.round(d * 10) / 10)} vs. período anterior`;
 }
 
-export default function Finance({ from, to, summary, expenses, sales, categories, methods }: Props) {
+export default function Finance({ from, to, summary, monthly, expenses, sales, categories, methods }: Props) {
     const can = useCan();
     const canManage = can('finance.manage');
     const [loading, setLoading] = useState(false);
     const [dialog, setDialog] = useState<{ expense: ExpenseRow | null } | null>(null);
     const [kind, setKind] = useState<'all' | 'fixed' | 'variable'>('all');
+    const [category, setCategory] = useState<{ value: string; label: string } | null>(null);
+    const [tab, setTab] = useState('gastos');
     const color = useSeries();
     const days = daysBetween(from, to);
     const { income, expenses: exp, profit, sales: sold } = summary;
@@ -76,7 +80,30 @@ export default function Finance({ from, to, summary, expenses, sales, categories
         () => bucketize(summary.daily, ['income', 'expenses'], (r) => dateLabel(r.date, { day: 'numeric', month: 'short' })),
         [summary.daily],
     );
-    const shownExpenses = kind === 'all' ? expenses : expenses.filter((e) => e.kind.value === kind);
+    const shownExpenses = expenses.filter((e) => (kind === 'all' || e.kind.value === kind) && (!category || e.category.value === category.value));
+    /** Baja a la lista de gastos, filtrada por categoría (null = todas). */
+    const showExpenses = (cat: { value: string; label: string } | null) => {
+        setKind('all');
+        setCategory(cat);
+        setTab('gastos');
+        requestAnimationFrame(() => document.getElementById('gastos')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    };
+    const openMonth = (ym: string, cat: { value: string; label: string } | null) => {
+        const [y, m] = ym.split('-').map(Number);
+        const hasta = `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+        router.get(
+            route('admin.finance.index'),
+            { desde: `${ym}-01`, hasta },
+            {
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+                onStart: () => setLoading(true),
+                onSuccess: () => showExpenses(cat),
+                onFinish: () => setLoading(false),
+            },
+        );
+    };
     const maxCategory = Math.max(1, ...exp.by_category.map((c) => c.amount));
     const month = to.slice(0, 7);
     const monthName = dateLabel(to, { month: 'long' });
@@ -212,20 +239,29 @@ export default function Finance({ from, to, summary, expenses, sales, categories
                         ) : (
                             <ul className="space-y-3">
                                 {exp.by_category.map((c) => (
-                                    <li key={c.category}>
-                                        <div className="flex items-baseline justify-between gap-2 text-sm">
-                                            <span className="font-medium">
-                                                {c.category}{' '}
-                                                <span className="text-muted-foreground text-xs">· {c.kind === 'fixed' ? 'fijo' : 'variable'}</span>
-                                            </span>
-                                            <span className="tabular font-semibold">{clp(c.amount)}</span>
-                                        </div>
-                                        <div className="bg-muted mt-1 h-1.5 rounded-full">
-                                            <div
-                                                className={cn('h-full rounded-full', c.kind === 'fixed' ? 'bg-sky-600' : 'bg-amber-500')}
-                                                style={{ width: `${(c.amount / maxCategory) * 100}%` }}
-                                            />
-                                        </div>
+                                    <li key={c.value}>
+                                        <button
+                                            type="button"
+                                            onClick={() => showExpenses({ value: c.value, label: c.category })}
+                                            title={`Ver los gastos de ${c.category}`}
+                                            className="hover:bg-accent -mx-2 block w-[calc(100%+1rem)] rounded-lg px-2 py-1 text-left transition"
+                                        >
+                                            <div className="flex items-baseline justify-between gap-2 text-sm">
+                                                <span className="font-medium">
+                                                    {c.category}{' '}
+                                                    <span className="text-muted-foreground text-xs">
+                                                        · {c.kind === 'fixed' ? 'fijo' : 'variable'}
+                                                    </span>
+                                                </span>
+                                                <span className="tabular font-semibold">{clp(c.amount)}</span>
+                                            </div>
+                                            <div className="bg-muted mt-1 h-1.5 rounded-full">
+                                                <div
+                                                    className={cn('h-full rounded-full', c.kind === 'fixed' ? 'bg-sky-600' : 'bg-amber-500')}
+                                                    style={{ width: `${(c.amount / maxCategory) * 100}%` }}
+                                                />
+                                            </div>
+                                        </button>
                                     </li>
                                 ))}
                             </ul>
@@ -268,7 +304,9 @@ export default function Finance({ from, to, summary, expenses, sales, categories
                     </div>
                 </div>
 
-                <Tabs defaultValue="gastos" className="mt-6">
+                <MonthlyExpenses data={monthly} onOpen={openMonth} />
+
+                <Tabs id="gastos" value={tab} onValueChange={setTab} className="mt-6 scroll-mt-20">
                     <TabsList className="h-11">
                         <TabsTrigger value="gastos" className="px-4">
                             <Receipt /> Gastos
@@ -293,6 +331,16 @@ export default function Finance({ from, to, summary, expenses, sales, categories
                                     { value: 'variable', label: 'Variables' },
                                 ]}
                             />
+                            {category && (
+                                <button
+                                    type="button"
+                                    onClick={() => setCategory(null)}
+                                    className="border-primary text-primary hover:bg-accent flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold"
+                                    title="Quitar el filtro"
+                                >
+                                    {category.label} <X className="size-3.5" />
+                                </button>
+                            )}
                             <span className="text-muted-foreground text-sm">
                                 Total mostrado{' '}
                                 <strong className="tabular text-foreground">{clp(shownExpenses.reduce((a, e) => a + e.amount, 0))}</strong>

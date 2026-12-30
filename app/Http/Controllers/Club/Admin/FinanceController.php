@@ -33,6 +33,7 @@ class FinanceController extends Controller
             'from' => $from->toDateString(),
             'to' => $to->toDateString(),
             'summary' => $finance->summary($club, $from, $to),
+            'monthly' => $finance->expensesByMonth($club, $to),
             'expenses' => Expense::with('creator')->whereBetween('spent_on', [$from->startOfDay(), $to->endOfDay()])
                 ->orderByDesc('spent_on')->orderByDesc('id')->limit(500)->get()->map(fn ($e) => Present::expense($e)),
             'sales' => Sale::with(['user', 'seller'])->whereBetween('sold_at', BusinessDay::range($club, $from, $to))
