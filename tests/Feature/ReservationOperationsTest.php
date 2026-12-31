@@ -262,4 +262,33 @@ class ReservationOperationsTest extends TestCase
         $csv = $this->actingAs($this->owner)->get($this->url('/reportes/exportar?desde=2026-12-15&hasta=2026-12-15'))->assertOk()->streamedContent();
         $this->assertStringContainsString("'=HYPERLINK", $csv);
     }
+
+    public function test_late_cancellation_charge_can_be_waived_afterwards(): void
+    {
+        $r = $this->reserve(['starts_at' => '2026-12-14 19:00']);
+        $url = $this->url("/reservas/{$r->id}/quitar-multa");
+        $this->actingAs($this->owner)->post($url)->assertSessionHas('error'); // vigente: no hay multa
+        app(ReservationService::class)->cancel($r);
+        $this->assertCount(1, app(DebtService::class)->people($this->club));
+
+        $this->actingAs($this->staffWith(['reservations.view', 'reservations.cancel']))->post($url);
+        $this->assertSame(24000, $r->fresh()->balance());
+
+        $this->actingAs($this->owner)->post($url)->assertSessionHas('success');
+        $this->assertSame(0, $r->fresh()->balance());
+        $this->assertSame(ReservationStatus::LateCancelled, $r->fresh()->status);
+        $this->assertCount(0, app(DebtService::class)->people($this->club));
+        $this->assertDatabaseHas('audit_logs', ['action' => 'reservation.charge_waived', 'auditable_id' => $r->id]);
+    }
+
+    public function test_waiving_a_partly_paid_charge_keeps_what_was_paid(): void
+    {
+        $r = $this->reserve(['starts_at' => '2026-12-14 19:00']);
+        app(ReservationService::class)->cancel($r);
+        $r->forceFill(['paid' => 10000])->save();
+
+        app(ReservationService::class)->waiveCancellationCharge($r);
+        $this->assertSame(10000, $r->fresh()->amountDue());
+        $this->assertSame(0, $r->fresh()->balance());
+    }
 }

@@ -254,6 +254,14 @@ class ReservationController extends Controller
             : 'Reserva cancelada sin cargo.');
     }
 
+    /** Perdona la multa de una reserva que ya se canceló fuera de plazo. */
+    public function waiveCharge(Reservation $reservation)
+    {
+        $this->service->waiveCancellationCharge($reservation);
+
+        return back()->with('success', 'Multa quitada. Ya no figura como deuda.');
+    }
+
     /** Elimina una reserva (error o prueba). Distinto de cancelar: no queda registro en la agenda. */
     public function destroy(Request $request, Reservation $reservation)
     {

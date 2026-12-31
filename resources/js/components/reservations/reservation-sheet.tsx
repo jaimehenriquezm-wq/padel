@@ -253,6 +253,20 @@ export function ReservationSheet({
                                 />
                             )}
 
+                            {r.status.value === 'late_cancelled' && r.balance > 0 && can.discount && (
+                                <ConfirmAction
+                                    variant="outline"
+                                    className="w-full"
+                                    title={`¿Quitar la multa de ${clp(r.balance)}?`}
+                                    description={`${r.holder} dejará de figurar como deudor por esta reserva. La cancelación queda igual y se anota en la auditoría.`}
+                                    href={route('admin.reservations.waive-charge', r.id)}
+                                    confirmLabel="Sí, quitar multa"
+                                    onSuccess={onClose}
+                                >
+                                    <Ban /> Quitar multa
+                                </ConfirmAction>
+                            )}
+
                             {r.payments && r.payments.length > 0 && (
                                 <div>
                                     <div className="text-muted-foreground mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider uppercase">

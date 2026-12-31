@@ -366,6 +366,22 @@ class ReservationService
         return $reservation;
     }
 
+    /**
+     * Quita la multa pendiente de una cancelación tardía. Sigue figurando como «cancelada tarde»;
+     * si ya se pagó una parte, esa parte se conserva y solo se perdona el saldo.
+     */
+    public function waiveCancellationCharge(Reservation $reservation): Reservation
+    {
+        $pending = $reservation->status === ReservationStatus::LateCancelled ? $reservation->balance() : 0;
+        if ($pending === 0) {
+            throw new BusinessRuleException('Esta reserva no tiene una multa pendiente.');
+        }
+        $reservation->update(['cancellation_charge' => (int) $reservation->paid]);
+        AuditLog::record('reservation.charge_waived', $reservation, 'Multa por cancelación tardía quitada: $'.number_format($pending, 0, ',', '.')." a {$reservation->holderName()}");
+
+        return $reservation;
+    }
+
     public function markPlayed(Reservation $reservation): Reservation
     {
         $this->assertNotCancelled($reservation);

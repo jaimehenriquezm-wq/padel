@@ -82,6 +82,7 @@ $clubRoutes = function () {
         Route::get('reservas/{reservation}', [Admin\ReservationController::class, 'show'])->name('reservations.show')->middleware($can('reservations.view'));
         Route::post('reservas/{reservation}/mover', [Admin\ReservationController::class, 'move'])->name('reservations.move')->middleware($can('reservations.manage'));
         Route::post('reservas/{reservation}/cancelar', [Admin\ReservationController::class, 'cancel'])->name('reservations.cancel')->middleware($can('reservations.cancel'));
+        Route::post('reservas/{reservation}/quitar-multa', [Admin\ReservationController::class, 'waiveCharge'])->name('reservations.waive-charge')->middleware($can('reservations.discount'));
         Route::delete('reservas/{reservation}', [Admin\ReservationController::class, 'destroy'])->name('reservations.destroy')->middleware($can('reservations.cancel'));
         Route::post('reservas/{reservation}/consumos', [Admin\ReservationController::class, 'addExtra'])->name('reservations.extras.store')->middleware($can('payments.collect'));
         Route::delete('reservas/{reservation}/consumos/{sale}', [Admin\ReservationController::class, 'removeExtra'])->name('reservations.extras.destroy')->middleware($can('payments.collect'));

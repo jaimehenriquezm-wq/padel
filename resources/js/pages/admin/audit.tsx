@@ -60,6 +60,7 @@ const ACTION_LABELS: Record<string, string> = {
     'registration.withdrawn': 'Inscripción retirada',
     'reservation.cancelled': 'Reserva cancelada',
     'reservation.discount': 'Descuento aplicado',
+    'reservation.charge_waived': 'Multa quitada',
     'reservation.moved': 'Reserva movida',
     'reservation.no_show': 'No se presentó',
     'sanction.applied': 'Sanción aplicada',
