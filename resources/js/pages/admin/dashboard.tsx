@@ -1,6 +1,7 @@
 import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge } from '@/components/padel/enum-badge';
 import { PageHeader, SectionTitle } from '@/components/padel/page-header';
+import { PhotoPrompt } from '@/components/padel/photo-prompt';
 import { StatCard } from '@/components/padel/stat-card';
 import { Button } from '@/components/ui/button';
 import AdminLayout, { useCan } from '@/layouts/admin-layout';
@@ -52,6 +53,7 @@ export default function Dashboard({ today, show_money, upcoming, week_courts, we
 
     return (
         <AdminLayout title="Inicio">
+            <PhotoPrompt />
             <PageHeader
                 eyebrow={dateLabel}
                 title={`${greeting}, ${firstName}`}

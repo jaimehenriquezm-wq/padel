@@ -4,6 +4,7 @@ import { PlayerAvatar } from '@/components/padel/player-avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import SettingsLayout, { SettingsCard } from '@/layouts/settings/layout';
+import { usePhotoUpload } from '@/lib/photo';
 import type { SharedData } from '@/types';
 import { Transition } from '@headlessui/react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
@@ -122,25 +123,17 @@ export default function Profile({
 /** Foto de perfil: se ve en el ranking, en las fichas de torneo y en tu perfil público. */
 function PhotoCard({ name, photo }: { name: string; photo: string | null }) {
     const input = useRef<HTMLInputElement>(null);
-    const form = useForm<{ photo: File | null }>({ photo: null });
-    const upload = (file: File | null) => {
-        if (!file) return;
-        form.transform(() => ({ photo: file }));
-        form.post(route('profile.photo'), {
-            forceFormData: true,
-            preserveScroll: true,
-            onFinish: () => {
-                if (input.current) input.current.value = '';
-            },
-        });
-    };
+    const { upload, busy, error } = usePhotoUpload();
     return (
-        <SettingsCard title="Foto de perfil" description="Aparece en el ranking, en los torneos y en tu perfil de jugador. Imagen de hasta 4 MB.">
+        <SettingsCard
+            title="Foto de perfil"
+            description="Aparece en el ranking, en los torneos y en tu perfil de jugador. Puedes usar una foto de tu celular."
+        >
             <div className="flex flex-wrap items-center gap-5">
                 <PlayerAvatar name={name} photo={photo} className="size-20 text-xl" />
                 <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="outline" disabled={form.processing} onClick={() => input.current?.click()}>
-                        {form.processing ? <LoaderCircle className="size-4 animate-spin" /> : <Camera className="size-4" />}
+                    <Button type="button" variant="outline" disabled={busy} onClick={() => input.current?.click()}>
+                        {busy ? <LoaderCircle className="size-4 animate-spin" /> : <Camera className="size-4" />}
                         {photo ? 'Cambiar foto' : 'Subir foto'}
                     </Button>
                     {photo && (
@@ -149,9 +142,18 @@ function PhotoCard({ name, photo }: { name: string; photo: string | null }) {
                         </Button>
                     )}
                 </div>
-                <input ref={input} type="file" accept="image/*" className="hidden" onChange={(e) => upload(e.target.files?.[0] ?? null)} />
+                <input
+                    ref={input}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                        upload(e.target.files?.[0]);
+                        e.target.value = '';
+                    }}
+                />
             </div>
-            {form.errors.photo && <p className="text-destructive mt-2 text-sm">{form.errors.photo}</p>}
+            {error && <p className="text-destructive mt-2 text-sm">{error}</p>}
         </SettingsCard>
     );
 }

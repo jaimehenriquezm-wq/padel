@@ -377,6 +377,16 @@ class PlayerCategoryTest extends TestCase
         Storage::disk('public')->assertMissing($path);
     }
 
+    public function test_staff_can_upload_a_photo_and_the_panel_shows_it(): void
+    {
+        Storage::fake('public');
+        $this->actingAs($this->owner)->post('/settings/profile/photo', ['photo' => UploadedFile::fake()->image('yo.jpg', 600, 600)])->assertSessionHas('success');
+        $url = $this->owner->fresh()->photoUrl();
+        $this->assertNotNull($url);
+        $this->get("/c/{$this->club->slug}/admin/jugadores")->assertInertia(fn ($p) => $p->where('auth.user.photo', $url)
+            ->where('members.data', fn ($rows) => collect($rows)->firstWhere('id', $this->owner->id)['photo'] === $url));
+    }
+
     public function test_register_with_category_from_club_site(): void
     {
         $this->get("/register?club={$this->club->slug}")->assertOk()

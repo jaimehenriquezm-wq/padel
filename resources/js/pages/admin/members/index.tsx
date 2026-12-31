@@ -15,6 +15,7 @@ import { ChevronRight, GraduationCap, Search, ShieldAlert, Star, TrendingUp, Use
 import { useEffect, useRef, useState } from 'react';
 
 export type MemberRow = UserBrief & {
+    photo: string | null;
     roles: string[];
     category: string | null;
     side: string | null;
@@ -169,7 +170,7 @@ export default function MembersIndex({ members, filters, roles, can_manage_roles
                                         )}
                                     >
                                         <div className="flex min-w-0 items-center gap-3">
-                                            <Avatar id={m.id} name={m.name} />
+                                            <Avatar id={m.id} name={m.name} photo={m.photo} />
                                             <div className="min-w-0">
                                                 <div className="flex items-center gap-1.5 truncate font-semibold">
                                                     <span className="truncate">{m.name}</span>

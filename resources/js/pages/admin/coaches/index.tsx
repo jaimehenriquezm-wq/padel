@@ -43,6 +43,7 @@ interface Profile {
 }
 
 interface Coach {
+    photo: string | null;
     id: number;
     name: string;
     phone: string | null;
@@ -221,7 +222,7 @@ export default function CoachesIndex({ from, to, coaches, groups, settlements, p
                             className={cn('bg-card flex flex-col rounded-2xl border p-5 shadow-xs', c.profile && !c.profile.active && 'opacity-60')}
                         >
                             <div className="flex items-start gap-3">
-                                <Avatar id={c.id} name={c.name} className="size-12" />
+                                <Avatar id={c.id} name={c.name} photo={c.photo} className="size-12" />
                                 <div className="min-w-0 flex-1">
                                     <div className="font-display truncate text-lg font-bold">{c.name}</div>
                                     <div className="text-muted-foreground truncate text-xs">{c.phone ?? c.email ?? 'Sin contacto'}</div>

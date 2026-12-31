@@ -4,6 +4,7 @@ import { ConfirmAction } from '@/components/padel/confirm-action';
 import { EmptyState } from '@/components/padel/empty-state';
 import { EnumBadge } from '@/components/padel/enum-badge';
 import { SectionTitle } from '@/components/padel/page-header';
+import { PhotoPrompt } from '@/components/padel/photo-prompt';
 import { Button } from '@/components/ui/button';
 import ClubLayout from '@/layouts/club-layout';
 import { clp, dateLabel, initials } from '@/lib/format';
@@ -77,15 +78,15 @@ export default function Account({
                     <div className="border-ball/15 pointer-events-none absolute -right-4 -bottom-24 size-56 rounded-full border-[18px]" />
                     <div className="relative flex items-start justify-between gap-4">
                         <div className="flex min-w-0 items-center gap-4">
-                            <div className="font-display text-court flex size-14 shrink-0 items-center justify-center rounded-2xl bg-white text-xl font-extrabold sm:size-16 sm:text-2xl">
-                                {initials(user.name)}
+                            <div className="font-display text-court flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white text-xl font-extrabold sm:size-16 sm:text-2xl">
+                                {auth.user?.photo ? <img src={auth.user.photo} alt="" className="size-full object-cover" /> : initials(user.name)}
                             </div>
                             <div className="min-w-0">
                                 <h1 className="font-display truncate text-2xl font-extrabold sm:text-3xl">{user.name}</h1>
                                 <div className="text-sm text-white/75">{club?.name}</div>
                                 <div className="mt-1 flex gap-3 text-xs font-semibold text-white/80">
                                     <Link href={route('profile.edit')} className="hover:text-white hover:underline">
-                                        Mis datos
+                                        Mis datos y foto
                                     </Link>
                                     <Link href={route('password.edit')} className="hover:text-white hover:underline">
                                         Cambiar contraseña
@@ -115,6 +116,7 @@ export default function Account({
     return (
         <ClubLayout title="Mi cuenta" hero={hero}>
             <div className="mx-auto max-w-5xl space-y-8">
+                <PhotoPrompt />
                 {sanction && (
                     <div className="flex items-start gap-3 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200">
                         <ShieldAlert className="mt-0.5 size-5 shrink-0" />

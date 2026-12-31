@@ -191,8 +191,12 @@ export default function AdminLayout({ title, children, wide = false }: { title: 
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
                                         <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
-                                            <span className="bg-sidebar-accent text-sidebar-accent-foreground flex size-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold">
-                                                {initials(auth.user.name)}
+                                            <span className="bg-sidebar-accent text-sidebar-accent-foreground flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg text-xs font-bold">
+                                                {auth.user.photo ? (
+                                                    <img src={auth.user.photo} alt="" className="size-full object-cover" />
+                                                ) : (
+                                                    initials(auth.user.name)
+                                                )}
                                             </span>
                                             <span className="grid flex-1 text-left text-sm leading-tight">
                                                 <span className="text-sidebar-accent-foreground truncate font-semibold">{auth.user.name}</span>

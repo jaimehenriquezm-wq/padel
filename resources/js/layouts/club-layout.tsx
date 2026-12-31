@@ -8,7 +8,7 @@ import { initials } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/react';
-import { CalendarCheck, Instagram, KeyRound, LayoutDashboard, LogOut, Mail, MapPin, Menu, MessageCircle, Phone, User, X } from 'lucide-react';
+import { CalendarCheck, Camera, Instagram, KeyRound, LayoutDashboard, LogOut, Mail, MapPin, Menu, MessageCircle, Phone, User, X } from 'lucide-react';
 import { useState } from 'react';
 
 const nav = [
@@ -110,8 +110,12 @@ export default function ClubLayout({
                             {auth.user ? (
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
-                                        <button className="bg-court ring-club/30 flex size-9 items-center justify-center rounded-full text-xs font-bold text-white ring-2">
-                                            {initials(auth.user.name)}
+                                        <button className="bg-court ring-club/30 flex size-9 items-center justify-center overflow-hidden rounded-full text-xs font-bold text-white ring-2">
+                                            {auth.user.photo ? (
+                                                <img src={auth.user.photo} alt="" className="size-full object-cover" />
+                                            ) : (
+                                                initials(auth.user.name)
+                                            )}
                                         </button>
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="end" className="min-w-52">
@@ -120,6 +124,11 @@ export default function ClubLayout({
                                         <DropdownMenuItem asChild>
                                             <Link href={route('club.account')}>
                                                 <User /> Mi cuenta
+                                            </Link>
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem asChild>
+                                            <Link href={route('profile.edit')}>
+                                                <Camera /> Mi perfil y foto
                                             </Link>
                                         </DropdownMenuItem>
                                         <DropdownMenuItem asChild>

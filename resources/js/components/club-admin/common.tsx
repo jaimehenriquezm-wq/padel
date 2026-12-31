@@ -15,8 +15,9 @@ const AVATAR_TONES = [
     'bg-lime-100 text-lime-800',
 ];
 
-/** Avatar con iniciales y un color estable por id. */
-export function Avatar({ id, name, className }: { id: number; name: string; className?: string }) {
+/** Foto de la persona o, si no tiene, sus iniciales con un color estable por id. */
+export function Avatar({ id, name, photo, className }: { id: number; name: string; photo?: string | null; className?: string }) {
+    if (photo) return <img src={photo} alt={name} loading="lazy" className={cn('size-10 shrink-0 rounded-full object-cover', className)} />;
     return (
         <span
             className={cn(
