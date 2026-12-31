@@ -44,7 +44,7 @@ class MemberRemovalTest extends TestCase
         $this->assertNull(User::find($p->id));
         $res = Reservation::withoutGlobalScopes()->find($res->id);
         $this->assertNull($res->user_id);
-        $this->assertStringStartsWith('Cuto', $res->guest_name);
+        $this->assertStringStartsWith('CUTO', $res->guest_name);
         $this->assertSame('+56911112222', $res->guest_phone);
     }
 

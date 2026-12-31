@@ -237,3 +237,4 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Reserva cancelada fuera de plazo: botón «Quitar multa» (permiso de descuentos, queda en auditoría) (30/12)
 - [x] Finanzas: «Resumen financiero» entre dos fechas (entró, salió, queda, rentabilidad, acumulado por día o mes, por medio de pago y cada movimiento; cada monto general abre su detalle), con CSV e impresión/PDF (31/12)
 - [x] Resumen financiero: aviso de que faltan gastos por registrar, nombrando los habituales sin nada en esas fechas (31/12)
+- [x] Nombres de personas siempre en mayúsculas al guardar (cuentas, reservas, cupos, ventas, parejas) y los ya registrados corregidos con una migración (31/12)

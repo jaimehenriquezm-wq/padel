@@ -180,7 +180,7 @@ class ProductTest extends TestCase
         $this->assertSame(17, $agua->fresh()->stock);
         $sales = Sale::orderBy('id')->get();
         $this->assertCount(3, $sales);
-        $this->assertSame(['Papá de Juanita'], $sales->pluck('customer_name')->unique()->values()->all());
+        $this->assertSame(['PAPÁ DE JUANITA'], $sales->pluck('customer_name')->unique()->values()->all());
         $this->assertNull($sales[0]->user_id);
         $this->assertSame(3, Payment::where('payable_type', (new Sale)->getMorphClass())->count());
         $this->assertSame(6500 * 2 + 1000 * 3 + 2500, (int) Payment::where('payable_type', (new Sale)->getMorphClass())->sum('amount'));

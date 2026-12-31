@@ -154,7 +154,7 @@ class InterclubTest extends TestCase
         $this->assertSame('female', TournamentCategory::where('name', 'Damas C')->first()->gender->value);
         // Felipe/Pilar se repite: es la misma pareja (Pareja 1 de Padelíssimo en 5ª).
         $pairs = collect($this->service()->presentPairs($this->t));
-        $felipe = $pairs->firstWhere('names', 'Felipe Ávila / Pilar Verdejo');
+        $felipe = $pairs->firstWhere('names', 'FELIPE ÁVILA / PILAR VERDEJO');
         $this->assertSame(2, $felipe['matches']);
         $this->assertSame(1, $felipe['number']);
         $first = InterclubMatch::orderBy('id')->first();

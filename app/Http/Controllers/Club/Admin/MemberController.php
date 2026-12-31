@@ -25,6 +25,7 @@ use App\Services\RankingService;
 use App\Services\SanctionGuard;
 use App\Services\Tournament\EligibilityService;
 use App\Support\CurrentClub;
+use App\Support\PersonName;
 use App\Support\PlayerCategory;
 use App\Support\Present;
 use App\Support\WhatsApp;
@@ -44,7 +45,7 @@ class MemberController extends Controller
         $q = ClubMembership::with('user')->where('club_id', $club->id)
             ->when($request->query('rol'), fn ($q, $r) => $q->whereJsonContains('roles', $r))
             ->when($request->boolean('socios'), fn ($q) => $q->where('is_member', true))
-            ->when($request->query('buscar'), fn ($q, $s) => $q->whereHas('user', fn ($u) => $u->where('name', 'like', "%$s%")
+            ->when($request->query('buscar'), fn ($q, $s) => $q->whereHas('user', fn ($u) => $u->where('name', 'like', '%'.PersonName::format($s).'%')
                 ->orWhere('email', 'like', "%$s%")->orWhere('phone', 'like', "%$s%")->orWhere('rut', 'like', "%$s%")))
             ->join('users', 'users.id', '=', 'club_user.user_id')->orderBy('users.name')->select('club_user.*');
 
@@ -73,7 +74,7 @@ class MemberController extends Controller
         // Un club externo también encuentra a los jugadores del club que organiza sus campeonatos.
         $clubIds = array_filter([$this->current->id(), $this->current->get()->organizer_club_id]);
         $users = User::query()->whereHas('memberships', fn ($m) => $m->whereIn('club_id', $clubIds))
-            ->when($s, fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', "%$s%")->orWhere('phone', 'like', "%$s%")
+            ->when($s, fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', '%'.PersonName::format($s).'%')->orWhere('phone', 'like', "%$s%")
                 ->orWhere('rut', 'like', "%$s%")->orWhere('email', 'like', "%$s%")))
             ->orderBy('name')->limit(12)->get();
         $guard = app(SanctionGuard::class);

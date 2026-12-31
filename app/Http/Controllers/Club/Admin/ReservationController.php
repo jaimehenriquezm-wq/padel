@@ -26,6 +26,7 @@ use App\Services\ReservationExtrasService;
 use App\Services\ReservationService;
 use App\Support\CurrentClub;
 use App\Support\Money;
+use App\Support\PersonName;
 use App\Support\Present;
 use App\Support\SafeDate;
 use Carbon\CarbonImmutable;
@@ -91,8 +92,8 @@ class ReservationController extends Controller
             ->when(SafeDate::orNull($request->query('hasta')), fn ($q, $d) => $q->where('starts_at', '<=', $d->endOfDay()))
             ->when($request->query('estado'), fn ($q, $s) => $q->where('status', $s))
             ->when($request->query('cancha'), fn ($q, $c) => $q->where('court_id', $c))
-            ->when($request->query('buscar'), fn ($q, $s) => $q->where(fn ($w) => $w->where('guest_name', 'like', "%$s%")
-                ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%$s%")->orWhere('phone', 'like', "%$s%"))))
+            ->when($request->query('buscar'), fn ($q, $s) => $q->where(fn ($w) => $w->where('guest_name', 'like', '%'.PersonName::format($s).'%')
+                ->orWhereHas('user', fn ($u) => $u->where('name', 'like', '%'.PersonName::format($s).'%')->orWhere('phone', 'like', "%$s%"))))
             // Con saldo: lo cobrable según el estado (una cancelación tardía debe su cargo, no el total).
             ->when($request->boolean('con_saldo'), fn ($q) => $q->whereIn('status', Reservation::BILLABLE_STATUSES)
                 ->whereRaw('paid < (case when status = ? then cancellation_charge else total end)', [ReservationStatus::LateCancelled->value]))

@@ -59,7 +59,7 @@ class PagesTest extends TestCase
             $r = $this->get($url);
             $this->assertTrue($r->isSuccessful() || $r->isRedirect(), "$url → {$r->status()}");
         }
-        $this->getJson('/c/padelissimo/admin/jugadores/buscar?q=Seb')->assertOk()->assertJsonFragment(['name' => 'Sebastián Pérez']);
+        $this->getJson('/c/padelissimo/admin/jugadores/buscar?q=Seb')->assertOk()->assertJsonFragment(['name' => 'SEBASTIÁN PÉREZ']);
         $this->get('/c/padelissimo/admin/reportes/exportar')->assertOk();
     }
 

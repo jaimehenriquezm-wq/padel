@@ -84,9 +84,9 @@ class BusinessDayTest extends TestCase
         $this->sell(['customer_name' => 'Pedro Mesón']);
         $payment = Payment::latest('id')->first();
         $payment->update(['user_id' => null]);
-        $this->assertSame('Pedro Mesón', $payment->fresh()->payerName());
+        $this->assertSame('PEDRO MESÓN', $payment->fresh()->payerName());
 
         $this->actingAs($this->owner)->get("/c/{$this->club->slug}/admin/caja")->assertOk()
-            ->assertInertia(fn ($page) => $page->where('payments.0.payer', 'Pedro Mesón'));
+            ->assertInertia(fn ($page) => $page->where('payments.0.payer', 'PEDRO MESÓN'));
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\UppercaseName;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -14,7 +15,7 @@ class ReservationParticipant extends Model
 
     protected function casts(): array
     {
-        return ['attended' => 'boolean', 'slot' => 'integer', 'discount' => 'integer', 'paid' => 'integer'];
+        return ['name' => UppercaseName::class, 'attended' => 'boolean', 'slot' => 'integer', 'discount' => 'integer', 'paid' => 'integer'];
     }
 
     public function reservation(): BelongsTo

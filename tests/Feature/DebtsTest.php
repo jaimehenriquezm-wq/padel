@@ -54,15 +54,15 @@ class DebtsTest extends TestCase
         $this->travelTo(CarbonImmutable::parse('2026-12-15 21:00'));
         $people = collect(app(DebtService::class)->people($this->club))->keyBy('name');
 
-        $this->assertSame(6000, $people['Primo de Juan']['total']);
+        $this->assertSame(6000, $people['PRIMO DE JUAN']['total']);
         $this->assertSame(6000, $people[$holder->name]['total']); // su cupo pagado + el vacío
         $this->assertArrayNotHasKey($mate->name, $people->all());
         $this->assertSame(15000, $people[$b->name]['total']);
         $this->assertArrayNotHasKey($a->name, $people->all());
-        $this->assertSame(2000, $people['Don Pedro']['total']);
+        $this->assertSame(2000, $people['DON PEDRO']['total']);
         // Lo de torneos va en su propia pestaña.
         $this->assertSame(['tournament'], array_column($people[$b->name]['items'], 'area'));
-        $this->assertSame(['club'], array_column($people['Don Pedro']['items'], 'area'));
+        $this->assertSame(['club'], array_column($people['DON PEDRO']['items'], 'area'));
 
         $this->actingAs($this->owner)->get('/c/'.$this->club->slug.'/admin/deudores')->assertOk()
             ->assertInertia(fn ($p) => $p->component('admin/debts/index')->where('total', 29000));

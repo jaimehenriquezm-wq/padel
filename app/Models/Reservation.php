@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\UppercaseName;
 use App\Enums\ReservationStatus;
 use App\Enums\ReservationType;
 use App\Models\Concerns\BelongsToClub;
@@ -29,6 +30,7 @@ class Reservation extends Model
     protected function casts(): array
     {
         return [
+            'guest_name' => UppercaseName::class,
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
             'cancelled_at' => 'datetime',

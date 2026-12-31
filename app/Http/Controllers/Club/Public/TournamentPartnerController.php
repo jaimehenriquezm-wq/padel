@@ -8,6 +8,7 @@ use App\Models\Tournament;
 use App\Models\User;
 use App\Services\Tournament\EligibilityService;
 use App\Support\CurrentClub;
+use App\Support\PersonName;
 use Illuminate\Http\Request;
 
 /**
@@ -35,7 +36,7 @@ class TournamentPartnerController extends Controller
             ->whereHas('memberships', fn ($m) => $m->withoutGlobalScopes()->whereIn('club_id', $clubIds)->where('active', true))
             ->when($isEmail,
                 fn ($w) => $w->whereRaw('LOWER(email) = ?', [mb_strtolower($q)]),
-                fn ($w) => $w->where('name', 'like', '%'.str_replace(['%', '_'], ['\%', '\_'], $q).'%'))
+                fn ($w) => $w->where('name', 'like', '%'.str_replace(['%', '_'], ['\%', '\_'], PersonName::format($q)).'%'))
             ->orderBy('name')->limit(self::LIMIT)->get();
 
         $category = $request->filled('category_id')

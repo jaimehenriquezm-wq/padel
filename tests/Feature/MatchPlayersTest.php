@@ -44,7 +44,7 @@ class MatchPlayersTest extends TestCase
         $this->assertSame(1, $this->players->missing($r));
         $slots = $this->players->slots($r);
         $this->assertSame([6000, 6000, 6000, 6000], array_column($slots, 'due'));
-        $this->assertSame('Primo de Juan', $slots[2]['participant']->displayName());
+        $this->assertSame('PRIMO DE JUAN', $slots[2]['participant']->displayName());
         $this->assertNull($slots[3]['participant']);
 
         $this->players->setPlayer($r, 4, ['user_id' => $this->player()->id]);
@@ -142,7 +142,7 @@ class MatchPlayersTest extends TestCase
 
         // Cambiar al jugador 1 cambia el titular.
         $this->players->setPlayer($r, 1, ['name' => 'Nuevo Titular', 'phone' => '+56911112222']);
-        $this->assertSame('Nuevo Titular', $r->fresh()->holderName());
+        $this->assertSame('NUEVO TITULAR', $r->fresh()->holderName());
 
         $this->expectException(BusinessRuleException::class);
         $this->players->clearPlayer($r, 1);

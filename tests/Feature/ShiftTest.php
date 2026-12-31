@@ -81,7 +81,7 @@ class ShiftTest extends TestCase
             $this->shift('2026-12-14', '14:00', '20:00', [$this->ana]);
             $this->fail('Debió rechazar el choque');
         } catch (BusinessRuleException $e) {
-            $this->assertStringContainsString('Ana Recepción', $e->getMessage());
+            $this->assertStringContainsString('ANA RECEPCIÓN', $e->getMessage());
         }
 
         $this->expectException(BusinessRuleException::class);
@@ -146,6 +146,6 @@ class ShiftTest extends TestCase
         $this->actingAs($this->owner)->from($url)->post("/c/{$this->club->slug}/admin/jugadores", [
             'name' => 'Carla Nueva', 'email' => 'carla@example.com', 'roles' => ['recepcion'],
         ])->assertRedirect($url);
-        $this->assertTrue(collect(app(ShiftService::class)->staff($this->club))->pluck('name')->contains('Carla Nueva'));
+        $this->assertTrue(collect(app(ShiftService::class)->staff($this->club))->pluck('name')->contains('CARLA NUEVA'));
     }
 }

@@ -64,7 +64,7 @@ class AccountSecurityTest extends TestCase
         ])->assertSessionHasNoErrors();
         $other->refresh();
         $this->assertSame('otro@example.com', $other->email);
-        $this->assertSame('Dueño Otro', $other->name);
+        $this->assertSame('DUEÑO OTRO', $other->name);
 
         $this->actingAs($reception)->post($this->url("/jugadores/{$other->id}/invitar"))->assertSessionHas('error');
         Notification::assertNothingSent();
@@ -80,7 +80,7 @@ class AccountSecurityTest extends TestCase
             'name' => 'Nombre Corregido', 'email' => 'nuevo@example.com', 'roles' => ['jugador'],
         ])->assertSessionHasNoErrors();
         $player->refresh();
-        $this->assertSame('Nombre Corregido', $player->name);
+        $this->assertSame('NOMBRE CORREGIDO', $player->name);
         $this->assertSame('nuevo@example.com', $player->email);
         $this->assertNull($player->email_verified_at);
         $this->assertTrue(AuditLog::where('action', 'member.email_changed')->exists());
@@ -109,7 +109,7 @@ class AccountSecurityTest extends TestCase
         $reception = $this->member([Role::Reception->value]);
 
         $this->actingAs($reception)->postJson($this->url('/jugadores'), ['name' => 'X', 'email' => 'otro@example.com'])
-            ->assertOk()->assertJson(['name' => 'Dueño Otro', 'email' => null, 'phone' => null, 'existing' => true]);
+            ->assertOk()->assertJson(['name' => 'DUEÑO OTRO', 'email' => null, 'phone' => null, 'existing' => true]);
         $this->assertNotNull(User::where('email', 'otro@example.com')->first()->membershipIn($this->club));
         $this->assertTrue(AuditLog::where('action', 'member.created')->exists());
     }

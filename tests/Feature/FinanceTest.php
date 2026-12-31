@@ -48,7 +48,7 @@ class FinanceTest extends TestCase
     public function test_sale_on_account_requires_a_player_but_walk_ins_are_allowed(): void
     {
         $walkIn = $this->sell(['customer_name' => 'Visita']);
-        $this->assertSame('Visita', $walkIn->customerName());
+        $this->assertSame('VISITA', $walkIn->customerName());
         $this->assertSame(3000, $walkIn->fresh()->paid);
 
         $this->expectException(BusinessRuleException::class);
@@ -166,7 +166,7 @@ class FinanceTest extends TestCase
             ->where('statement.net', 2000)->where('movements_count', 2)->where('statement.movements.0.type', 'in'));
         $csv = $this->get(route('admin.finance.statement.export', $query))->assertOk()->streamedContent();
         $this->assertStringContainsString('Total;;;;;;;;3000;1000;2000', $csv);
-        $this->assertStringContainsString("'=Visita", $csv);
+        $this->assertStringContainsString("'=VISITA", $csv);
 
         $this->actingAs($this->player())->get(route('admin.finance.statement', $query))->assertForbidden();
     }

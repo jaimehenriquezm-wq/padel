@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\UppercaseName;
 use App\Models\Concerns\BelongsToClub;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,6 +13,11 @@ class InterclubPair extends Model
     use BelongsToClub;
 
     protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return ['names' => UppercaseName::class];
+    }
 
     public function team(): BelongsTo
     {

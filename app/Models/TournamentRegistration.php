@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\UppercaseName;
 use App\Enums\RegistrationStatus;
 use App\Models\Concerns\BelongsToClub;
 use Illuminate\Database\Eloquent\Model;
@@ -20,7 +21,7 @@ class TournamentRegistration extends Model
 
     protected function casts(): array
     {
-        return ['status' => RegistrationStatus::class, 'looking_for_partner' => 'boolean', 'unavailability' => 'array'];
+        return ['team_name' => UppercaseName::class, 'status' => RegistrationStatus::class, 'looking_for_partner' => 'boolean', 'unavailability' => 'array'];
     }
 
     public function category(): BelongsTo

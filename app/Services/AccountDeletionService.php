@@ -19,7 +19,7 @@ use Illuminate\Support\Str;
  */
 class AccountDeletionService
 {
-    public const ANONYMOUS_NAME = 'Cuenta eliminada';
+    public const ANONYMOUS_NAME = 'CUENTA ELIMINADA';
 
     /** Por qué no se puede eliminar sola, o null si se puede. */
     public function blockReason(User $user): ?string

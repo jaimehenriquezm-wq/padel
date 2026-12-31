@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\UppercaseName;
 use App\Enums\Permission;
 use App\Enums\Role;
 use App\Services\ProfileService;
@@ -31,6 +32,7 @@ class User extends Authenticatable implements MustVerifyEmail
     protected function casts(): array
     {
         return [
+            'name' => UppercaseName::class,
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'birthdate' => 'date',

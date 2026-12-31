@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\UppercaseName;
 use App\Models\Concerns\BelongsToClub;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -19,7 +20,7 @@ class Sale extends Model
 
     protected function casts(): array
     {
-        return ['sold_at' => 'datetime', 'voided_at' => 'datetime'];
+        return ['customer_name' => UppercaseName::class, 'sold_at' => 'datetime', 'voided_at' => 'datetime'];
     }
 
     /** Ventas vigentes (no anuladas). */
