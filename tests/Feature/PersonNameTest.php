@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Console\Commands\DemoTournament;
 use App\Models\Reservation;
 use App\Models\User;
 use App\Services\ReservationService;
@@ -53,5 +54,28 @@ class PersonNameTest extends TestCase
         $fresh = Reservation::withoutGlobalScopes()->find($r->id);
         $this->assertSame('TÍO KANSO', $fresh->guest_name);
         $this->assertSame('2026-12-01 10:00:00', $fresh->updated_at->format('Y-m-d H:i:s'));
+    }
+
+    public function test_fictitious_players_are_marked_and_listed_last(): void
+    {
+        $fake = $this->player('Ana Prueba');
+        $real = $this->player('Zoe Ana');
+        DB::table('users')->where('id', $fake->id)->update(['name' => 'ANA ROJAS SOTO', 'email' => null]);
+        DB::table('club_user')->where('user_id', $fake->id)->update(['notes' => DemoTournament::MARK]);
+        $migration = require database_path('migrations/2026_12_31_110000_mark_fictitious_players.php');
+
+        $migration->up();
+        $migration->up(); // repetirla no duplica la marca
+        $this->assertSame('FICTICIO: ANA ROJAS SOTO', $fake->fresh()->name);
+        $this->assertSame('ANA S. (FICTICIO)', $fake->fresh()->shortName());
+        $this->assertFalse($real->fresh()->isFictitious());
+
+        $url = "/c/{$this->club->slug}/admin/jugadores/buscar?q=";
+        $this->actingAs($this->owner);
+        $this->assertSame([$real->id, $fake->id], array_column($this->getJson($url.'ana')->json(), 'id'));
+        $this->assertSame([$fake->id], array_column($this->getJson($url.'ficticio')->json(), 'id'));
+
+        $migration->down();
+        $this->assertSame('ANA ROJAS SOTO', $fake->fresh()->name);
     }
 }

@@ -8,6 +8,7 @@ use App\Enums\Role;
 use App\Services\ProfileService;
 use App\Support\CurrentClub;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -21,6 +22,9 @@ class User extends Authenticatable implements MustVerifyEmail
 
     /** Roles que pueden entrar al panel de gestión del club. */
     public const STAFF_ROLES = [Role::Owner, Role::Admin, Role::Reception, Role::Organizer];
+
+    /** Comienzo del nombre de los jugadores inventados (torneo de prueba), para reconocerlos donde aparezcan. */
+    public const FICTITIOUS_PREFIX = 'FICTICIO: ';
 
     protected $guarded = ['id', 'is_superadmin'];
 
@@ -235,9 +239,23 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function shortName(): string
     {
-        $parts = preg_split('/\s+/', trim($this->name));
+        $fictitious = $this->isFictitious();
+        $name = trim($fictitious ? substr($this->name, strlen(self::FICTITIOUS_PREFIX)) : $this->name);
+        $parts = preg_split('/\s+/', $name);
+        $short = count($parts) > 1 ? $parts[0].' '.mb_substr(end($parts), 0, 1).'.' : $name;
 
-        return count($parts) > 1 ? $parts[0].' '.mb_substr(end($parts), 0, 1).'.' : $this->name;
+        return $fictitious ? $short.' (FICTICIO)' : $short;
+    }
+
+    public function isFictitious(): bool
+    {
+        return str_starts_with((string) $this->name, self::FICTITIOUS_PREFIX);
+    }
+
+    /** Por nombre, con los jugadores ficticios al final. */
+    public function scopeRealFirst(Builder $q): Builder
+    {
+        return $q->orderByRaw('CASE WHEN name LIKE ? THEN 1 ELSE 0 END', [self::FICTITIOUS_PREFIX.'%'])->orderBy('name');
     }
 
     /** Foto de perfil (cuadrada por CSS); null = avatar con iniciales. */

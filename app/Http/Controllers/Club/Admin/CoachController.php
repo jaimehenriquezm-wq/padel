@@ -47,7 +47,7 @@ class CoachController extends Controller
                 $p = $settlements->preview($club, $u->id, $from, $to);
 
                 return [
-                    'id' => $u->id, 'name' => $u->name, 'phone' => $u->phone, 'email' => $u->email,
+                    'id' => $u->id, 'name' => $u->name, 'photo' => $u->photoUrl(), 'phone' => $u->phone, 'email' => $u->email,
                     'profile' => $profile ? ['pay_mode' => $profile->pay_mode->value, 'pay_mode_label' => $profile->pay_mode->getLabel(),
                         'rate' => $profile->rate, 'percentage' => $profile->percentage, 'class_price' => $profile->class_price,
                         'bank_details' => $profile->bank_details, 'active' => $profile->active] : null,

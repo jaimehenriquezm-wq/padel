@@ -113,7 +113,7 @@ class DemoTournament extends Command
         } while (isset($used[$name]));
         $used[$name] = true;
         // Sin correo ni contraseña: el sistema no tiene a dónde enviarle avisos y no puede ingresar.
-        $user = User::create(['name' => $name, 'email' => null, 'gender' => $gender, 'phone' => null, 'password' => null]);
+        $user = User::create(['name' => User::FICTITIOUS_PREFIX.$name, 'email' => null, 'gender' => $gender, 'phone' => null, 'password' => null]);
         app(ClubSetupService::class)->addMember($club, $user, [Role::Player->value], ['notes' => self::MARK]);
 
         return $user;

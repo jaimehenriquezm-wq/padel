@@ -54,6 +54,7 @@ class ProfileController extends Controller
     {
         $request->validate(['photo' => ['required', 'image', 'max:4096']], [
             'photo.max' => 'La foto no puede pesar más de 4 MB.',
+            'photo.uploaded' => 'La foto es muy pesada. Prueba con una más liviana.',
             'photo.image' => 'El archivo debe ser una imagen.',
         ]);
         $user = $request->user();

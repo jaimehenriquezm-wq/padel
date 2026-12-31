@@ -37,7 +37,7 @@ class TournamentPartnerController extends Controller
             ->when($isEmail,
                 fn ($w) => $w->whereRaw('LOWER(email) = ?', [mb_strtolower($q)]),
                 fn ($w) => $w->where('name', 'like', '%'.str_replace(['%', '_'], ['\%', '\_'], PersonName::format($q)).'%'))
-            ->orderBy('name')->limit(self::LIMIT)->get();
+            ->realFirst()->limit(self::LIMIT)->get();
 
         $category = $request->filled('category_id')
             ? $tournament->categories()->withoutGlobalScopes()->whereKey($request->integer('category_id'))->first()

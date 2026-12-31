@@ -76,7 +76,7 @@ class MemberController extends Controller
         $users = User::query()->whereHas('memberships', fn ($m) => $m->whereIn('club_id', $clubIds))
             ->when($s, fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', '%'.PersonName::format($s).'%')->orWhere('phone', 'like', "%$s%")
                 ->orWhere('rut', 'like', "%$s%")->orWhere('email', 'like', "%$s%")))
-            ->orderBy('name')->limit(12)->get();
+            ->realFirst()->limit(12)->get();
         $guard = app(SanctionGuard::class);
 
         return response()->json($users->map(fn ($u) => Present::userBrief($u) + [
@@ -314,6 +314,7 @@ class MemberController extends Controller
         $u = $m->user;
 
         return Present::userBrief($u) + [
+            'photo' => $u->photoUrl(),
             'roles' => $m->roles,
             'category' => $m->category,
             'side' => $m->side?->value,

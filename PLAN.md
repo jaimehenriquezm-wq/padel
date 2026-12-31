@@ -238,3 +238,5 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Finanzas: «Resumen financiero» entre dos fechas (entró, salió, queda, rentabilidad, acumulado por día o mes, por medio de pago y cada movimiento; cada monto general abre su detalle), con CSV e impresión/PDF (31/12)
 - [x] Resumen financiero: aviso de que faltan gastos por registrar, nombrando los habituales sin nada en esas fechas (31/12)
 - [x] Nombres de personas siempre en mayúsculas al guardar (cuentas, reservas, cupos, ventas, parejas) y los ya registrados corregidos con una migración (31/12)
+- [x] Jugadores inventados del torneo de prueba marcados «FICTICIO: …» donde aparezcan, y al final en las búsquedas (31/12)
+- [x] Foto de perfil para todos (jugadores y personal): se achica en el dispositivo antes de subirla, aviso «Agrega tu foto de perfil» en Mi cuenta y en el Inicio del panel, acceso en los menús y foto visible en el panel (31/12)
