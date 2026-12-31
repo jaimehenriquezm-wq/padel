@@ -222,3 +222,11 @@
         opacity: 0;
     }
 }
+
+/* Al imprimir (o guardar como PDF) sale solo el contenido, sin el menú del panel. */
+@media print {
+    [data-side]:has([data-sidebar='sidebar']),
+    [data-sidebar='trigger'] {
+        display: none !important;
+    }
+}

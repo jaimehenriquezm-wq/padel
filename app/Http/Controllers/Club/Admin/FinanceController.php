@@ -11,6 +11,7 @@ use App\Models\Sale;
 use App\Services\ExpenseService;
 use App\Services\FinanceService;
 use App\Support\BusinessDay;
+use App\Support\Csv;
 use App\Support\CurrentClub;
 use App\Support\Present;
 use App\Support\SafeDate;
@@ -18,10 +19,13 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** Finanzas del club: ingresos, gastos fijos y variables, ventas de mesón y ganancia por período. */
 class FinanceController extends Controller
 {
+    public const MAX_MOVEMENTS = 5000;
+
     public function __construct(protected CurrentClub $current) {}
 
     public function index(Request $request, FinanceService $finance)
@@ -42,6 +46,46 @@ class FinanceController extends Controller
             'kinds' => ExpenseKind::optionList(),
             'methods' => collect(PaymentMethod::optionList())->reject(fn ($m) => $m['value'] === 'flow')->values(),
         ]);
+    }
+
+    /** Resumen financiero: qué entró, qué salió, cuánto queda y la rentabilidad entre dos fechas. */
+    public function statement(Request $request, FinanceService $finance)
+    {
+        [$from, $to] = $this->range($request);
+        $data = $finance->statement($this->current->get(), $from, $to);
+        $count = count($data['movements']);
+        // En pantalla, los más recientes; la planilla los trae todos.
+        $data['movements'] = array_slice(array_reverse($data['movements']), 0, self::MAX_MOVEMENTS);
+
+        return Inertia::render('admin/finance/statement', [
+            'from' => $from->toDateString(),
+            'to' => $to->toDateString(),
+            'statement' => $data,
+            'movements_count' => $count,
+        ]);
+    }
+
+    /** Todos los movimientos del período en CSV (se abre en Excel), con el saldo acumulado y los totales. */
+    public function exportStatement(Request $request, FinanceService $finance): StreamedResponse
+    {
+        [$from, $to] = $this->range($request);
+        $data = $finance->statement($this->current->get(), $from, $to);
+
+        return response()->streamDownload(function () use ($data) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['Fecha', 'Hora', 'Movimiento', 'Concepto', 'Detalle', 'Quién pagó', 'Medio', 'Registró', 'Entró', 'Salió', 'Queda'], ';');
+            $balance = 0;
+            foreach ($data['movements'] as $m) {
+                $in = $m['type'] === 'in';
+                $balance += $in ? $m['amount'] : -$m['amount'];
+                fputcsv($out, Csv::safe([CarbonImmutable::parse($m['date'])->format('d/m/Y'), $m['time'], $in ? 'Entrada' : 'Salida', $m['group'],
+                    $m['detail'], $m['person'], $m['method'], $m['by'], $in ? $m['amount'] : null, $in ? null : $m['amount'], $balance]), ';');
+            }
+            fputcsv($out, ['Total', '', '', '', '', '', '', '', $data['in'], $data['out'], $data['net']], ';');
+            fputcsv($out, ['Rentabilidad', $data['margin'] === null ? 'Sin ingresos' : str_replace('.', ',', (string) $data['margin']).'%'], ';');
+            fclose($out);
+        }, 'resumen-financiero-'.$from->format('Ymd').'-'.$to->format('Ymd').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function store(Request $request, ExpenseService $expenses)

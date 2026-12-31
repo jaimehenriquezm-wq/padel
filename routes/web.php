@@ -234,6 +234,8 @@ $clubRoutes = function () {
 
         // Finanzas y reportes
         Route::get('finanzas', [Admin\FinanceController::class, 'index'])->name('finance.index')->middleware($can('finance.view'));
+        Route::get('finanzas/resumen', [Admin\FinanceController::class, 'statement'])->name('finance.statement')->middleware($can('finance.view'));
+        Route::get('finanzas/resumen/exportar', [Admin\FinanceController::class, 'exportStatement'])->name('finance.statement.export')->middleware($can('finance.view'));
         Route::middleware($can('finance.manage'))->group(function () {
             Route::post('finanzas/gastos', [Admin\FinanceController::class, 'store'])->name('finance.expenses.store');
             Route::put('finanzas/gastos/{expense}', [Admin\FinanceController::class, 'update'])->name('finance.expenses.update');

@@ -235,3 +235,4 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Torneos: súper tie-break configurable por categoría (7, 10, 11 o 15 puntos; 11 por defecto), en el asistente, la ficha de la categoría y los textos (23/12)
 - [x] Gastos: «Gastos del día» en Caja abre el detalle, con enlace a los del mes; Finanzas muestra «Gastos mes a mes» por categoría (6 meses) y cada monto o categoría abre su lista de gastos (30/12)
 - [x] Reserva cancelada fuera de plazo: botón «Quitar multa» (permiso de descuentos, queda en auditoría) (30/12)
+- [x] Finanzas: «Resumen financiero» entre dos fechas (entró, salió, queda, rentabilidad, acumulado por día o mes, por medio de pago y cada movimiento; cada monto general abre su detalle), con CSV e impresión/PDF (31/12)

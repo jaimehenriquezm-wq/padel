@@ -141,4 +141,38 @@ class FinanceTest extends TestCase
         $this->get(route('admin.finance.index', ['club' => $this->club->slug]))
             ->assertInertia(fn ($page) => $page->component('admin/finance/index')->has('monthly.months', 6)->where('monthly.total', 260000));
     }
+
+    public function test_statement_details_money_in_and_out_and_matches_the_summary(): void
+    {
+        $service = app(ExpenseService::class);
+        $this->sell(['customer_name' => '=Visita']);                                                 // 14/12: entran 3.000
+        $this->sell(['user_id' => $this->player()->id, 'method' => SaleService::ON_ACCOUNT]);         // 3.000 por cobrar
+        $service->create($this->club, ['category' => 'water', 'description' => 'Agua', 'amount' => 1000, 'method' => 'transfer', 'spent_on' => '2026-12-13'], $this->owner);
+        $service->create($this->club, ['category' => 'rent', 'description' => 'Fuera de rango', 'amount' => 900000, 'method' => 'transfer', 'spent_on' => '2026-11-30'], $this->owner);
+        [$from, $to] = [CarbonImmutable::parse('2026-12-01'), CarbonImmutable::parse('2026-12-14')];
+
+        $s = app(FinanceService::class)->statement($this->club, $from, $to);
+        $summary = app(FinanceService::class)->summary($this->club, $from, $to);
+        $this->assertSame([3000, 1000, 2000], [$s['in'], $s['out'], $s['net']]);
+        $this->assertSame([$summary['income']['total'], $summary['expenses']['total'], $summary['profit']['amount'], $summary['profit']['margin']], [$s['in'], $s['out'], $s['net'], $s['margin']]);
+        $this->assertSame(3000, $s['pending']);
+        $this->assertSame([-1000, 2000], array_column($s['evolution'], 'balance'));
+        $this->assertSame(['out', 'in'], array_column($s['movements'], 'type'));
+        $this->assertSame('2026-12', app(FinanceService::class)->statement($this->club, $from->subMonths(3), $to)['evolution'][1]['key']);
+
+        $query = ['club' => $this->club->slug, 'desde' => '2026-12-01', 'hasta' => '2026-12-14'];
+        $this->get(route('admin.finance.statement', $query))->assertInertia(fn ($page) => $page->component('admin/finance/statement')
+            ->where('statement.net', 2000)->where('movements_count', 2)->where('statement.movements.0.type', 'in'));
+        $csv = $this->get(route('admin.finance.statement.export', $query))->assertOk()->streamedContent();
+        $this->assertStringContainsString('Total;;;;;;;;3000;1000;2000', $csv);
+        $this->assertStringContainsString("'=Visita", $csv);
+
+        $this->actingAs($this->player())->get(route('admin.finance.statement', $query))->assertForbidden();
+    }
+
+    public function test_statement_without_movements(): void
+    {
+        $s = app(FinanceService::class)->statement($this->club, CarbonImmutable::parse('2026-01-01'), CarbonImmutable::parse('2026-01-31'));
+        $this->assertSame([0, 0, 0, null, []], [$s['in'], $s['out'], $s['net'], $s['margin'], $s['movements']]);
+    }
 }

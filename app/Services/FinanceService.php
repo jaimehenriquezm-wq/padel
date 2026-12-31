@@ -7,7 +7,9 @@ use App\Enums\PaymentStatus;
 use App\Models\Club;
 use App\Models\Expense;
 use App\Models\Payment;
+use App\Models\Reservation;
 use App\Models\Sale;
+use App\Models\TournamentRegistration;
 use App\Support\BusinessDay;
 use App\Support\Present;
 use Carbon\CarbonImmutable;
@@ -101,6 +103,67 @@ class FinanceService
             ])->all(),
             // Por cobrar a la fecha (todo lo pendiente, no solo del período), con el mismo criterio que Reportes.
             'pending_total' => $this->balances->pendingTotal($club),
+        ];
+    }
+
+    /**
+     * Resumen financiero de un período: cada entrada y salida de dinero, lo que queda y la rentabilidad
+     * (lo que queda sobre lo que entró). Mismo criterio que `summary()`: lo cobrado y lo gastado en esas jornadas.
+     * En períodos de más de 62 días la evolución se agrupa por mes.
+     */
+    public function statement(Club $club, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $payments = $this->payments($club, $from, $to)->loadMissing(['user', 'participant.user', 'receiver']);
+        $payments->loadMorph('payable', [
+            Reservation::class => ['court', 'user'],
+            Sale::class => ['user'],
+            TournamentRegistration::class => ['category.tournament', 'player1', 'player2'],
+        ]);
+        $expenses = $this->expenses($club, $from, $to)->loadMissing('creator');
+
+        $movements = $payments->map(fn (Payment $p) => [
+            'id' => "p{$p->id}", 'type' => 'in', 'date' => BusinessDay::of($club, $p->paid_at), 'time' => $p->paid_at->format('H:i'),
+            'sort' => $p->paid_at->timestamp, 'group' => $p->conceptGroup(), 'detail' => $p->concept(), 'person' => $p->payerName(),
+            'by' => $p->receiver?->name, 'method' => $p->method->getLabel(), 'amount' => (int) $p->amount,
+        ])->toBase()->concat($expenses->map(fn (Expense $e) => [
+            'id' => "g{$e->id}", 'type' => 'out', 'date' => $e->spent_on->toDateString(), 'time' => null,
+            'sort' => PHP_INT_MAX, 'group' => $e->category->getLabel(), 'detail' => $e->description, 'person' => null,
+            'by' => $e->creator?->name, 'method' => $e->method->getLabel(), 'amount' => (int) $e->amount,
+        ])->toBase())->sortBy([['date', 'asc'], ['sort', 'asc'], ['id', 'asc']])->values();
+
+        $sum = fn (Collection $rows, string $type) => (int) $rows->where('type', $type)->sum('amount');
+        $in = $sum($movements, 'in');
+        $out = $sum($movements, 'out');
+        $byMonth = $from->diffInDays($to) > 62;
+
+        $balance = 0;
+        $evolution = $movements->groupBy(fn (array $m) => $byMonth ? substr($m['date'], 0, 7) : $m['date'])
+            ->map(function (Collection $g, string $key) use ($sum, &$balance) {
+                $in = $sum($g, 'in');
+                $out = $sum($g, 'out');
+                $balance += $in - $out;
+
+                return ['key' => $key, 'in' => $in, 'out' => $out, 'net' => $in - $out, 'balance' => $balance];
+            })->values()->all();
+        $groups = fn (string $type) => $movements->where('type', $type)->groupBy('group')
+            ->map(fn (Collection $g, string $name) => ['name' => $name, 'amount' => (int) $g->sum('amount'), 'count' => $g->count()])
+            ->sortByDesc('amount')->values()->all();
+
+        return [
+            'in' => $in,
+            'out' => $out,
+            'net' => $in - $out,
+            'margin' => $in > 0 ? round(($in - $out) / $in * 100, 1) : null,
+            'in_groups' => $groups('in'),
+            'out_groups' => $groups('out'),
+            'methods' => $movements->groupBy('method')->map(fn (Collection $g, string $name) => [
+                'name' => $name, 'in' => $sum($g, 'in'), 'out' => $sum($g, 'out'), 'net' => $sum($g, 'in') - $sum($g, 'out'),
+            ])->sortByDesc('in')->values()->all(),
+            'evolution' => $evolution,
+            'by_month' => $byMonth,
+            // Originado en el período y todavía sin pagar: no está en lo que entró.
+            'pending' => $this->balances->pendingTotal($club, $from, $to),
+            'movements' => $movements->map(fn (array $m) => collect($m)->except('sort')->all())->all(),
         ];
     }
 

@@ -15,7 +15,22 @@ import { clp, clpShort, dateLabel, num, pct } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Option, Sale, UserBrief } from '@/types';
 import { Link, router } from '@inertiajs/react';
-import { CopyPlus, HandCoins, Pencil, PiggyBank, Plus, Receipt, ShoppingBag, Trash2, TrendingDown, TrendingUp, Users, Wallet, X } from 'lucide-react';
+import {
+    CopyPlus,
+    FileText,
+    HandCoins,
+    Pencil,
+    PiggyBank,
+    Plus,
+    Receipt,
+    ShoppingBag,
+    Trash2,
+    TrendingDown,
+    TrendingUp,
+    Users,
+    Wallet,
+    X,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
@@ -119,23 +134,30 @@ export default function Finance({ from, to, summary, monthly, expenses, sales, c
                     </>
                 }
                 actions={
-                    canManage && (
-                        <>
-                            <ConfirmAction
-                                variant="outline"
-                                title={`Copiar gastos fijos a ${monthName}`}
-                                description="Se copian los gastos fijos del mes anterior (internet, arriendo, sueldos…) con el mismo monto y día. Los que ya estén cargados este mes no se repiten. Después puedes ajustar los montos."
-                                href={route('admin.finance.expenses.copy')}
-                                data={{ month }}
-                                confirmLabel="Copiar"
-                            >
-                                <CopyPlus /> Copiar fijos del mes anterior
-                            </ConfirmAction>
-                            <Button onClick={() => setDialog({ expense: null })}>
-                                <Plus /> Registrar gasto
-                            </Button>
-                        </>
-                    )
+                    <>
+                        <Button variant="outline" asChild>
+                            <Link href={route('admin.finance.statement', { desde: from, hasta: to })}>
+                                <FileText /> Resumen financiero
+                            </Link>
+                        </Button>
+                        {canManage && (
+                            <>
+                                <ConfirmAction
+                                    variant="outline"
+                                    title={`Copiar gastos fijos a ${monthName}`}
+                                    description="Se copian los gastos fijos del mes anterior (internet, arriendo, sueldos…) con el mismo monto y día. Los que ya estén cargados este mes no se repiten. Después puedes ajustar los montos."
+                                    href={route('admin.finance.expenses.copy')}
+                                    data={{ month }}
+                                    confirmLabel="Copiar"
+                                >
+                                    <CopyPlus /> Copiar fijos del mes anterior
+                                </ConfirmAction>
+                                <Button onClick={() => setDialog({ expense: null })}>
+                                    <Plus /> Registrar gasto
+                                </Button>
+                            </>
+                        )}
+                    </>
                 }
             />
 
@@ -146,24 +168,39 @@ export default function Finance({ from, to, summary, monthly, expenses, sales, c
             <div className={cn('transition-opacity', loading && 'pointer-events-none opacity-60')}>
                 {/* Cifras principales */}
                 <div className="mt-6 grid grid-cols-2 gap-3 xl:grid-cols-4">
-                    <StatCard
-                        label="Ingresos"
-                        value={clp(income.total)}
-                        icon={TrendingUp}
-                        tone="success"
-                        hint={delta(income.total, income.previous) ?? 'Todo lo cobrado en el período'}
-                    />
-                    <StatCard
-                        label="Gastos"
-                        value={clp(exp.total)}
-                        icon={TrendingDown}
-                        tone="danger"
-                        hint={
-                            <>
-                                Fijos {clp(exp.fixed)} · Variables {clp(exp.variable)}
-                            </>
-                        }
-                    />
+                    <Link
+                        href={route('admin.finance.statement', { desde: from, hasta: to })}
+                        title="Ver el detalle"
+                        className="focus-visible:ring-ring min-w-0 rounded-2xl text-left focus-visible:ring-2 focus-visible:outline-none"
+                    >
+                        <StatCard
+                            label="Ingresos"
+                            className="hover:border-primary/50 h-full transition"
+                            value={clp(income.total)}
+                            icon={TrendingUp}
+                            tone="success"
+                            hint={delta(income.total, income.previous) ?? 'Todo lo cobrado en el período'}
+                        />
+                    </Link>
+                    <button
+                        type="button"
+                        onClick={() => showExpenses(null)}
+                        title="Ver el detalle"
+                        className="focus-visible:ring-ring min-w-0 rounded-2xl text-left focus-visible:ring-2 focus-visible:outline-none"
+                    >
+                        <StatCard
+                            label="Gastos"
+                            className="hover:border-primary/50 h-full transition"
+                            value={clp(exp.total)}
+                            icon={TrendingDown}
+                            tone="danger"
+                            hint={
+                                <>
+                                    Fijos {clp(exp.fixed)} · Variables {clp(exp.variable)}
+                                </>
+                            }
+                        />
+                    </button>
                     <StatCard
                         label="Ganancia"
                         value={clp(profit.amount)}
