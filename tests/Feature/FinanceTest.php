@@ -157,6 +157,7 @@ class FinanceTest extends TestCase
         $this->assertSame([$summary['income']['total'], $summary['expenses']['total'], $summary['profit']['amount'], $summary['profit']['margin']], [$s['in'], $s['out'], $s['net'], $s['margin']]);
         $this->assertSame(3000, $s['pending']);
         $this->assertSame([-1000, 2000], array_column($s['evolution'], 'balance'));
+        $this->assertSame(['Arriendo del local', 'Pago al personal (sueldos)', 'Luz', 'Internet'], $s['missing_expenses']); // el agua sí está
         $this->assertSame(['out', 'in'], array_column($s['movements'], 'type'));
         $this->assertSame('2026-12', app(FinanceService::class)->statement($this->club, $from->subMonths(3), $to)['evolution'][1]['key']);
 

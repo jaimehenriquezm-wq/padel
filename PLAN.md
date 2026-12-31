@@ -236,3 +236,4 @@ Cada etapa termina con sus pruebas pasando y un commit. Se marca `[x]` al cerrar
 - [x] Gastos: «Gastos del día» en Caja abre el detalle, con enlace a los del mes; Finanzas muestra «Gastos mes a mes» por categoría (6 meses) y cada monto o categoría abre su lista de gastos (30/12)
 - [x] Reserva cancelada fuera de plazo: botón «Quitar multa» (permiso de descuentos, queda en auditoría) (30/12)
 - [x] Finanzas: «Resumen financiero» entre dos fechas (entró, salió, queda, rentabilidad, acumulado por día o mes, por medio de pago y cada movimiento; cada monto general abre su detalle), con CSV e impresión/PDF (31/12)
+- [x] Resumen financiero: aviso de que faltan gastos por registrar, nombrando los habituales sin nada en esas fechas (31/12)

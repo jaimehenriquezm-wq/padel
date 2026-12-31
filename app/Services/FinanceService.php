@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\ExpenseCategory;
 use App\Enums\ExpenseKind;
 use App\Enums\PaymentStatus;
 use App\Models\Club;
@@ -161,6 +162,9 @@ class FinanceService
             ])->sortByDesc('in')->values()->all(),
             'evolution' => $evolution,
             'by_month' => $byMonth,
+            // Gastos habituales de un club sin nada registrado en el período: la rentabilidad puede verse más alta que la real.
+            'missing_expenses' => collect([ExpenseCategory::Rent, ExpenseCategory::Salaries, ExpenseCategory::Electricity, ExpenseCategory::Water, ExpenseCategory::Internet])
+                ->reject(fn (ExpenseCategory $c) => $expenses->contains('category', $c))->map(fn (ExpenseCategory $c) => $c === ExpenseCategory::Salaries ? 'Pago al personal (sueldos)' : $c->getLabel())->values()->all(),
             // Originado en el período y todavía sin pagar: no está en lo que entró.
             'pending' => $this->balances->pendingTotal($club, $from, $to),
             'movements' => $movements->map(fn (array $m) => collect($m)->except('sort')->all())->all(),

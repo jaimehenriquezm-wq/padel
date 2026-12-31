@@ -8,7 +8,7 @@ import AdminLayout from '@/layouts/admin-layout';
 import { clp, dateLabel, num, pct } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, Download, Percent, PiggyBank, Printer, Wallet, X } from 'lucide-react';
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, Download, Lightbulb, Percent, PiggyBank, Printer, Wallet, X } from 'lucide-react';
 import { useState } from 'react';
 
 type Group = { name: string; amount: number; count: number };
@@ -34,6 +34,8 @@ type Statement = {
     methods: { name: string; in: number; out: number; net: number }[];
     evolution: { key: string; in: number; out: number; net: number; balance: number }[];
     by_month: boolean;
+    /** Gastos habituales (arriendo, sueldos, luz…) sin nada registrado en el período. */
+    missing_expenses: string[];
     pending: number;
     movements: Movement[];
 };
@@ -166,6 +168,29 @@ export default function FinanceStatement({
                                   : `De cada $1.000 que entran, quedan ${clp(Math.round(s.margin * 10))}`
                         }
                     />
+                </div>
+                <div className="mt-3 flex items-start gap-3 rounded-2xl border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm">
+                    <Lightbulb className="mt-0.5 size-5 shrink-0 text-sky-600 dark:text-sky-400" />
+                    <div>
+                        <p className="font-semibold">Mientras más completos estén los gastos, más real es este resultado.</p>
+                        <p className="text-muted-foreground mt-0.5">
+                            {s.missing_expenses.length > 0 ? (
+                                <>
+                                    En estas fechas no hay nada registrado en{' '}
+                                    <strong className="text-foreground">{s.missing_expenses.join(', ')}</strong>. Si el club tuvo esos gastos,
+                                    regístralos: sin ellos, la rentabilidad se ve más alta de lo que es.
+                                </>
+                            ) : (
+                                'Revisa que estén todos los gastos de estas fechas: pago al personal, cuentas, compras y pagos a profesores.'
+                            )}{' '}
+                            <Link
+                                href={route('admin.finance.index', { desde: from, hasta: to })}
+                                className="text-primary font-semibold hover:underline print:hidden"
+                            >
+                                Ir a registrar gastos
+                            </Link>
+                        </p>
+                    </div>
                 </div>
                 {s.pending > 0 && (
                     <p className="mt-3 rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
